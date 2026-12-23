@@ -101,6 +101,52 @@ impl Store {
         self.db.checkpoint()
     }
 
+    /// Read one value from the `meta` table.
+    pub fn meta(&self, key: &str) -> Result<Option<String>> {
+        let found = self
+            .db
+            .connection()
+            .query_row(
+                "SELECT value FROM meta WHERE key = ?1",
+                params![key],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(map_sql)?;
+        Ok(found)
+    }
+
+    /// Write one value to the `meta` table, replacing any earlier one.
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "INSERT INTO meta (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// The UI settings, read from `meta` at startup.
+    ///
+    /// A key that is missing or holds something this build does not understand falls back to its
+    /// default instead of failing: a store written by an older or newer build should still open.
+    pub fn ui_settings(&self) -> Result<UiSettings> {
+        let read = |key: &str| -> Result<Option<String>> { self.meta(key) };
+        UiSettings::from_lookup(read)
+    }
+
+    /// Persist the UI settings. Every value is checked first; nothing is written if one is wrong.
+    pub fn save_ui_settings(&self, settings: &UiSettings) -> Result<()> {
+        settings.validate()?;
+        for (key, value) in settings.pairs() {
+            self.set_meta(key, &value)?;
+        }
+        Ok(())
+    }
+
     /// Open a file, migrating it if needed.
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self> {
         let mut db = Database::open(path)?;
@@ -1009,6 +1055,137 @@ fn outbox_id() -> String {
     format!("ob-{}", uuid::Uuid::new_v4())
 }
 
+/// The UI settings the user can change, kept in the `meta` table.
+///
+/// Keys and defaults are the ones named in the design spec: `ui.theme` system, `ui.accent` green,
+/// `ui.navigation` bottom, `ui.shape` round, `ui.font` Roboto, `ui.font_scale` 1.0 in 0.85 to 1.2.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UiSettings {
+    /// `system`, `light` or `dark`.
+    pub theme: String,
+    /// One of the eight accents: green, blue, indigo, purple, orange, teal, rose, amber.
+    pub accent: String,
+    /// `bottom`, `tabs` or `drawer`.
+    pub navigation: String,
+    /// `round` (soft) or `sharp` (dense).
+    pub shape: String,
+    /// Font family name.
+    pub font: String,
+    /// Text size multiplier, 0.85 to 1.2.
+    pub font_scale: f64,
+}
+
+impl Default for UiSettings {
+    fn default() -> Self {
+        Self {
+            theme: "system".to_owned(),
+            accent: "green".to_owned(),
+            navigation: "bottom".to_owned(),
+            shape: "round".to_owned(),
+            font: "Roboto".to_owned(),
+            font_scale: 1.0,
+        }
+    }
+}
+
+/// The accents, in the order the picker shows them.
+pub const ACCENTS: [&str; 8] = [
+    "green", "blue", "indigo", "purple", "orange", "teal", "rose", "amber",
+];
+
+impl UiSettings {
+    /// The stored key and string form of each setting.
+    pub fn pairs(&self) -> [(&'static str, String); 6] {
+        [
+            ("ui.theme", self.theme.clone()),
+            ("ui.accent", self.accent.clone()),
+            ("ui.navigation", self.navigation.clone()),
+            ("ui.shape", self.shape.clone()),
+            ("ui.font", self.font.clone()),
+            ("ui.font_scale", self.font_scale.to_string()),
+        ]
+    }
+
+    /// Read settings through a lookup, keeping the default wherever the stored value is missing or
+    /// not one of the values this build knows.
+    pub fn from_lookup(mut lookup: impl FnMut(&str) -> Result<Option<String>>) -> Result<Self> {
+        let mut settings = UiSettings::default();
+        if let Some(value) = lookup("ui.theme")? {
+            if matches!(value.as_str(), "system" | "light" | "dark") {
+                settings.theme = value;
+            }
+        }
+        if let Some(value) = lookup("ui.accent")? {
+            if ACCENTS.contains(&value.as_str()) {
+                settings.accent = value;
+            }
+        }
+        if let Some(value) = lookup("ui.navigation")? {
+            if matches!(value.as_str(), "bottom" | "tabs" | "drawer") {
+                settings.navigation = value;
+            }
+        }
+        if let Some(value) = lookup("ui.shape")? {
+            if matches!(value.as_str(), "round" | "sharp") {
+                settings.shape = value;
+            }
+        }
+        if let Some(value) = lookup("ui.font")? {
+            if !value.trim().is_empty() {
+                settings.font = value;
+            }
+        }
+        if let Some(value) = lookup("ui.font_scale")? {
+            if let Ok(scale) = value.parse::<f64>() {
+                if (0.85..=1.2).contains(&scale) {
+                    settings.font_scale = scale;
+                }
+            }
+        }
+        Ok(settings)
+    }
+
+    /// Reject a value the app must not store.
+    pub fn validate(&self) -> Result<()> {
+        let bad = |what: &str, value: String| {
+            Error::InvalidPayload(format!("{what} is not a valid setting: {value}"))
+        };
+        if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
+            return Err(bad("ui.theme", self.theme.clone()));
+        }
+        if !ACCENTS.contains(&self.accent.as_str()) {
+            return Err(bad("ui.accent", self.accent.clone()));
+        }
+        if !matches!(self.navigation.as_str(), "bottom" | "tabs" | "drawer") {
+            return Err(bad("ui.navigation", self.navigation.clone()));
+        }
+        if !matches!(self.shape.as_str(), "round" | "sharp") {
+            return Err(bad("ui.shape", self.shape.clone()));
+        }
+        if self.font.trim().is_empty() {
+            return Err(bad("ui.font", self.font.clone()));
+        }
+        if !(0.85..=1.2).contains(&self.font_scale) {
+            return Err(bad("ui.font_scale", self.font_scale.to_string()));
+        }
+        Ok(())
+    }
+
+    /// The accent's position in the picker, for the theme global.
+    pub fn accent_index(&self) -> i32 {
+        ACCENTS
+            .iter()
+            .position(|name| *name == self.accent)
+            .map(|index| index as i32)
+            .unwrap_or(0)
+    }
+
+    /// Whether the dense density is selected.
+    pub fn is_sharp(&self) -> bool {
+        self.shape == "sharp"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1339,5 +1516,88 @@ mod tests {
             .unwrap()
             .is_none());
         assert!(store.thread(&ThreadId::new("nope")).unwrap().is_none());
+    }
+}
+
+#[cfg(test)]
+mod ui_settings_tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_the_ones_the_spec_names() {
+        let settings = UiSettings::default();
+        assert_eq!(settings.theme, "system");
+        assert_eq!(settings.accent, "green");
+        assert_eq!(settings.navigation, "bottom");
+        assert_eq!(settings.shape, "round");
+        assert_eq!(settings.font, "Roboto");
+        assert_eq!(settings.font_scale, 1.0);
+        assert_eq!(settings.accent_index(), 0);
+        assert!(!settings.is_sharp());
+    }
+
+    #[test]
+    fn settings_round_trip_through_the_meta_table() {
+        let store = Store::open_in_memory().expect("store");
+        assert_eq!(store.ui_settings().expect("read"), UiSettings::default());
+
+        let wanted = UiSettings {
+            theme: "dark".to_owned(),
+            accent: "purple".to_owned(),
+            navigation: "drawer".to_owned(),
+            shape: "sharp".to_owned(),
+            font_scale: 1.15,
+            ..UiSettings::default()
+        };
+        store.save_ui_settings(&wanted).expect("write");
+
+        assert_eq!(store.ui_settings().expect("read"), wanted);
+        assert_eq!(wanted.accent_index(), 3);
+        assert!(wanted.is_sharp());
+        // The raw keys are the ones the spec names.
+        assert_eq!(
+            store.meta("ui.theme").expect("meta").as_deref(),
+            Some("dark")
+        );
+        assert_eq!(
+            store.meta("ui.font").expect("meta").as_deref(),
+            Some("Roboto")
+        );
+    }
+
+    #[test]
+    fn a_value_this_build_does_not_know_falls_back_to_its_default() {
+        let store = Store::open_in_memory().expect("store");
+        store.set_meta("ui.accent", "chartreuse").expect("write");
+        store.set_meta("ui.font_scale", "4.0").expect("write");
+        store.set_meta("ui.navigation", "sidebar").expect("write");
+        let settings = store.ui_settings().expect("read");
+        assert_eq!(settings.accent, "green");
+        assert_eq!(settings.font_scale, 1.0);
+        assert_eq!(settings.navigation, "bottom");
+    }
+
+    #[test]
+    fn saving_rejects_values_outside_the_spec() {
+        let store = Store::open_in_memory().expect("store");
+        let scale = UiSettings {
+            font_scale: 0.5,
+            ..UiSettings::default()
+        };
+        assert!(store.save_ui_settings(&scale).is_err());
+        // Nothing was written by the rejected save.
+        assert_eq!(store.meta("ui.theme").expect("meta"), None);
+
+        let accent = UiSettings {
+            accent: "chartreuse".to_owned(),
+            ..UiSettings::default()
+        };
+        assert!(store.save_ui_settings(&accent).is_err());
+
+        let shape = UiSettings {
+            shape: "pill".to_owned(),
+            ..UiSettings::default()
+        };
+        assert!(store.save_ui_settings(&shape).is_err());
     }
 }

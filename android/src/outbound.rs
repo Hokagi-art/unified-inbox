@@ -42,32 +42,17 @@ pub fn adapter_for(session: &Session) -> Result<Arc<dyn Channel>, AppError> {
     let adapter: Arc<dyn Channel> = match session.account.channel {
         ChannelId::WhatsApp => Arc::new(WhatsAppChannel::single(
             account,
-            WhatsAppConfig::new(
-                external_id,
-                access_token,
-                app_secret,
-                verify_token,
-            ),
+            WhatsAppConfig::new(external_id, access_token, app_secret, verify_token),
             transport,
         )),
         ChannelId::Messenger => Arc::new(MessengerChannel::single(
             account,
-            MessengerConfig::new(
-                external_id,
-                access_token,
-                app_secret,
-                verify_token,
-            ),
+            MessengerConfig::new(external_id, access_token, app_secret, verify_token),
             transport,
         )),
         ChannelId::Instagram => Arc::new(InstagramChannel::single(
             account,
-            InstagramConfig::new(
-                external_id,
-                access_token,
-                app_secret,
-                verify_token,
-            ),
+            InstagramConfig::new(external_id, access_token, app_secret, verify_token),
             transport,
         )),
         ChannelId::TikTok => {
@@ -188,10 +173,11 @@ async fn push_to_relay(session: &Session, message: &Message, client_ref: &str) {
     let event = unified_core::WebhookEvent::Message(message.clone());
     let sealed = match serde_json::to_vec(&event)
         .map_err(unified_core::Error::from)
-        .and_then(|plaintext| session
-            .keyring
-            .seal(unified_relay_client::MESSAGE_CONTEXT, &plaintext))
-    {
+        .and_then(|plaintext| {
+            session
+                .keyring
+                .seal(unified_relay_client::MESSAGE_CONTEXT, &plaintext)
+        }) {
         Ok(sealed) => sealed,
         Err(error) => {
             eprintln!("outbound push: could not seal the event: {error}");

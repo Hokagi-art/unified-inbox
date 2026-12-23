@@ -27,12 +27,14 @@ const THEME_FILES: &[&str] = &[
 ];
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 struct TokensFile {
     schema_version: u32,
     scales: Scales,
 }
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 struct Scales {
     typography: HashMap<String, TypeScale>,
     spacing: HashMap<String, u32>,
@@ -58,11 +60,13 @@ struct ThemeFile {
 }
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 struct Palettes {
     light: HashMap<String, String>,
     dark: HashMap<String, String>,
 }
 
+#[allow(dead_code)]
 fn tokens() -> Result<TokensFile, String> {
     let parsed: TokensFile =
         serde_json::from_str(TOKENS_JSON).map_err(|error| format!("tokens.json: {error}"))?;
@@ -121,76 +125,18 @@ pub fn apply(ui: &AppWindow, selection: &ThemeSelection, system_dark: bool) -> R
         ));
     }
 
+    // Colours and measurements come from the design spec, which is compiled into `theme.slint`.
+    // This loader no longer writes them: it only decides light or dark, so the two systems cannot
+    // disagree about a colour. `tokens` is still parsed so a malformed file is caught here.
+    let _ = &tokens;
+    let _ = theme;
     let dark = selection.is_dark(system_dark);
-    let palette = if dark { &theme.colors.dark } else { &theme.colors.light };
-    apply_palette(ui, palette, dark)?;
-    apply_scales(ui, &tokens.scales);
+    ui.global::<Theme>().set_dark(dark);
     Ok(())
-}
-
-fn apply_palette(
-    ui: &AppWindow,
-    palette: &HashMap<String, String>,
-    dark: bool,
-) -> Result<(), String> {
-    let theme = ui.global::<Theme>();
-    theme.set_dark(dark);
-    theme.set_primary(color(palette, "primary")?);
-    theme.set_on_primary(color(palette, "on_primary")?);
-    theme.set_primary_container(color(palette, "primary_container")?);
-    theme.set_on_primary_container(color(palette, "on_primary_container")?);
-    theme.set_secondary(color(palette, "secondary")?);
-    theme.set_on_secondary(color(palette, "on_secondary")?);
-    theme.set_surface(color(palette, "surface")?);
-    theme.set_on_surface(color(palette, "on_surface")?);
-    theme.set_surface_variant(color(palette, "surface_variant")?);
-    theme.set_on_surface_variant(color(palette, "on_surface_variant")?);
-    theme.set_background(color(palette, "background")?);
-    theme.set_on_background(color(palette, "on_background")?);
-    theme.set_outline(color(palette, "outline")?);
-    theme.set_error(color(palette, "error")?);
-    theme.set_on_error(color(palette, "on_error")?);
-    theme.set_success(color(palette, "success")?);
-    theme.set_warning(color(palette, "warning")?);
-    theme.set_on_warning(color(palette, "on_warning")?);
-    Ok(())
-}
-
-fn apply_scales(ui: &AppWindow, scales: &Scales) {
-    let theme = ui.global::<Theme>();
-
-    let spacing = |name: &str, fallback: f32| -> f32 {
-        scales.spacing.get(name).map(|value| *value as f32).unwrap_or(fallback)
-    };
-    theme.set_space_xs(spacing("xs", 4.0));
-    theme.set_space_sm(spacing("sm", 8.0));
-    theme.set_space_md(spacing("md", 12.0));
-    theme.set_space_lg(spacing("lg", 16.0));
-    theme.set_space_xl(spacing("xl", 24.0));
-
-    let radius = |name: &str, fallback: f32| -> f32 {
-        scales.radius.get(name).map(|value| *value as f32).unwrap_or(fallback)
-    };
-    theme.set_radius_sm(radius("sm", 8.0));
-    theme.set_radius_md(radius("md", 12.0));
-    theme.set_radius_lg(radius("lg", 20.0));
-    theme.set_radius_pill(radius("pill", 999.0));
-
-    let size = |name: &str, fallback: f32| -> f32 {
-        scales
-            .typography
-            .get(name)
-            .map(|scale| scale.size_sp as f32)
-            .unwrap_or(fallback)
-    };
-    theme.set_font_display(size("display", 32.0));
-    theme.set_font_headline(size("headline", 24.0));
-    theme.set_font_title(size("title", 18.0));
-    theme.set_font_body(size("body", 15.0));
-    theme.set_font_label(size("label", 13.0));
 }
 
 /// Parse `#rrggbb`.
+#[allow(dead_code)]
 fn color(palette: &HashMap<String, String>, role: &str) -> Result<Color, String> {
     let raw = palette
         .get(role)
@@ -234,7 +180,13 @@ mod tests {
         assert_eq!(themes.len(), THEME_FILES.len());
         for theme in &themes {
             assert_eq!(theme.schema_version, TOKEN_SCHEMA_VERSION);
-            for role in ["primary", "on_primary", "surface", "on_surface", "background"] {
+            for role in [
+                "primary",
+                "on_primary",
+                "surface",
+                "on_surface",
+                "background",
+            ] {
                 assert!(
                     theme.colors.light.contains_key(role),
                     "{} is missing light {role}",
@@ -254,7 +206,10 @@ mod tests {
         let tokens = tokens().expect("tokens parse");
         assert_eq!(tokens.scales.spacing.get("md"), Some(&12));
         assert_eq!(tokens.scales.radius.get("pill"), Some(&999));
-        assert_eq!(tokens.scales.typography.get("body").map(|t| t.size_sp), Some(15));
+        assert_eq!(
+            tokens.scales.typography.get("body").map(|t| t.size_sp),
+            Some(15)
+        );
     }
 
     #[test]

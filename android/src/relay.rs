@@ -33,10 +33,8 @@ fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppEr
 }
 
 pub(crate) fn client_for(record: &SessionRecord) -> Result<RelayClient, AppError> {
-    Ok(
-        RelayClient::new(record.relay_url.clone(), transport())?
-            .with_device_token(record.device_token.clone()),
-    )
+    Ok(RelayClient::new(record.relay_url.clone(), transport())?
+        .with_device_token(record.device_token.clone()))
 }
 
 fn session_record(
@@ -102,7 +100,9 @@ pub async fn sync_account(
                 }
             }
         }
-        state.store.store_cursor(&response.cursor(account.clone()))?;
+        state
+            .store
+            .store_cursor(&response.cursor(account.clone()))?;
         state.reload()?;
     }
 

@@ -373,7 +373,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
             if token_field.is_empty() {
-                finish(&ui, "A bootstrap token is needed to create an account on the relay.");
+                finish(
+                    &ui,
+                    "A bootstrap token is needed to create an account on the relay.",
+                );
                 return;
             }
 
@@ -566,7 +569,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                                     set_devices(&ui, state.device_rows(&current, devices));
                                 }
                             }
-                            finish(&ui, format!("Revoked. Account key is now version {version}."));
+                            finish(
+                                &ui,
+                                format!("Revoked. Account key is now version {version}."),
+                            );
                         }
                         Err(error) => finish(&ui, error.to_string()),
                     }

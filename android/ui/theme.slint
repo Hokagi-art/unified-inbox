@@ -1,51 +1,102 @@
 // Design tokens for the UI.
 //
-// Nothing in the screens hard-codes a colour: every value comes from this global, which Rust fills
-// from design/tokens.json and design/themes/<id>.json at startup, and again whenever the user picks
-// a theme or the system switches between light and dark.
+// One global holds every value a screen may use: colours, the eight accents, both densities, the
+// type scale and the keyboard inset. Nothing in a screen may hard-code a colour or a length; if a
+// value is missing here, it gets added here first.
+//
+// The values are the user's own spec, transcribed without rounding: two densities (round and
+// sharp), eight accents, one light and one dark palette, and fixed state colours.
 
 export global Theme {
+    // ---------- which choices are active ----------
     in-out property <bool> dark: false;
+    /// 0 green, 1 blue, 2 indigo, 3 purple, 4 orange, 5 teal, 6 rose, 7 amber.
+    in-out property <int> accent-index: 0;
+    /// Density: false is round (soft), true is sharp (dense).
+    in-out property <bool> sharp: false;
+    /// 0.85 to 1.2, per the spec.
+    in-out property <float> font-scale: 1.0;
+    /// Height of the software keyboard, set from the Android side. Slint exposes system bars in
+    /// `safe-area-insets` but not the IME, so the app publishes it here and the layout pads by it.
+    in-out property <length> keyboard-inset: 0px;
 
-    // Colour roles, matching design/tokens.json.
-    in-out property <color> primary: #0b6b53;
-    in-out property <color> on_primary: #ffffff;
-    in-out property <color> primary_container: #cdede2;
-    in-out property <color> on_primary_container: #04261c;
-    in-out property <color> secondary: #3f5d55;
-    in-out property <color> on_secondary: #ffffff;
-    in-out property <color> surface: #ffffff;
-    in-out property <color> on_surface: #121a18;
-    in-out property <color> surface_variant: #e7efec;
-    in-out property <color> on_surface_variant: #3d4a47;
-    in-out property <color> background: #f7faf9;
-    in-out property <color> on_background: #121a18;
-    in-out property <color> outline: #6c7b77;
-    in-out property <color> error: #b3261e;
-    in-out property <color> on_error: #ffffff;
-    in-out property <color> success: #1b6b3a;
-    in-out property <color> warning: #8a5a00;
-    in-out property <color> on_warning: #ffffff;
+    // ---------- accents ----------
+    out property <color> accent-green: #25D366;
+    out property <color> accent-blue: #2563EB;
+    out property <color> accent-indigo: #4F46E5;
+    out property <color> accent-purple: #7C3AED;
+    out property <color> accent-orange: #F97316;
+    out property <color> accent-teal: #14B8A6;
+    out property <color> accent-rose: #F43F5E;
+    out property <color> accent-amber: #F59E0B;
 
-    // Shape and spacing scales, matching design/tokens.json.
-    in-out property <length> radius-sm: 8px;
-    in-out property <length> radius-md: 12px;
-    in-out property <length> radius-lg: 20px;
-    in-out property <length> radius-pill: 999px;
-    in-out property <length> space-xs: 4px;
-    in-out property <length> space-sm: 8px;
-    in-out property <length> space-md: 12px;
-    in-out property <length> space-lg: 16px;
-    in-out property <length> space-xl: 24px;
-    in-out property <length> space-xxl: 32px;
+    /// The chosen accent. Primary buttons are this with white text.
+    out property <color> primary: root.accent-index == 0 ? root.accent-green
+        : root.accent-index == 1 ? root.accent-blue
+        : root.accent-index == 2 ? root.accent-indigo
+        : root.accent-index == 3 ? root.accent-purple
+        : root.accent-index == 4 ? root.accent-orange
+        : root.accent-index == 5 ? root.accent-teal
+        : root.accent-index == 6 ? root.accent-rose
+        : root.accent-amber;
+    out property <color> on_primary: #FFFFFF;
 
-    // Type ramp.
-    in-out property <length> font-display: 32px;
-    in-out property <length> font-headline: 24px;
-    in-out property <length> font-title: 18px;
-    in-out property <length> font-body: 15px;
-    in-out property <length> font-label: 13px;
-    in-out property <length> font-caption: 11px;
+    // ---------- palettes ----------
+    out property <color> background: root.dark ? #0B0F14 : #FFFFFF;
+    out property <color> surface: root.dark ? #151A20 : #F8FAFC;
+    out property <color> surface_variant: root.dark ? #1E252D : #F1F5F9;
+    out property <color> outline: root.dark ? #2A323B : #E2E8F0;
+    out property <color> on_background: root.dark ? #E9EDEF : #0F172A;
+    out property <color> on_surface: root.dark ? #E9EDEF : #0F172A;
+    out property <color> on_surface_variant: root.dark ? #8696A0 : #64748B;
+
+    // Fixed in both themes.
+    out property <color> success: #10B981;
+    out property <color> error: #EF4444;
+    out property <color> on_error: #FFFFFF;
+    out property <color> warning: #F59E0B;
+    out property <color> on_warning: #FFFFFF;
+
+    // ---------- density ----------
+    out property <length> radius: root.sharp ? 8px : 20px;
+    out property <length> radius_small: root.sharp ? 4px : 12px;
+    out property <length> pad: root.sharp ? 12px : 16px;
+    out property <length> gap: root.sharp ? 8px : 12px;
+    out property <length> row_height: root.sharp ? 60px : 72px;
+    out property <length> avatar_size: root.sharp ? 40px : 48px;
+    out property <length> topbar_height: root.sharp ? 52px : 56px;
+    out property <length> nav_height: root.sharp ? 52px : 56px;
+
+    // ---------- type ----------
+    // Sizes from the spec, multiplied by the user's font scale.
+    out property <length> font-body: 14px * root.font-scale;
+    out property <length> font-title: 18px * root.font-scale;
+    out property <length> font-small: 12px * root.font-scale;
+    out property <length> font-name: 15px * root.font-scale;
+    out property <length> font-preview: 13px * root.font-scale;
+    out property <length> font-badge: 11px * root.font-scale;
+
+    // ---------- names older screens already use ----------
+    // Kept so every existing screen keeps compiling. They resolve to the tokens above, so a screen
+    // that uses them still follows the spec; new code should use the tokens directly.
+    out property <color> primary_container: root.surface_variant;
+    out property <color> on_primary_container: root.on_background;
+    out property <color> secondary: root.surface_variant;
+    out property <color> on_secondary: root.on_background;
+    out property <length> radius-sm: root.radius_small;
+    out property <length> radius-md: root.radius_small;
+    out property <length> radius-lg: root.radius;
+    out property <length> radius-pill: 999px;
+    out property <length> space-xs: root.gap / 2;
+    out property <length> space-sm: root.gap;
+    out property <length> space-md: root.gap;
+    out property <length> space-lg: root.pad;
+    out property <length> space-xl: root.pad * 2;
+    out property <length> space-xxl: root.pad * 2 + root.gap;
+    out property <length> font-display: 32px * root.font-scale;
+    out property <length> font-headline: 24px * root.font-scale;
+    out property <length> font-label: root.font_preview;
+    out property <length> font-caption: root.font_badge;
 }
 
 // A text button that follows the tokens instead of the platform's default look.
@@ -61,7 +112,7 @@ export component TokenButton inherits Rectangle {
 
     min-height: 44px;
     min-width: 88px;
-    border-radius: Theme.radius-md;
+    border-radius: Theme.radius_small;
     background: !root.enabled
         ? Theme.surface_variant
         : (root.filled ? (root.danger ? Theme.error : Theme.primary) : Theme.surface_variant);
@@ -71,14 +122,14 @@ export component TokenButton inherits Rectangle {
 
     HorizontalLayout {
         alignment: center;
-        padding-left: Theme.space-md;
-        padding-right: Theme.space-md;
+        padding-left: Theme.pad;
+        padding-right: Theme.pad;
         Text {
             text: root.label;
             color: root.filled
                 ? (root.danger ? Theme.on_error : Theme.on_primary)
-                : Theme.on_surface;
-            font-size: Theme.font-label;
+                : Theme.on_background;
+            font-size: Theme.font_body;
             font-weight: 600;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -101,16 +152,16 @@ export component ChannelChip inherits Rectangle {
     min-height: 22px;
     min-width: 64px;
     border-radius: Theme.radius-pill;
-    background: Theme.primary_container;
+    background: Theme.surface_variant;
 
     HorizontalLayout {
         alignment: center;
-        padding-left: Theme.space-sm;
-        padding-right: Theme.space-sm;
+        padding-left: Theme.gap;
+        padding-right: Theme.gap;
         Text {
             text: root.label;
-            color: Theme.on_primary_container;
-            font-size: Theme.font-label;
+            color: Theme.on_surface_variant;
+            font-size: Theme.font_small;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
