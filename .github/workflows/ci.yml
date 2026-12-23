@@ -150,6 +150,20 @@ jobs:
           cargo install cargo-ndk --locked
       - name: Decode signing keystore
         run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/keystore.jks
+      - name: Pick one NDK for both the build and the runtime
+        # The runner image carries several NDKs, and cargo-ndk uses the newest one under
+        # $ANDROID_HOME/ndk. The C++ runtime has to come from that same NDK: the APK previously
+        # shipped libc++_shared.so from 27.0.12077973 (clang 18.0.1, r27-beta1) while the app was
+        # built by 27.3.13750724 (clang 18.0.4, r27d), and the older runtime does not define
+        # __hash_memory, which the newer headers emit a call to. Naming the NDK once, here, removes
+        # that class of mismatch instead of chasing it.
+        run: |
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" || { echo "no clang in $ndk"; exit 1; }
+          echo "using NDK $ndk"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "NDK_DIR=$ndk" >> "$GITHUB_ENV"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version | head -2
       - name: Build the native libraries
         # android/ is outside the root Cargo workspace on purpose, so name its manifest.
         # -p 26 matches minSdk 26: without it cargo-ndk targets API 21 and Skia's C++ does not
@@ -173,7 +187,8 @@ jobs:
         #   "__ZNSt6ndk113__hash_memoryEPKvm" referenced by "libunified_inbox_app.so"
         # It is copied per ABI, so it survives any ABI split.
         run: |
-          ndk="$ANDROID_HOME/ndk/27.0.12077973"
+          ndk="$NDK_DIR"
+          echo "packaging the C++ runtime from $ndk"
           for abi in arm64-v8a armeabi-v7a x86_64; do
             case "$abi" in
               arm64-v8a) triple=aarch64-linux-android ;;
@@ -217,6 +232,20 @@ jobs:
               readelf -d "apkcheck/lib/$abi/libunified_inbox_app.so" | grep NEEDED || true
               status=1
             fi
+            # And the named runtime must actually define every C++ symbol the app asks for. This is
+            # the check that would have caught the r27-beta1 runtime shipped beside an r27d build.
+            missing=0
+            for sym in $(readelf -sW --dyn-syms "apkcheck/lib/$abi/libunified_inbox_app.so" \
+                           | awk '$7 == "UND" {print $8}' | grep -E '^_ZNSt|^_ZSt|^__cxa' | sort -u); do
+              case "$sym" in
+                __cxa_atexit|__cxa_finalize) continue ;;
+              esac
+              if ! readelf -sW --dyn-syms "apkcheck/lib/$abi/libc++_shared.so" | grep -q "$sym"; then
+                echo "FAIL: lib/$abi/libc++_shared.so does not define $sym, which the app library needs"
+                missing=$((missing + 1))
+              fi
+            done
+            if [ "$missing" -gt 0 ]; then status=1; fi
           done
           exit $status
       - uses: actions/upload-artifact@v4
