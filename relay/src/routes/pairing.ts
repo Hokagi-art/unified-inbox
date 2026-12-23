@@ -116,7 +116,16 @@ export async function claimPairingRoute(request: Request, env: Env): Promise<Res
 
   // Claim first: the UPDATE is the single use guarantee, so two devices racing cannot both win.
   const claimed = await claimPairing(env.DB, pairingId, deviceId, label, claimedAt);
-  if (!claimed) return errorResponse(409, 'pairing_already_claimed');
+  if (!claimed) {
+    // The claim lost a race. Say which one, so a device can tell "someone else took it" from
+    // "it expired" or "it was burned by wrong guesses".
+    const current = await findPairing(env.DB, pairingId);
+    if (!current) return errorResponse(404, 'unknown_pairing');
+    if (current.burned_at !== null) return errorResponse(401, 'pairing_unusable');
+    if (current.claimed_at !== null) return errorResponse(409, 'pairing_already_claimed');
+    if (Date.parse(current.expires_at) <= Date.now()) return errorResponse(410, 'pairing_expired');
+    return errorResponse(409, 'pairing_not_claimable');
+  }
 
   const deviceRow: DeviceRow = {
     id: deviceId,

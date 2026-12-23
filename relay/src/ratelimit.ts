@@ -32,6 +32,8 @@ export const LIMITS = {
   keysAccount: { limit: 60, windowSeconds: 60 },
   /** Provider deliveries from one address. Generous: providers legitimately burst. */
   webhooks: { limit: 600, windowSeconds: 60 },
+  /** Outbound pushes for one account: one per sent message, so a burst of replies is fine. */
+  outboundAccount: { limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, Limit>;
 
 /** How many wrong pairing secrets a ticket survives before it is burned. */

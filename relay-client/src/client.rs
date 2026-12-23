@@ -9,8 +9,8 @@ use unified_core::{AccountId, DeviceId, Error, Result, SyncCursor};
 
 use crate::pairing::qr_payload;
 use crate::types::{
-    BootstrapResult, DeviceInfo, KeyEnvelope, PairingClaim, PairingResult, PairingTicket,
-    SyncResponse,
+    BootstrapResult, DeviceInfo, KeyEnvelope, OutboundPush, PairingClaim, PairingResult,
+    PairingTicket, SyncResponse,
 };
 
 /// Associated data context for messages the relay seals.
@@ -187,6 +187,25 @@ impl RelayClient {
             )
             .await?;
         Ok(())
+    }
+
+    /// Push an outbound message this device already sent to the provider.
+    ///
+    /// The other devices see it on their next pull, which is what makes a reply show up on a
+    /// second phone even when the provider never echoes the message back.
+    pub async fn push_outbound(&self, account: &AccountId, outbound: &OutboundPush) -> Result<u64> {
+        let response = self
+            .transport
+            .post_json(
+                &self.url(&format!("/v1/accounts/{}/messages", account.as_str())),
+                self.bearer(),
+                &serde_json::to_value(outbound)?,
+            )
+            .await?;
+        Ok(response
+            .get("seq")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0))
     }
 
     /// The devices linked to an account.

@@ -32,7 +32,7 @@ fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppEr
         .map_err(|_| AppError::Other("the app state lock is poisoned".to_owned()))
 }
 
-fn client_for(record: &SessionRecord) -> Result<RelayClient, AppError> {
+pub(crate) fn client_for(record: &SessionRecord) -> Result<RelayClient, AppError> {
     Ok(
         RelayClient::new(record.relay_url.clone(), transport())?
             .with_device_token(record.device_token.clone()),

@@ -162,10 +162,16 @@ pub async fn send_text(
             .with_status(DeliveryStatus::Sent)
             .at(receipt.sent_at);
 
-            let mut state = lock(&shared)?;
-            state.store.apply_message(&message)?;
-            state.store.mark_outbound_sent(&outbox_id)?;
-            state.reload()?;
+            {
+                let mut state = lock(&shared)?;
+                state.store.apply_message(&message)?;
+                state.store.mark_outbound_sent(&outbox_id)?;
+                state.reload()?;
+            }
+            // Tell the relay, so the other devices see this even when the provider never echoes
+            // it. A failure here does not fail the send: the message is already out, and the
+            // next pull on the other devices will pick it up if this one lands.
+            push_to_relay(&session, &message, &outbox_id).await;
             Ok(())
         }
         Err(error) => {
@@ -174,6 +180,45 @@ pub async fn send_text(
             state.store.mark_outbound_failed(&outbox_id, &message)?;
             Err(AppError::Core(error))
         }
+    }
+}
+
+/// Seal an outbound message and push it to the relay, for the other devices.
+async fn push_to_relay(session: &Session, message: &Message, client_ref: &str) {
+    let event = unified_core::WebhookEvent::Message(message.clone());
+    let sealed = match serde_json::to_vec(&event)
+        .map_err(unified_core::Error::from)
+        .and_then(|plaintext| session
+            .keyring
+            .seal(unified_relay_client::MESSAGE_CONTEXT, &plaintext))
+    {
+        Ok(sealed) => sealed,
+        Err(error) => {
+            eprintln!("outbound push: could not seal the event: {error}");
+            return;
+        }
+    };
+    let push = unified_relay_client::OutboundPush {
+        client_ref: client_ref.to_owned(),
+        provider_message_id: message.provider_id.clone(),
+        conversation_id: message.conversation_id.as_str().to_owned(),
+        kind: "message".to_owned(),
+        sent_at: message.sent_at,
+        key_version: sealed.key_version,
+        envelope: sealed,
+    };
+    let client = match crate::relay::client_for(&session.record) {
+        Ok(client) => client,
+        Err(error) => {
+            eprintln!("outbound push: no relay client: {error}");
+            return;
+        }
+    };
+    if let Err(error) = client
+        .push_outbound(&message.account.account_id, &push)
+        .await
+    {
+        eprintln!("outbound push failed, the message is still sent: {error}");
     }
 }
 

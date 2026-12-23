@@ -7,6 +7,29 @@ use unified_core::sync::DevicePlatform;
 use unified_core::{AccountId, DeviceId, SyncCursor, WebhookEvent};
 use unified_crypto::SealedEnvelope;
 
+/// An outbound message a device already sent, pushed so the other devices see it.
+///
+/// The envelope is sealed on the device, with the same account key and context as an inbound
+/// event, so the relay stores something it cannot open without the key it already holds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OutboundPush {
+    /// The device's own reference for this send, so a retry is a duplicate rather than a second
+    /// message. The relay prefixes it before using it as a dedupe key.
+    pub client_ref: String,
+    /// The provider's id for the message it just accepted.
+    pub provider_message_id: String,
+    /// The provider conversation it belongs to.
+    pub conversation_id: String,
+    /// Coarse kind, as the inbound path names it.
+    pub kind: String,
+    /// When the provider says it was sent, RFC 3339.
+    pub sent_at: DateTime<Utc>,
+    /// Which account key version sealed the envelope.
+    pub key_version: u32,
+    /// The sealed event.
+    pub envelope: SealedEnvelope,
+}
+
 /// A pairing ticket, created on a device that already has the account key.
 ///
 /// The secret is shown once and encoded in the QR code. The relay stores only its hash.

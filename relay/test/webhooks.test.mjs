@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { utf8 } from '../dist/bytes.js';
+import { sealEvent } from '../dist/keys.js';
 import {
   DEVICE_KEY_WRAP_INFO,
   RELAY_MESSAGE_CONTEXT,
@@ -105,6 +106,94 @@ test('a signed WhatsApp message is sealed, stored once, and readable with the ac
   assert.equal(event.event.account.channel, 'whatsapp');
   assert.equal(event.event.account.external_id, 'pn-1');
   assert.equal(event.event.status, null);
+});
+
+test('an outbound push is stored once and readable by another device', async () => {
+  const env = makeEnv();
+  const bootstrap = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-1' });
+  const key = await accountKeyOf(bootstrap);
+  const event = {
+    kind: 'message',
+    event: {
+      id: 'm-out-1',
+      provider_id: 'wamid.out.1',
+      account: {
+        channel: 'whatsapp',
+        account_id: bootstrap.account.id,
+        external_id: 'pn-1',
+      },
+      conversation_id: '201000000000',
+      peer_id: '201000000000',
+      peer_name: null,
+      direction: 'outbound',
+      kind: 'text',
+      text: 'sent from the phone',
+      attachments: [],
+      sent_at: '2026-12-23T18:00:00Z',
+      status: 'sent',
+      raw: null,
+    },
+  };
+  const envelope = await sealEvent(key, 1, RELAY_MESSAGE_CONTEXT, event);
+  const body = {
+    client_ref: 'ob-1',
+    provider_message_id: 'wamid.out.1',
+    conversation_id: '201000000000',
+    kind: 'message',
+    sent_at: '2026-12-23T18:00:00Z',
+    key_version: 1,
+    envelope,
+  };
+
+  const first = await callJson(env, `/v1/accounts/${bootstrap.account.id}/messages`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify(body),
+  });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.seq, 1);
+
+  const again = await callJson(env, `/v1/accounts/${bootstrap.account.id}/messages`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify(body),
+  });
+  assert.equal(again.body.seq, 0);
+  assert.equal(again.body.duplicate, true);
+
+  const pulled = await callJson(env, `/v1/accounts/${bootstrap.account.id}/messages`, {
+    headers: { ...bearer(bootstrap.device_token) },
+  });
+  assert.equal(pulled.body.messages.length, 1);
+  const opened = await openWithAccountKey(
+    key,
+    RELAY_MESSAGE_CONTEXT,
+    pulled.body.messages[0].envelope,
+  );
+  assert.equal(JSON.parse(new TextDecoder().decode(opened)).event.text, 'sent from the phone');
+});
+
+test('an outbound push with a key version the account does not have is refused', async () => {
+  const env = makeEnv();
+  const bootstrap = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-1' });
+  const key = await accountKeyOf(bootstrap);
+  const envelope = await sealEvent(key, 1, RELAY_MESSAGE_CONTEXT, { kind: 'message', event: {} });
+  const result = await callJson(env, `/v1/accounts/${bootstrap.account.id}/messages`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({
+      client_ref: 'ob-2',
+      provider_message_id: 'wamid.out.2',
+      conversation_id: '201000000000',
+      kind: 'message',
+      sent_at: '2026-12-23T18:00:00Z',
+      key_version: 7,
+      envelope,
+    }),
+  });
+  assert.equal(result.status, 400);
+  assert.equal(result.body.error, 'unknown_key_version');
+  assert.equal(rows(env, 'SELECT * FROM messages').length, 0);
 });
 
 test('a delivery with no provider message id is answered, not failed, and stores nothing', async () => {

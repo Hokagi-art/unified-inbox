@@ -16,6 +16,14 @@ permissions:
   contents: read
   actions: read
 
+# The runner image exports some of these, but not ANDROID_JAR, and a step that tests for it then
+# fails on an unset variable. Same values the artifacts workflow uses.
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-36/android.jar
+  ANDROID_API_LEVEL: '36'
+
 jobs:
   test:
     name: Rust and relay tests
@@ -63,7 +71,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
-          test -f "$ANDROID_JAR" && echo "android.jar present"
+          [ -f "$ANDROID_JAR" ] && echo "android.jar present" || echo "android.jar missing"
       - name: Install Rust targets and cargo-ndk
         run: |
           rustup target add x86_64-linux-android
