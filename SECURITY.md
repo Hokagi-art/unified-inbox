@@ -47,6 +47,18 @@ Checked, not assumed:
 - **Replay.** A captured Meta or Telegram delivery can be replayed, but `dedupe_key` is
   `UNIQUE (account_id, dedupe_key)` keyed on the provider message id, so a repeat is counted as a
   duplicate and not stored twice. TikTok replays are additionally stopped by the timestamp bound.
+- **Rate limits and pairing attempts.** `POST /v1/accounts`, `POST /v1/pairing/claim`,
+  `GET /v1/accounts/:id/keys` and the webhook routes are limited by fixed window counters in D1
+  (`relay/src/ratelimit.ts`), per address through `cf-connecting-ip` and, on the account scoped
+  routes, per account as well. Over the limit is `429 rate_limited` with `Retry-After` and no
+  internal detail. A pairing ticket additionally burns after five wrong secrets, so the ticket
+  secret cannot be guessed and a leaked ticket cannot be ground from many addresses. Tests:
+  `relay/test/ratelimit.test.mjs`.
+- **No phone + OTP login.** The app has no phone number and one time code login: devices pair with a
+  single use ticket whose secret is 256 random bits, carried in the QR code, with a five minute
+  expiry. If a phone + OTP flow is ever added, it has to follow the same rules the pairing flow
+  already does: at most 5 attempts per code, a 60 second expiry, single use, and a correct entry
+  invalidates the code so it cannot be replayed.
 - **Relay authorization.** Every account-scoped route calls `authenticate` and then compares
   `auth.account.id` with the account id in the path, so a device token for account A cannot read
   account B's messages, devices or keys. Device tokens are stored as SHA-256 hashes; revocation is

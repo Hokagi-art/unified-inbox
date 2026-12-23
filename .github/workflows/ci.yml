@@ -73,6 +73,33 @@ jobs:
       - name: Validate themes
         run: node design/validate-themes.mjs --verbose
 
+  security-scan:
+    name: Security scan (safe-anything)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Scan
+        # Pinned version: a gate that silently changes itself is not a gate. `--fail-on high` is
+        # the tool's default and is named here so it cannot drift; medium and low findings are
+        # printed in the log and do not fail the build. The four fake secrets in #[cfg(test)]
+        # fixtures are silenced on the line, not by path: see .safe-anything-ignore.
+        run: |
+          set +e
+          npx --yes safe-anything@1.2.1 . --severity medium --fail-on high
+          code=$?
+          if [ "$code" -eq 2 ]; then
+            # Exit 2 means the scan did not finish (usually the advisory feed was unreachable).
+            # That is not a finding, so try once more before failing the build.
+            echo "the scan did not finish; retrying once"
+            sleep 15
+            npx --yes safe-anything@1.2.1 . --severity medium --fail-on high
+            exit $?
+          fi
+          exit $code
+
   android-apk:
     name: Android APK (needs secrets)
     # The Android client is milestone 2 and lives in android/. This job stays off until the
@@ -89,8 +116,8 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       # Slint's android-activity build script compiles Java against android.jar; give it the
       # exact path instead of letting it guess from the SDK layout.
-      ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-37/android.jar
-      ANDROID_API_LEVEL: '37'
+      ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-36/android.jar
+      ANDROID_API_LEVEL: '36'
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -114,7 +141,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           command -v sdkmanager
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "ndk;27.0.12077973" "platforms;android-37" "build-tools;37.0.0"
+          sdkmanager "ndk;27.0.12077973" "platforms;android-36" "build-tools;36.0.0"
           ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/ndk"
           test -f "$ANDROID_JAR" && echo "android.jar present"
       - name: Install Rust targets
@@ -143,6 +170,47 @@ jobs:
         with:
           name: unified-inbox-release-apk
           path: android/app/build/outputs/apk/release/*.apk
+
+  emulator-smoke:
+    name: Emulator smoke test (API ${{ matrix.api-level }})
+    # The first time the app is executed anywhere. It reuses the APK the job above built, because
+    # a build is about 40 minutes and the matrix would otherwise pay that cost five times.
+    needs: android-apk
+    if: ${{ vars.ENABLE_ANDROID_BUILD == 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      # One API level failing must not hide the other four.
+      fail-fast: false
+      matrix:
+        api-level: [26, 30, 34, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unified-inbox-release-apk
+          path: apk
+      - name: Enable KVM
+        # The runner allows nested virtualization; the emulator needs the device node.
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the app on API ${{ matrix.api-level }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash ci/emulator-smoke.sh
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-smoke-api-${{ matrix.api-level }}
+          path: smoke/
+          if-no-files-found: ignore
 
   release:
     name: Publish release with the APK

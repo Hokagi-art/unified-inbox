@@ -14,11 +14,16 @@
  * - `GET  /v1/accounts/:id/devices` list devices (device token)
  * - `POST /v1/accounts/:id/devices/:deviceId/revoke` revoke and rotate (device token)
  * - `GET  /v1/accounts/:id/keys`    fetch the current key (device token)
+ *
+ * Every route a stranger can reach is rate limited per address, and the account scoped ones are
+ * limited per account too; see `ratelimit.ts` for the numbers. Over the limit is always
+ * `429 rate_limited` with `Retry-After`.
  */
 
 import { isChannel } from './channels/index.js';
 import type { Env } from './env.js';
 import { errorResponse } from './http.js';
+import { LIMITS, clientIp, enforce } from './ratelimit.js';
 import { createAccountRoute } from './routes/accounts.js';
 import { keysRoute, listDevicesRoute, revokeDeviceRoute } from './routes/devices.js';
 import { healthRoute } from './routes/health.js';
@@ -45,11 +50,18 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     if (!channel || !isChannel(channel)) {
       return errorResponse(404, 'unknown_channel', 'no such channel');
     }
+    // Before the signature check: an unauthenticated flood must not reach the HMAC work.
+    const limited = await enforce(env, 'webhooks', clientIp(request), LIMITS.webhooks);
+    if (limited) return limited;
     return webhookRoute(request, env, channel);
   }
 
   if (parts[1] === 'pairing' && parts[2] === 'claim') {
     if (request.method !== 'POST') return errorResponse(405, 'method_not_allowed');
+    // Per address, before the ticket is even looked up. The per account limit is inside the route,
+    // because only the ticket knows which account is being claimed.
+    const limited = await enforce(env, 'pairing-claim-ip', clientIp(request), LIMITS.pairingClaimIp);
+    if (limited) return limited;
     return claimPairingRoute(request, env);
   }
 
@@ -59,6 +71,8 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
   if (parts.length === 2) {
     if (request.method !== 'POST') return errorResponse(405, 'method_not_allowed');
+    const limited = await enforce(env, 'accounts', clientIp(request), LIMITS.accounts);
+    if (limited) return limited;
     return createAccountRoute(request, env);
   }
 
@@ -83,6 +97,8 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
   if (resource === 'keys') {
     if (request.method !== 'GET') return errorResponse(405, 'method_not_allowed');
+    const limited = await enforce(env, 'keys-ip', clientIp(request), LIMITS.keysIp);
+    if (limited) return limited;
     return keysRoute(request, env, accountId);
   }
 

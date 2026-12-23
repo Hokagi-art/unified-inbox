@@ -267,7 +267,8 @@ mod tests {
                 channel: "whatsapp".to_owned(),
                 external_id: "pn-1".to_owned(),
                 display_name: "Business".to_owned(),
-                access_token: "very-secret-token".to_owned(),
+                // Fake token: this fixture exists to prove the vault does not write it to disk.
+                access_token: "very-secret-token".to_owned(), // safe-anything:ignore secret.hardcoded-password
                 ..Credentials::default()
             },
         });

@@ -4,7 +4,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { createDatabase } from './d1.mjs';
 import worker from '../dist/index.js';
 
-const MIGRATIONS = ['migrations/0001_init.sql'];
+const MIGRATIONS = ['migrations/0001_init.sql', 'migrations/0002_rate_limits.sql'];
 
 /** A Worker environment backed by an in-memory database. */
 export function makeEnv(overrides = {}) {

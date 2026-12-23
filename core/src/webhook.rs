@@ -126,7 +126,8 @@ mod tests {
 
     #[test]
     fn hmac_hex_verifies_and_rejects() {
-        let secret = b"app-secret";
+        // Fake secret for the HMAC fixture, never a real app secret.
+        let secret = b"app-secret"; // safe-anything:ignore secret.hardcoded-password
         let body = br#"{"object":"whatsapp_business_account"}"#;
         let signature = hmac_sha256_hex(secret, body);
         let header = format!("sha256={signature}");
@@ -170,7 +171,8 @@ mod tests {
 
     #[test]
     fn tiktok_style_signature_round_trips() {
-        let secret = b"tiktok-secret";
+        // Fake secret for the TikTok signature fixture.
+        let secret = b"tiktok-secret"; // safe-anything:ignore secret.hardcoded-password
         let body = br#"{"event":"direct_message"}"#;
         let timestamp = "1766000000";
         let signed = format!("{timestamp}.{}", String::from_utf8_lossy(body));

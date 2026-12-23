@@ -9,15 +9,17 @@ plugins {
 
 android {
     namespace = "dev.unifiedinbox.app"
-    // Android 17 (API 37) is the target; minSdk 26 is Android 8.0.
-    compileSdk = 37
+    // Android 16 (API 36) is the target; minSdk 26 is Android 8.0. API 37 is what we want, but the
+    // platform is not in the public SDK repository yet: `sdkmanager "platforms;android-37"` answers
+    // "Failed to find package". Raising this to 37 is a one line change once it ships.
+    compileSdk = 36
     // Only needed if Gradle itself has to build native code; the .so files come prebuilt.
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "dev.unifiedinbox.app"
         minSdk = 26
-        targetSdk = 37
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
         ndk {

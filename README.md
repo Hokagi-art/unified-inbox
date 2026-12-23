@@ -16,8 +16,13 @@ Slint and **builds in GitHub Actions**: the CI job produces a signed release APK
 the version tag. It has not been installed on a device or an emulator yet. See
 [Verification status](#verification-status).
 
-The app runs on **Android 8.0 (API 26) and newer, and targets Android 17 (API 37)**: `minSdk 26`,
-`targetSdk 37`, `compileSdk 37` in `android/app/build.gradle.kts`.
+The app runs on **Android 8.0 (API 26) and newer, and targets Android 16 (API 36)**: `minSdk 26`,
+`targetSdk 36`, `compileSdk 36` in `android/app/build.gradle.kts`.
+
+Android 17 (API 37) is the intended target, and the build is one line away from it, but the platform
+is not published in the Android SDK repository yet: `sdkmanager "platforms;android-37"` answers
+`Warning: Failed to find package 'platforms;android-37'`. Google Play requires an API 36 target
+today, so 36 is what ships until 37 is available.
 
 ## Read this first: it is not end to end encrypted
 

@@ -52,6 +52,10 @@ export interface PairingRow {
   expires_at: string;
   claimed_at: string | null;
   claimed_device_id: string | null;
+  /** Wrong secrets presented for this ticket. */
+  attempts: number;
+  /** Set when too many attempts burned the ticket; it never works again. */
+  burned_at: string | null;
 }
 
 /** One stored message. */
@@ -280,6 +284,29 @@ export async function findPairing(db: D1Database, id: string): Promise<PairingRo
 }
 
 /**
+ * Count one wrong secret against a ticket.
+ *
+ * The `attempts + 1 >= ?2` in the same statement is what burns the ticket: after the cap, the row
+ * carries `burned_at` and the route refuses it even if the next secret is correct.
+ */
+export async function recordPairingFailure(
+  db: D1Database,
+  id: string,
+  maxAttempts: number,
+  now: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE pairings
+          SET attempts = attempts + 1,
+              burned_at = CASE WHEN attempts + 1 >= ?2 THEN ?3 ELSE burned_at END
+        WHERE id = ?1 AND claimed_at IS NULL`,
+    )
+    .bind(id, maxAttempts, now)
+    .run();
+}
+
+/**
  * Claim a pairing ticket.
  *
  * The `claimed_at IS NULL` predicate is what makes a ticket single use: two devices racing for
@@ -370,6 +397,15 @@ export async function deleteExpiredMessages(db: D1Database, now: string): Promis
   const result = await db
     .prepare('DELETE FROM messages WHERE expires_at <= ?1')
     .bind(now)
+    .run();
+  return result.meta.changes ?? 0;
+}
+
+/** Delete rate limit windows that are over, so the table does not grow without bound. */
+export async function deleteStaleRateLimits(db: D1Database, before: number): Promise<number> {
+  const result = await db
+    .prepare('DELETE FROM rate_limits WHERE window_start < ?1')
+    .bind(before)
     .run();
   return result.meta.changes ?? 0;
 }

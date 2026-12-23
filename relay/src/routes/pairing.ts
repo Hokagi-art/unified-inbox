@@ -12,6 +12,7 @@ import { pairingTtlSeconds, type Env } from '../env.js';
 import { parseEnvelope } from '../envelope.js';
 import { errorResponse, jsonResponse, readBody } from '../http.js';
 import { activeAccountKey, sealKeyForPairing } from '../keys.js';
+import { LIMITS, MAX_PAIRING_ATTEMPTS, enforce } from '../ratelimit.js';
 import { asRecord, pickString } from '../json.js';
 import {
   claimPairing,
@@ -19,6 +20,7 @@ import {
   findPairing,
   insertDevice,
   insertPairing,
+  recordPairingFailure,
   type DeviceRow,
 } from '../store.js';
 import { authenticate, isAuthorized } from '../auth.js';
@@ -58,6 +60,8 @@ export async function createPairingRoute(
     expires_at: expiresAt,
     claimed_at: null,
     claimed_device_id: null,
+    attempts: 0,
+    burned_at: null,
   });
 
   return jsonResponse({ pairing_id: pairingId, pairing_secret: secret, expires_at: expiresAt });
@@ -80,11 +84,29 @@ export async function claimPairingRoute(request: Request, env: Env): Promise<Res
 
   const pairing = await findPairing(env.DB, pairingId);
   if (!pairing) return errorResponse(404, 'unknown_pairing');
+  // Per account, once the ticket says which account it is: a leaked ticket cannot be ground from
+  // many addresses, because the account bucket is spent no matter which address asks.
+  const limited = await enforce(
+    env,
+    'pairing-claim-account',
+    pairing.account_id,
+    LIMITS.pairingClaimAccount,
+  );
+  if (limited) return limited;
+  if (pairing.burned_at !== null) return errorResponse(401, 'pairing_unusable');
   if (pairing.claimed_at !== null) return errorResponse(409, 'pairing_already_claimed');
   if (Date.parse(pairing.expires_at) <= Date.now()) return errorResponse(410, 'pairing_expired');
   // Constant time: a byte by byte comparison of the stored hash and the presented secret's hash
   // must not tell a caller how much of the secret it got right.
   if (!tokensMatch(pairing.secret_hash, await hashSecret(secret))) {
+    // A wrong secret costs the ticket one of its attempts, and the last one burns it: guessing is
+    // capped at MAX_PAIRING_ATTEMPTS, and a ticket that was guessed at stops working entirely.
+    await recordPairingFailure(
+      env.DB,
+      pairingId,
+      MAX_PAIRING_ATTEMPTS,
+      new Date().toISOString(),
+    );
     return errorResponse(401, 'bad_pairing_secret');
   }
 

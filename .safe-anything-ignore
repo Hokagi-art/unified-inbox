@@ -1,0 +1,8 @@
+# Paths the security scan should skip, gitignore style. It only adds to what is skipped; it cannot
+# bring a path back that .gitignore already lists.
+#
+# Nothing is listed here on purpose. The four `secret.hardcoded-password` findings the scan reports
+# are fake values in `#[cfg(test)]` fixtures, and silencing them by path would stop the scan from
+# checking the real code in those same files (android/src/vault.rs, core/src/webhook.rs,
+# relay-client/src/pairing.rs). They are silenced on the line instead, with
+# `// safe-anything:ignore secret.hardcoded-password`, so the rest of each file is still scanned.

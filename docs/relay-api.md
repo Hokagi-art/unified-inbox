@@ -28,8 +28,30 @@ Device authenticated routes need `Authorization: Bearer <device token>`.
 `missing_token`, `bad_token`, `unknown_device`, `device_revoked`, `wrong_account`,
 `bad_signature`, `bad_secret_token`, `bad_verify_token`, `bad_bootstrap_token`, `bad_body`,
 `bad_channel`, `account_exists`, `account_missing`, `unknown_pairing`, `pairing_expired`,
-`pairing_already_claimed`, `bad_pairing_secret`, `cannot_revoke_self`, `unknown_device`,
-`method_not_allowed`, `not_found`, `internal_error`.
+`pairing_already_claimed`, `bad_pairing_secret`, `pairing_unusable`, `cannot_revoke_self`,
+`unknown_device`, `rate_limited`, `method_not_allowed`, `not_found`, `internal_error`.
+
+## Rate limits
+
+Every route a stranger can reach is limited by fixed window counters in D1, and the account scoped
+ones are limited per account as well as per address. Over the limit the relay answers
+`429` with a `Retry-After` header in seconds and the body `{"error":"rate_limited","message":null}`.
+Nothing about the counters, the window or the internal state is in the response.
+
+| Route | Per address | Per account |
+| --- | --- | --- |
+| `POST /v1/accounts` | 10 per hour | — |
+| `POST /v1/pairing/claim` | 20 per 10 minutes | 10 per 10 minutes |
+| `GET /v1/accounts/:id/keys` | 120 per minute | 60 per minute |
+| `/v1/webhooks/<channel>` | 600 per minute | — |
+
+The address is `cf-connecting-ip`, which Cloudflare sets and a client cannot forge. A device that
+syncs once a minute stays far below the key limits; a client that sees `429` should wait the number
+of seconds in `Retry-After` and retry once, not immediately.
+
+A pairing ticket also has an attempt budget: five wrong secrets burn it (`pairing_unusable`), so
+guessing the 256 bit secret is not a strategy and a leaked QR code cannot be ground down from many
+addresses. A ticket that is burned, claimed or expired never comes back.
 
 ## Bootstrap
 

@@ -118,7 +118,8 @@ mod tests {
     fn ticket() -> PairingTicket {
         PairingTicket {
             pairing_id: "pair-1".to_owned(),
-            pairing_secret: "abc-DEF_123".to_owned(),
+            // Fake ticket secret for the QR payload fixture.
+            pairing_secret: "abc-DEF_123".to_owned(), // safe-anything:ignore secret.hardcoded-password
             expires_at: Utc::now(),
             qr_payload: String::new(),
         }

@@ -9,6 +9,7 @@
 import type { Env } from '../env.js';
 import { parseEnvelope } from '../envelope.js';
 import { errorResponse, jsonResponse } from '../http.js';
+import { LIMITS, enforce } from '../ratelimit.js';
 import { activeAccountKey, rotateAccountKey, sealKeyForDevice } from '../keys.js';
 import { authenticate, bearerToken, isAuthorized } from '../auth.js';
 import { findDevice, listDevices, revokeDevice } from '../store.js';
@@ -95,6 +96,11 @@ export async function keysRoute(
 
   const token = bearerToken(request);
   if (!token) return errorResponse(401, 'missing_token');
+
+  // Per account as well as per address (the address limit is in the router): a stolen device
+  // token cannot be used to hammer the key endpoint either.
+  const limited = await enforce(env, 'keys-account', auth.account.id, LIMITS.keysAccount);
+  if (limited) return limited;
 
   const key = await activeAccountKey(env, auth.account);
   const sealed = await sealKeyForDevice(
