@@ -70,13 +70,19 @@ Still open in this milestone:
     of us. Telegram Business connections are the exception, and there marking read is an explicit
     `readBusinessMessage` call gated on the `can_read_messages` right, so not calling it is the
     default.
-  Shape: two levels. A global setting, `ui.read_receipts`, on by default, and a per-conversation
-  override that can go either way, so he can exempt one conversation while the global rule sends, or
-  turn it on for one while the global rule suppresses. Storage: the global value in the settings
-  table, and a nullable `threads.read_receipts` column where NULL means "follow the global" and 0 or 1
-  means he chose. That nullability is the point: a stored 0 must not be read as "he has not chosen",
-  or a conversation he exempted would silently go back to sending receipts when the global default
-  changed. The column arrives in migration 0003, written and tested; the folders tables become 0004.
+  Shape: three levels, and the most specific one wins. Global `ui.read_receipts` is the default and is
+  on; a per-platform rule overrides it for that network (suppress WhatsApp alone, for example); a
+  per-conversation rule overrides both, in either direction, so "off globally, on for this one
+  conversation" sends the receipt for that conversation only. Precedence is resolved in one place,
+  `Store::read_receipts_for_thread`, so the send path asks a single question and cannot get the order
+  wrong.
+  Storage: the global value in the settings table; the per-platform choice in
+  `platform_read_receipts (channel, read_receipts)`, where a row exists only when he chose, so absence
+  means inherit and there is no NULL to misread as off; and the per-conversation choice in a nullable
+  `threads.read_receipts`, where NULL means inherit and 0 or 1 is his decision. Nullability there is
+  the point: a stored 0 must not be read as "he has not chosen", or a conversation he exempted would
+  silently go back to sending receipts when the global default changed. Migrations 0003 (thread
+  column) and 0004 (platform table) are written and tested; the folders tables become 0005.
   Suppressing changes one API call and nothing else. Our own read state is local and independent:
   opening a conversation marks it read in this app whatever the flags say, and that must keep working
   when the receipt is suppressed.

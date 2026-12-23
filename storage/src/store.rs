@@ -143,6 +143,70 @@ impl Store {
         Ok(())
     }
 
+    /// This platform's read-receipt choice, or `None` when it inherits the global setting.
+    pub fn platform_read_receipts(&self, channel: &str) -> Result<Option<bool>> {
+        let stored = self
+            .db
+            .connection()
+            .query_row(
+                "SELECT read_receipts FROM platform_read_receipts WHERE channel = ?1",
+                params![channel],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()
+            .map_err(map_sql)?;
+        Ok(stored.map(|value| value != 0))
+    }
+
+    /// Set or clear this platform's override. `None` removes the row, which means inherit.
+    pub fn set_platform_read_receipts(&self, channel: &str, choice: Option<bool>) -> Result<()> {
+        match choice {
+            Some(on) => {
+                self.db
+                    .connection()
+                    .execute(
+                        "INSERT INTO platform_read_receipts (channel, read_receipts) VALUES (?1, ?2)
+                         ON CONFLICT(channel) DO UPDATE SET read_receipts = excluded.read_receipts",
+                        params![channel, if on { 1 } else { 0 }],
+                    )
+                    .map_err(map_sql)?;
+            }
+            None => {
+                self.db
+                    .connection()
+                    .execute(
+                        "DELETE FROM platform_read_receipts WHERE channel = ?1",
+                        params![channel],
+                    )
+                    .map_err(map_sql)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The receipt decision for one conversation: the most specific choice wins.
+    ///
+    /// Conversation override, then the conversation's platform, then the global setting.
+    pub fn read_receipts_for_thread(&self, thread_id: &ThreadId, global: bool) -> Result<bool> {
+        if let Some(choice) = self.thread_read_receipts(thread_id)? {
+            return Ok(choice);
+        }
+        let channel: Option<String> = self
+            .db
+            .connection()
+            .query_row(
+                "SELECT a.channel FROM threads t JOIN accounts a ON a.id = t.account_id WHERE t.id = ?1",
+                params![thread_id.as_str()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sql)?;
+        match channel {
+            Some(channel) => Ok(self.platform_read_receipts(&channel)?.unwrap_or(global)),
+            None => Ok(global),
+        }
+    }
+
     /// Read one value from the `meta` table.
     pub fn meta(&self, key: &str) -> Result<Option<String>> {
         let found = self
@@ -1742,8 +1806,10 @@ mod ui_settings_tests {
 
         // Changing the global default must not disturb the choice he made here: a stored false is
         // his decision, not an empty slot.
-        let mut settings = UiSettings::default();
-        settings.read_receipts = false;
+        let settings = UiSettings {
+            read_receipts: false,
+            ..UiSettings::default()
+        };
         store.save_ui_settings(&settings).expect("save");
         assert_eq!(
             store.thread_read_receipts(&thread).expect("read"),
@@ -1761,6 +1827,78 @@ mod ui_settings_tests {
         assert!(store
             .set_thread_read_receipts(&ThreadId::new("missing"), Some(true))
             .is_err());
+    }
+
+    #[test]
+    fn read_receipts_resolve_from_the_most_specific_choice() {
+        let store = Store::open_in_memory().expect("store");
+        for (id, channel) in [("a1", "whatsapp"), ("a2", "telegram")] {
+            store
+                .register_account(&AccountRecord {
+                    id: AccountId::new(id),
+                    channel: channel.parse().expect("channel"),
+                    external_id: format!("{channel}-1"),
+                    display_name: channel.to_owned(),
+                    key_version: 1,
+                    created_at: Utc::now(),
+                })
+                .expect("account");
+        }
+        for (thread, account) in [("t-wa", "a1"), ("t-tg", "a2")] {
+            store
+                .db
+                .connection()
+                .execute(
+                    "INSERT INTO threads (id, account_id, peer_id, last_message_at, unread, pinned, archived)
+                     VALUES (?1, ?2, 'p1', '2026-12-23T20:00:00Z', 0, 0, 0)",
+                    params![thread, account],
+                )
+                .expect("thread");
+        }
+        let whatsapp_thread = ThreadId::new("t-wa");
+        let telegram_thread = ThreadId::new("t-tg");
+
+        // Global only: off means off everywhere.
+        assert!(!store
+            .read_receipts_for_thread(&whatsapp_thread, false)
+            .expect("resolve"));
+        assert!(!store
+            .read_receipts_for_thread(&telegram_thread, false)
+            .expect("resolve"));
+
+        // A platform rule overrides the global default for that platform alone.
+        store
+            .set_platform_read_receipts("whatsapp", Some(true))
+            .expect("platform");
+        assert!(store
+            .read_receipts_for_thread(&whatsapp_thread, false)
+            .expect("resolve"));
+        assert!(!store
+            .read_receipts_for_thread(&telegram_thread, false)
+            .expect("resolve"));
+
+        // A conversation rule overrides both, in either direction.
+        store
+            .set_thread_read_receipts(&whatsapp_thread, Some(false))
+            .expect("thread off");
+        assert!(!store
+            .read_receipts_for_thread(&whatsapp_thread, true)
+            .expect("resolve"));
+        store
+            .set_thread_read_receipts(&telegram_thread, Some(true))
+            .expect("thread on");
+        assert!(store
+            .read_receipts_for_thread(&telegram_thread, false)
+            .expect("resolve"));
+
+        // Clearing the platform rule puts the platform back on the global default.
+        store
+            .set_platform_read_receipts("whatsapp", None)
+            .expect("clear");
+        assert_eq!(
+            store.platform_read_receipts("whatsapp").expect("read"),
+            None
+        );
     }
 
     #[test]
