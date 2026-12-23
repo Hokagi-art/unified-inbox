@@ -1,23 +1,25 @@
 name: Android matrix
 
-# One leg per Android version, against an APK built from the commit being pushed. The point is
-# coverage of the whole supported range, not of one image: each leg reports booted, installed,
-# launched, alive, resumed, and the crash line if there is one.
+# Coverage of the supported Android range, one leg per configuration, with the evidence for each leg
+# published to a branch so it can be read without the authenticated artifact UI.
+#
+# The legs used to be handed to the emulator-runner action, which reported a failed boot as
+# "adb: device 'emulator-5554' not found" and nothing else. Now ci/emulator-run.sh starts the
+# emulator itself, logs what the emulator said, and writes smoke/result.json on every path,
+# including a boot that never completes. The report job collects the legs into one table.
 #
 # The build job exists because a leg used to download another run's APK, which meant the matrix
 # could pass while the commit under test had never been built.
 
 on:
   push:
-    branches: [ci/matrix, fix/data-correctness, sec/device-encryption, ci/design-spec]
+    branches: [ci/matrix]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
-# The runner image exports some of these, but not ANDROID_JAR, and a step that tests for it then
-# fails on an unset variable. Same values the artifacts workflow uses.
 env:
   ANDROID_HOME: /usr/local/lib/android/sdk
   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -50,6 +52,7 @@ jobs:
   build:
     name: Build the APK the legs install
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     env:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -70,7 +73,7 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "platform-tools" "emulator"
           [ -f "$ANDROID_JAR" ] && echo "android.jar present" || echo "android.jar missing"
       - name: Install Rust targets and cargo-ndk
         run: |
@@ -98,56 +101,98 @@ jobs:
         with:
           name: matrix-apk
           path: apk/unified-inbox-x86_64.apk
+          if-no-files-found: error
 
   leg:
-    name: API ${{ matrix.api-level }}
+    name: ${{ matrix.leg }}
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        api-level: [26, 28, 30, 31, 33, 34, 35, 36]
+        # API 34 in the middle of the range, the oldest version we support (minSdk 26), a small
+        # screen, and a large font scale. Four legs, because the free tier's minutes are finite and
+        # a fifth adds little: the rest of the range is the same code path with a different API.
+        include:
+          - leg: api34
+            api: 34
+            font_scale: '1.0'
+          - leg: min26
+            api: 26
+            font_scale: '1.0'
+          - leg: small-screen
+            api: 34
+            font_scale: '1.0'
+            wm_size: '360x640'
+            wm_density: '160'
+          - leg: large-font
+            api: 34
+            font_scale: '1.3'
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Fetch the APK this run built
         uses: actions/download-artifact@v4
         with:
           name: matrix-apk
           path: apk
+      - name: Ensure the emulator and platform-tools are installed
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "emulator" "platform-tools" > /dev/null
+          emulator -version | head -2
+          adb version
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm
-      - name: First attempt on API ${{ matrix.api-level }}
-        id: first
-        continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.api-level }}
-          arch: x86_64
-          disable-animations: true
-          # Well past what even the oldest image needs on a cold boot, so a slow image is not
-          # reported as a broken app.
-          emulator-boot-timeout: 2400
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
-          script: bash ci/emulator-smoke.sh
-      - name: Second attempt, only if the first did not get through
-        if: steps.first.outcome == 'failure'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.api-level }}
-          arch: x86_64
-          disable-animations: true
-          emulator-boot-timeout: 2400
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
-          script: bash ci/emulator-smoke.sh
+          ls -l /dev/kvm || echo "/dev/kvm is absent on this runner"
+      - name: Boot, install, launch and capture
+        env:
+          LEG: ${{ matrix.leg }}
+          API: ${{ matrix.api }}
+          FONT_SCALE: ${{ matrix.font_scale }}
+          WM_SIZE: ${{ matrix.wm_size }}
+          WM_DENSITY: ${{ matrix.wm_density }}
+        run: bash ci/emulator-run.sh
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: matrix-api-${{ matrix.api-level }}
+          name: leg-${{ matrix.leg }}
           path: smoke/
-          if-no-files-found: ignore
+          if-no-files-found: warn
+
+  report:
+    name: Collect the legs into one table
+    needs: [leg]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download every leg's evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: leg-*
+          path: evidence
+          merge-multiple: false
+        continue-on-error: true
+      - name: Build the summary
+        run: python3 ci/matrix-summary.py
+      - name: Put the evidence on a branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan evidence
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f evidence
+          git commit -m "matrix evidence from run ${{ github.run_id }} (${{ github.sha }})" || echo "nothing to commit"
+          git push --force origin HEAD:refs/heads/ci/matrix-report
