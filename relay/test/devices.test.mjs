@@ -1,7 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { utf8 } from '../dist/bytes.js';
+import { toBase64Url, utf8 } from '../dist/bytes.js';
 import {
   DEVICE_KEY_WRAP_INFO,
   RELAY_MESSAGE_CONTEXT,
@@ -56,10 +57,16 @@ test('revoking a device rotates the key and cuts the device off', async () => {
   });
   assert.equal(list.body.devices.length, 2);
 
+  // The client derives the next message key from its master; the relay only stores and wraps it.
+  const derived = randomBytes(32);
   const revoke = await callJson(
     env,
     `/v1/accounts/${first.account.id}/devices/${second.device_id}/revoke`,
-    { method: 'POST', headers: bearer(first.device_token) },
+    {
+      method: 'POST',
+      headers: bearer(first.device_token),
+      body: JSON.stringify({ new_key: toBase64Url(derived) }),
+    },
   );
   assert.equal(revoke.status, 200);
   assert.equal(revoke.body.key_version, 2);
@@ -72,6 +79,9 @@ test('revoking a device rotates the key and cuts the device off', async () => {
     envelope: revoke.body.sealed_key,
   });
   assert.notDeepEqual([...newKey], [...oldKey]);
+  // The key the relay wrapped for the device is the one the client derived, byte for byte: the
+  // relay stored what it was given instead of minting its own.
+  assert.deepEqual([...newKey], [...derived]);
 
   const revokedPull = await callJson(env, `/v1/accounts/${first.account.id}/messages`, {
     headers: bearer(second.device_token),
@@ -134,4 +144,42 @@ test('the keys route needs a token and seals for the caller only', async () => {
   });
   const original = await keyFrom(first);
   assert.deepEqual([...unwrapped], [...original]);
+});
+
+test('a rotation without the client\'s derived key is refused', async () => {
+  // The relay must never fill in a random key of its own: that is the case that silently breaks a
+  // recovery phrase, because the phrase wraps the master and the master only derives message keys.
+  const env = makeEnv();
+  const first = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-nokey' });
+  const second = await pairDevice(env, first);
+
+  const revoke = await callJson(
+    env,
+    `/v1/accounts/${first.account.id}/devices/${second.device_id}/revoke`,
+    { method: 'POST', headers: bearer(first.device_token) },
+  );
+  assert.equal(revoke.status, 400);
+  assert.equal(revoke.body.error, 'missing_new_key');
+
+  // Nothing moved: the account is still on version 1 and the device is still there.
+  const account = rows(env, 'SELECT key_version FROM accounts')[0];
+  assert.equal(account.key_version, 1);
+});
+
+test('a rotation with a key of the wrong length is refused', async () => {
+  const env = makeEnv();
+  const first = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-short' });
+  const second = await pairDevice(env, first);
+
+  const revoke = await callJson(
+    env,
+    `/v1/accounts/${first.account.id}/devices/${second.device_id}/revoke`,
+    {
+      method: 'POST',
+      headers: bearer(first.device_token),
+      body: JSON.stringify({ new_key: toBase64Url(randomBytes(16)) }),
+    },
+  );
+  assert.equal(revoke.status, 400);
+  assert.equal(revoke.body.error, 'invalid_new_key');
 });

@@ -74,14 +74,28 @@ export async function activeAccountKey(env: Env, account: AccountRow): Promise<U
   return unwrapAccountKey(env, account.id, row.key_version, row.key_envelope);
 }
 
-/** Create a new key version, store it wrapped, and make it active. */
-export async function rotateAccountKey(
+/**
+ * Store the next key version the client derived, wrap it, and make it active.
+ *
+ * The relay does not mint this key. The client holds a master key that never rotates and derives
+ * each version's message key from it with HKDF, so a recovery phrase that wraps the master keeps
+ * working across every rotation. If the relay drew a random key here, the phrase would go stale on
+ * the first revocation and a later restore would open a key nothing is written with any more.
+ *
+ * What this does not change: the relay still receives the key in order to wrap it for each device
+ * and to seal inbound payloads, so it can still read messages. The split makes recovery correct; it
+ * does not make the system end to end encrypted.
+ */
+export async function storeDerivedAccountKey(
   env: Env,
   account: AccountRow,
+  key: Uint8Array,
   retentionHours: number,
 ): Promise<{ key: Uint8Array; version: number }> {
+  if (key.length !== 32) {
+    throw new Error(`a message key must be 32 bytes, got ${key.length}`);
+  }
   const version = account.key_version + 1;
-  const key = randomBytes(32);
   const now = new Date();
   await insertAccountKey(env.DB, {
     account_id: account.id,

@@ -7,10 +7,11 @@
  */
 
 import type { Env } from '../env.js';
+import { fromBase64Url } from '../bytes.js';
 import { parseEnvelope } from '../envelope.js';
 import { errorResponse, jsonResponse } from '../http.js';
 import { LIMITS, enforce } from '../ratelimit.js';
-import { activeAccountKey, rotateAccountKey, sealKeyForDevice } from '../keys.js';
+import { activeAccountKey, sealKeyForDevice, storeDerivedAccountKey } from '../keys.js';
 import { authenticate, bearerToken, isAuthorized } from '../auth.js';
 import { findDevice, listDevices, revokeDevice } from '../store.js';
 
@@ -67,7 +68,24 @@ export async function revokeDeviceRoute(
   const token = bearerToken(request);
   if (!token) return errorResponse(401, 'missing_token');
 
-  const rotated = await rotateAccountKey(env, auth.account, auth.account.retention_hours);
+  // The client derives the next message key from its master and sends it here; the relay wraps it
+  // for each device. A rotation without one is refused rather than filled in with a random key,
+  // because a random key here is exactly what breaks recovery from the phrase.
+  const body = await request.json().catch(() => null) as { new_key?: string } | null;
+  if (!body || typeof body.new_key !== 'string' || body.new_key.length === 0) {
+    return errorResponse(400, 'missing_new_key', 'the client must send the next message key');
+  }
+  let newKey: Uint8Array;
+  try {
+    newKey = fromBase64Url(body.new_key);
+  } catch {
+    return errorResponse(400, 'invalid_new_key', 'new_key must be base64url');
+  }
+  if (newKey.length !== 32) {
+    return errorResponse(400, 'invalid_new_key', 'new_key must be 32 bytes');
+  }
+
+  const rotated = await storeDerivedAccountKey(env, auth.account, newKey, auth.account.retention_hours);
   const sealed = await sealKeyForDevice(
     accountId,
     auth.device.id,
