@@ -154,6 +154,14 @@ jobs:
         # android/ is outside the root Cargo workspace on purpose, so name its manifest.
         # -p 26 matches minSdk 26: without it cargo-ndk targets API 21 and Skia's C++ does not
         # build against a libc++ that expects 26 (strtof_l / strtod_l are API 26).
+        #
+        # RUSTFLAGS names the C++ runtime explicitly. Without it the cdylib was linked with
+        # undefined C++ symbols and no DT_NEEDED entry for libc++_shared.so, so Android's loader
+        # never loaded the library that was sitting right next to it in the APK, and the app died
+        # at launch with "cannot locate symbol __ZNSt6__ndk113__hash_memoryEPKvm". --no-as-needed
+        # keeps the entry even though nothing at that point refers to it directly.
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,--no-as-needed -C link-arg=-lc++_shared"
         run: |
           cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 26 \
             -o android/app/src/main/jniLibs \
@@ -187,7 +195,7 @@ jobs:
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-      - name: Check the APK carries every library it needs
+      - name: Check the APK names and carries every library it needs
         # Cheap pre-flight that would have caught the libc++ crash in seconds: every ABI that has
         # the app library must also have the C++ runtime next to it.
         run: |
@@ -195,6 +203,7 @@ jobs:
           echo "checking $apk"
           unzip -l "$apk" | grep 'lib/' || true
           status=0
+          rm -rf apkcheck && mkdir apkcheck && (cd apkcheck && unzip -q "../$apk" 'lib/*')
           for abi in $(unzip -l "$apk" | awk '{print $4}' | grep -o 'lib/[^/]*/' | cut -d/ -f2 | sort -u); do
             for needed in libunified_inbox_app.so libc++_shared.so; do
               if ! unzip -l "$apk" | grep -q "lib/$abi/$needed"; then
@@ -202,6 +211,12 @@ jobs:
                 status=1
               fi
             done
+            # A file next to the library is not enough: the loader only loads what DT_NEEDED names.
+            if ! readelf -d "apkcheck/lib/$abi/libunified_inbox_app.so" | grep -q 'NEEDED.*libc++_shared.so'; then
+              echo "FAIL: lib/$abi/libunified_inbox_app.so does not name libc++_shared.so in DT_NEEDED"
+              readelf -d "apkcheck/lib/$abi/libunified_inbox_app.so" | grep NEEDED || true
+              status=1
+            fi
           done
           exit $status
       - uses: actions/upload-artifact@v4
