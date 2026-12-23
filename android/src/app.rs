@@ -72,6 +72,7 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         rtl,
         empty_copy,
         account_initial,
+        account_menu,
     ) = {
         let state = match lock(shared) {
             Ok(state) => state,
@@ -108,6 +109,7 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
             state.rtl,
             state.empty_copy(),
             state.account_initial(),
+            state.account_menu(),
         )
     };
 
@@ -126,6 +128,17 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_empty_action(empty_action.into());
     ui.set_empty_action_opens_accounts(empty_action_opens_accounts);
     ui.set_account_initial(account_initial.into());
+    let (menu_line, menu_counts, menu_accounts, menu_devices, menu_settings) = account_menu;
+    ui.set_menu_account_line(menu_line.into());
+    ui.set_menu_accounts_line(menu_counts.into());
+    ui.set_menu_accounts(menu_accounts.into());
+    ui.set_menu_devices(menu_devices.into());
+    ui.set_menu_settings(menu_settings.into());
+    // The review render asks for the sheet by environment, because the sheet has no data of its
+    // own: it is a view of the same state the header already shows.
+    if std::env::var("SEED_MENU").is_ok() {
+        ui.set_menu_open(true);
+    }
     ui.set_rtl(rtl);
     ui.set_threads(ModelRc::new(VecModel::from(threads)));
     ui.set_accounts(ModelRc::new(VecModel::from(accounts)));

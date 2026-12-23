@@ -1403,7 +1403,9 @@ pub struct UiSettings {
     /// app aggregates several networks, so where a conversation came from is the first thing a row
     /// has to say.
     pub platform_badge: bool,
-    /// `24` or `12`, for every time the app prints.
+    /// `24` or `12`, for every time the app prints. Twelve is the default: a person reading a
+    /// conversation list at a glance reads "٣:٤٠ م" faster than "15:40", and the settings screen
+    /// keeps twenty-four available for anyone who wants it.
     pub time_format: String,
     /// `gregorian`, `hijri`, or `both`.
     pub calendar: String,
@@ -1423,7 +1425,7 @@ impl Default for UiSettings {
             font_scale: 1.0,
             language: "ar".to_owned(),
             platform_badge: true,
-            time_format: "24".to_owned(),
+            time_format: "12".to_owned(),
             calendar: "gregorian".to_owned(),
             read_receipts: true,
         }

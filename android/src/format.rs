@@ -1,10 +1,34 @@
 //! Small formatting helpers shared by the view models.
 
-use chrono::{DateTime, Datelike, Local, Utc};
+use chrono::{DateTime, Datelike, Local, Timelike, Utc};
 
 /// A short time for a thread row: the clock time for today, the date before that.
 pub fn short_time(when: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    short_time_in(when, now, false)
+    short_time_in(when, now, false, false)
+}
+
+/// The clock on its own, in the interface's own words.
+///
+/// Twelve-hour time carries a day marker and twenty-four-hour time does not, and the marker is a
+/// word, not a symbol: "ص" and "م" in Arabic, "AM" and "PM" in English. Digits stay Latin in both,
+/// because that is what the rest of the app shows and what the keypad produces.
+pub fn clock(when: DateTime<Local>, arabic: bool, hour12: bool) -> String {
+    if !hour12 {
+        return when.format("%H:%M").to_string();
+    }
+    let hour24 = when.hour();
+    let suffix = if hour24 < 12 {
+        if arabic { "ص" } else { "AM" }
+    } else if arabic {
+        "م"
+    } else {
+        "PM"
+    };
+    let hour = match hour24 % 12 {
+        0 => 12,
+        other => other,
+    };
+    format!("{hour}:{:02} {suffix}", when.minute())
 }
 
 /// The list's timestamp, in the interface language.
@@ -13,13 +37,13 @@ pub fn short_time(when: DateTime<Utc>, now: DateTime<Utc>) -> String {
 /// locale: today shows the clock, yesterday says "yesterday", the rest of the last week shows the
 /// day's name, and anything older shows the day and the month by name. A date formatter would
 /// give English month names inside an Arabic interface, which is exactly what went wrong.
-pub fn short_time_in(when: DateTime<Utc>, now: DateTime<Utc>, arabic: bool) -> String {
+pub fn short_time_in(when: DateTime<Utc>, now: DateTime<Utc>, arabic: bool, hour12: bool) -> String {
     let local = when.with_timezone(&Local);
     let today = now.with_timezone(&Local).date_naive();
     let day = local.date_naive();
     let days = (today - day).num_days();
     match days {
-        0 => local.format("%H:%M").to_string(),
+        0 => clock(local, arabic, hour12),
         1 => {
             if arabic {
                 "أمس".to_owned()

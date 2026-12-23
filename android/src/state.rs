@@ -68,6 +68,8 @@ pub struct AppState {
     /// True when the interface language reads right to left, which is what picks the strip's
     /// "All" label and the status line's words.
     pub rtl: bool,
+    /// Twelve-hour clock, from the settings. On by default.
+    pub hour12: bool,
     /// What the platform says about light and dark. Android reports it; on desktop it is false.
     pub system_dark: bool,
     /// Where the database and vault live.
@@ -109,6 +111,11 @@ impl AppState {
             .ui_settings()
             .map(|settings| settings.language == "ar")
             .unwrap_or(false);
+        // Twelve-hour unless the settings say otherwise; the default lives in the store.
+        let hour12 = store
+            .ui_settings()
+            .map(|settings| settings.time_format != "24")
+            .unwrap_or(true);
 
         let mut state = Self {
             store,
@@ -119,6 +126,7 @@ impl AppState {
             folder: "all".to_owned(),
             memberships: std::collections::HashMap::new(),
             rtl,
+            hour12,
             system_dark: false,
             data_dir,
         };
@@ -233,7 +241,7 @@ impl AppState {
                     id: thread.id.as_str().into(),
                     title: title.clone().into(),
                     preview: preview.clone().into(),
-                    time: format::short_time_in(thread.last_message_at, now, self.rtl).into(),
+                    time: format::short_time_in(thread.last_message_at, now, self.rtl, self.hour12).into(),
                     unread,
                     // Slint has no implicit int to string conversion, so the badge text is built here.
                     unread_text: if unread > 99 {
@@ -317,6 +325,63 @@ impl AppState {
             },
             if ar { "إدارة الحسابات".to_owned() } else { "Manage accounts".to_owned() },
             true,
+        )
+    }
+
+    /// The account menu's words: the line naming the active account, the line counting the
+    /// accounts, and the three entries, in the interface language.
+    ///
+    /// The active account is named in words, not only by the avatar's letter: a letter cannot tell
+    /// two WhatsApp numbers apart, and the menu is the one place that has to say which account the
+    /// list below belongs to.
+    pub fn account_menu(&self) -> (String, String, String, String, String) {
+        let ar = self.rtl;
+        let active = self
+            .sessions
+            .values()
+            .min_by(|a, b| {
+                a.account
+                    .account_id
+                    .as_str()
+                    .cmp(b.account.account_id.as_str())
+            })
+            .and_then(|session| {
+                self.store
+                    .account(&session.account.account_id)
+                    .ok()
+                    .flatten()
+                    .map(|record| record.display_name)
+            })
+            .unwrap_or_else(|| {
+                if ar {
+                    "لا يوجد حساب".to_owned()
+                } else {
+                    "No account".to_owned()
+                }
+            });
+        let count = self.sessions.len();
+        let line = if ar {
+            format!("الحساب النشط: {active}")
+        } else {
+            format!("Active account: {active}")
+        };
+        let counts = match (ar, count) {
+            (true, 0) => "لا حسابات مرتبطة".to_owned(),
+            (true, 1) => "حساب واحد مرتبط".to_owned(),
+            (true, n) => format!("{n} حسابات مرتبطة"),
+            (false, 0) => "No accounts linked".to_owned(),
+            (false, 1) => "One account linked".to_owned(),
+            (false, n) => format!("{n} accounts linked"),
+        };
+        let accounts = if ar { "الحسابات" } else { "Accounts" };
+        let devices = if ar { "الأجهزة المرتبطة" } else { "Linked devices" };
+        let settings = if ar { "الإعدادات" } else { "Settings" };
+        (
+            line,
+            counts,
+            accounts.to_owned(),
+            devices.to_owned(),
+            settings.to_owned(),
         )
     }
 

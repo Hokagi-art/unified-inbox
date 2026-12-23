@@ -465,6 +465,16 @@ export component AppWindow inherits Window {
     // care read this flag and swap order, alignment and padding themselves.
     in-out property <bool> rtl: false;
 
+    /// The account menu sheet: closed until the header's avatar is tapped.
+    in-out property <bool> menu-open: false;
+    /// The line that names the active account in words, from Rust.
+    in property <string> menu-account-line;
+    /// "٣ حسابات مرتبطة" and the like, from Rust.
+    in property <string> menu-accounts-line;
+    in property <string> menu-accounts;
+    in property <string> menu-devices;
+    in property <string> menu-settings;
+
     // What the bottom of the screen has to clear: the navigation bar, or the software keyboard when
     // it is open, whichever is taller.
     out property <length> bottom-inset: Math.max(root.safe-area-insets.bottom, Theme.keyboard-inset);
@@ -591,7 +601,7 @@ export component AppWindow inherits Window {
                     width: 36px;
                     height: 36px;
                     initial: root.account-initial;
-                    clicked => { root.open-settings(); }
+                    clicked => { root.menu-open = true; }
                 }
 
                 Text {
@@ -964,7 +974,102 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                }
+                
+                    // ---------- Account menu ----------
+                    //
+                    // One sheet, three entries, and a line that says which account the list
+                    // belongs to in words. It sits over the list rather than over the whole
+                    // window: the header stays visible so it is obvious what the sheet hangs
+                    // from, and the avatar is the same control that opened it.
+                    if root.menu-open : Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        background: transparent;
+
+                        // The scrim covers the whole window, header included: a sheet that leaves
+                        // the bar above it bright reads as a second screen, not as something
+                        // hanging from the avatar that opened it.
+                        Rectangle {
+                            y: -(root.height - parent.height);
+                            width: parent.width;
+                            height: root.height;
+                            background: #00000055;
+                        }
+
+                        TouchArea {
+                            clicked => { root.menu-open = false; }
+                        }
+
+                        Rectangle {
+                            x: root.rtl ? Theme.space-lg : parent.width - 288px - Theme.space-lg;
+                            y: Theme.space-sm;
+                            width: 288px;
+                            height: 252px;
+                            border-radius: Theme.radius-lg;
+                            background: Theme.surface_variant;
+                            border-width: 1px;
+                            border-color: Theme.outline;
+
+                            TouchArea { }
+
+                            VerticalLayout {
+                                padding: Theme.space-md;
+                                spacing: Theme.space-xs;
+
+                                Text {
+                                    text: root.menu-account-line;
+                                    color: Theme.on_surface;
+                                    font-size: Theme.font-label;
+                                    font-family: Theme.font-display-family;
+                                    font-weight: 600;
+                                    horizontal-alignment: root.rtl ? right : left;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: root.menu-accounts-line;
+                                    color: Theme.on_surface_variant;
+                                    font-size: Theme.font-small;
+                                    font-family: Theme.font-text-family;
+                                    horizontal-alignment: root.rtl ? right : left;
+                                }
+                                Rectangle {
+                                    height: 1px;
+                                    background: Theme.outline;
+                                }
+                                for entry in [
+                                    { label: root.menu-accounts, target: 2 },
+                                    { label: root.menu-devices, target: 5 },
+                                    { label: root.menu-settings, target: 4 },
+                                ] : Rectangle {
+                                    height: 44px;
+                                    border-radius: Theme.radius-md;
+                                    background: entry-touch.pressed ? Theme.surface : transparent;
+
+                                    Text {
+                                        text: entry.label;
+                                        color: Theme.on_surface;
+                                        font-size: Theme.font-label;
+                                        font-family: Theme.font-text-family;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: root.rtl ? right : left;
+                                        width: parent.width - Theme.space-md * 2;
+                                        x: Theme.space-md;
+                                        height: parent.height;
+                                    }
+
+                                    entry-touch := TouchArea {
+                                        clicked => {
+                                            root.menu-open = false;
+                                            if (entry.target == 2) { root.open-accounts(); }
+                                            if (entry.target == 4) { root.open-settings(); }
+                                            if (entry.target == 5) { root.open-devices(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+}
             }
 
         // ---------- One conversation ----------
