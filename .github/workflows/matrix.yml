@@ -95,9 +95,6 @@ jobs:
     name: API ${{ matrix.api-level }}
     needs: build
     runs-on: ubuntu-latest
-  leg:
-    name: API ${{ matrix.api-level }}
-    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
