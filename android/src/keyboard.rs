@@ -17,6 +17,12 @@ pub fn remember(app: &slint::android::AndroidApp) {
 #[cfg(not(target_os = "android"))]
 pub fn remember(_app: &()) {}
 
+// `ComponentHandle` brings `global()` into scope on the generated window type. It is imported here
+// rather than at the top of the file because nothing outside Android uses it, and the host build
+// (which is how the UI is rendered for review) does not compile the rest of this file at all.
+#[cfg(target_os = "android")]
+use slint::ComponentHandle;
+
 #[cfg(target_os = "android")]
 static ACTIVITY: std::sync::OnceLock<slint::android::AndroidApp> = std::sync::OnceLock::new();
 
