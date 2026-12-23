@@ -97,7 +97,11 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Install Android SDK packages
+        # The runner ships the SDK, but sdkmanager lives in cmdline-tools and is not on PATH.
         run: |
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          export PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          command -v sdkmanager
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "ndk;27.0.12077973" "platforms;android-35" "build-tools;35.0.0"
       - name: Install Rust targets
