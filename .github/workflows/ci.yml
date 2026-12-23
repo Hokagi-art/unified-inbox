@@ -100,9 +100,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.7'
+      - name: Install Gradle
+        # Not gradle/actions/setup-gradle: it treats a GitHub cache-service fault as a fatal
+        # error, and the cache service has been returning 400s. A plain download is enough.
+        run: |
+          curl -sSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.7/bin" >> "$GITHUB_PATH"
       - name: Install Android SDK packages
         # The runner ships the SDK, but sdkmanager lives in cmdline-tools and is not on PATH.
         run: |
