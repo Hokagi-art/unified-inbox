@@ -14,6 +14,11 @@ export global Theme {
     in-out property <int> accent-index: 0;
     /// Density: false is round (soft), true is sharp (dense).
     in-out property <bool> sharp: false;
+    /// The two families the app draws with: Noto Kufi for display (titles, folder names,
+    /// conversation names) and Noto Naskh for text (previews, message bodies, numbers). Both are
+    /// bundled with the app, and the font setting picks the pair; a screen never names a font.
+    in-out property <string> font-display-family: "Noto Kufi Arabic";
+    in-out property <string> font-text-family: "Noto Naskh Arabic";
     /// 0.85 to 1.2, per the spec.
     in-out property <float> font-scale: 1.0;
     /// Height of the software keyboard, set from the Android side. Slint exposes system bars in

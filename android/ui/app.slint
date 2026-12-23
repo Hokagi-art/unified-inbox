@@ -8,6 +8,15 @@
 import { ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme, TokenButton, ChannelChip } from "theme.slint";
 
+// The two bundled Arabic faces. Noto Naskh is the reading face (previews, message text,
+// numbers); Noto Kufi is the display face (titles, folder names, conversation names).
+// Bundled rather than asked of the system, because an Android phone's default Arabic face
+// is whatever the manufacturer shipped, and the layout was designed against these two.
+import "fonts/NotoNaskhArabic-Regular.ttf";
+import "fonts/NotoNaskhArabic-Bold.ttf";
+import "fonts/NotoKufiArabic-Regular.ttf";
+import "fonts/NotoKufiArabic-Bold.ttf";
+
 // Re-exported so Rust can reach the global as crate::Theme.
 export { Theme }
 
@@ -253,6 +262,7 @@ component InboxEmpty inherits VerticalLayout {
         text: root.heading;
         color: Theme.on_surface;
         font-size: Theme.font-title;
+        font-family: Theme.font-display-family;
         font-weight: 600;
         horizontal-alignment: center;
     }
@@ -260,6 +270,7 @@ component InboxEmpty inherits VerticalLayout {
         text: root.body;
         color: Theme.on_surface_variant;
         font-size: Theme.font-body;
+        font-family: Theme.font-text-family;
         horizontal-alignment: center;
         wrap: word-wrap;
     }
@@ -470,6 +481,7 @@ export component AppWindow inherits Window {
                             text: root.inbox-title;
                             color: Theme.on_surface;
                             font-size: Theme.font-title;
+                            font-family: Theme.font-display-family;
                             font-weight: 700;
                             vertical-alignment: center;
                             overflow: elide;
@@ -479,6 +491,7 @@ export component AppWindow inherits Window {
                             text: root.status-line;
                             color: Theme.on_surface_variant;
                             font-size: Theme.font-small;
+                            font-family: Theme.font-text-family;
                             vertical-alignment: center;
                             overflow: elide;
                             horizontal-stretch: 1;
@@ -517,6 +530,7 @@ export component AppWindow inherits Window {
                             text: root.account-initial;
                             color: Theme.on_surface;
                             font-size: Theme.font-small;
+                            font-family: Theme.font-display-family;
                             font-weight: 700;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -606,6 +620,7 @@ export component AppWindow inherits Window {
                                     text: pill.name;
                                     color: pill.selected ? Theme.on_primary : Theme.on_surface;
                                     font-size: Theme.font-preview;
+                                    font-family: Theme.font-display-family;
                                     font-weight: 600;
                                     vertical-alignment: center;
                                 }
@@ -614,6 +629,7 @@ export component AppWindow inherits Window {
                                     text: pill.total;
                                     color: pill.selected ? Theme.on_primary : Theme.on_surface_variant;
                                     font-size: Theme.font-small;
+                                    font-family: Theme.font-text-family;
                                     vertical-alignment: center;
                                 }
                                 // The unread count in the accent colour, only when it adds
@@ -623,6 +639,7 @@ export component AppWindow inherits Window {
                                         text: pill.unread;
                                         color: pill.selected ? Theme.on_primary : Theme.primary;
                                         font-size: Theme.font-small;
+                                        font-family: Theme.font-text-family;
                                         font-weight: 700;
                                         vertical-alignment: center;
                                     }
@@ -757,6 +774,7 @@ export component AppWindow inherits Window {
                                             text: row.title;
                                             color: Theme.on_surface;
                                             font-size: Theme.font-name;
+                                            font-family: Theme.font-display-family;
                                             font-weight: 600;
                                             overflow: elide;
                                         }
@@ -764,6 +782,7 @@ export component AppWindow inherits Window {
                                             text: row.preview;
                                             color: Theme.on_surface_variant;
                                             font-size: Theme.font-preview;
+                                            font-family: Theme.font-text-family;
                                             overflow: elide;
                                         }
                                     }
@@ -778,6 +797,7 @@ export component AppWindow inherits Window {
                                             text: row.time;
                                             color: row.unread > 0 ? Theme.primary : Theme.on_surface_variant;
                                             font-size: Theme.font-small;
+                                            font-family: Theme.font-text-family;
                                             horizontal-alignment: right;
                                         }
                                         if !root.platform-badge && row.code != "" :
@@ -785,6 +805,7 @@ export component AppWindow inherits Window {
                                                 text: row.code;
                                                 color: Theme.on_surface_variant;
                                                 font-size: Theme.font-badge;
+                                                font-family: Theme.font-display-family;
                                                 font-weight: 600;
                                                 horizontal-alignment: right;
                                             }
@@ -800,6 +821,7 @@ export component AppWindow inherits Window {
                                                         text: row.unread-text;
                                                         color: Theme.on_primary;
                                                         font-size: Theme.font-badge;
+                                                        font-family: Theme.font-text-family;
                                                         font-weight: 700;
                                                         horizontal-alignment: center;
                                                         vertical-alignment: center;
