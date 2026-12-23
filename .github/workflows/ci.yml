@@ -158,6 +158,27 @@ jobs:
           cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 26 \
             -o android/app/src/main/jniLibs \
             build --release --manifest-path android/Cargo.toml
+      - name: Package the C++ runtime into the APK
+        # Skia is C++, so the Rust cdylib ends up linked against libc++_shared.so, and Android does
+        # not ship that library. Without it here the app installs and then dies at launch with:
+        #   java.lang.UnsatisfiedLinkError: dlopen failed: cannot locate symbol
+        #   "__ZNSt6ndk113__hash_memoryEPKvm" referenced by "libunified_inbox_app.so"
+        # It is copied per ABI, so it survives any ABI split.
+        run: |
+          ndk="$ANDROID_HOME/ndk/27.0.12077973"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            case "$abi" in
+              arm64-v8a) triple=aarch64-linux-android ;;
+              armeabi-v7a) triple=arm-linux-androideabi ;;
+              x86_64) triple=x86_64-linux-android ;;
+            esac
+            src="$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/libc++_shared.so"
+            test -f "$src" || { echo "missing $src"; exit 1; }
+            mkdir -p "android/app/src/main/jniLibs/$abi"
+            cp "$src" "android/app/src/main/jniLibs/$abi/libc++_shared.so"
+            echo "$abi: $(stat -c %s "android/app/src/main/jniLibs/$abi/libc++_shared.so") bytes"
+          done
+          find android/app/src/main/jniLibs -name '*.so' -printf '%p %k KB\n'
       - name: Build the APK
         working-directory: android
         run: |
@@ -166,6 +187,23 @@ jobs:
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+      - name: Check the APK carries every library it needs
+        # Cheap pre-flight that would have caught the libc++ crash in seconds: every ABI that has
+        # the app library must also have the C++ runtime next to it.
+        run: |
+          apk=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          echo "checking $apk"
+          unzip -l "$apk" | grep 'lib/' || true
+          status=0
+          for abi in $(unzip -l "$apk" | awk '{print $4}' | grep -o 'lib/[^/]*/' | cut -d/ -f2 | sort -u); do
+            for needed in libunified_inbox_app.so libc++_shared.so; do
+              if ! unzip -l "$apk" | grep -q "lib/$abi/$needed"; then
+                echo "FAIL: lib/$abi/$needed is missing from the APK"
+                status=1
+              fi
+            done
+          done
+          exit $status
       - uses: actions/upload-artifact@v4
         with:
           name: unified-inbox-release-apk
