@@ -39,9 +39,15 @@ fi
 
 export ANDROID_NDK_HOME="$NDK"
 # Keep any RUSTFLAGS the caller set, and add the C++ runtime link.
-# -z defs makes an unresolved symbol a link error for a shared library instead of something the
-# loader discovers on a phone.
-export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,--no-as-needed -C link-arg=-lc++_shared -C link-arg=-Wl,-z,defs"
+#
+# -z defs is deliberately NOT here. It was tried on ci/pin-ndk and it stops the build:
+#   ld.lld: error: undefined symbol: std::__ndk1::__hash_memory(void const*, unsigned long)
+# even though -lc++_shared is on the same link line, so lld does not resolve that reference from
+# the runtime it finds. The same configuration without -z defs produced the run 26 library that
+# launches on API 34 and API 36, so the flag cannot be a gate until the link names the exact
+# libc++_shared.so that ships in the APK. The equivalent check runs after the build instead: the
+# CI step compares every undefined C++ symbol in the app library against the runtime's exports.
+export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,--no-as-needed -C link-arg=-lc++_shared"
 
 echo "native build: NDK $NDK_VERSION at $NDK"
 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version | head -2
