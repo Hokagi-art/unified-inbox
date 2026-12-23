@@ -151,12 +151,28 @@ export function dedupeKey(parsed: ParsedEvent): string {
   }
 }
 
-/** Turn a parsed event into the sealed, stored shape once the account is known. */
+/** A value that can stand in a NOT NULL identifier column. */
+function isIdentifier(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+/**
+ * Turn a parsed event into the sealed, stored shape once the account is known.
+ *
+ * Returns null when the event has no usable provider message id or conversation id. Both columns
+ * are NOT NULL in D1 and both are load bearing: the dedupe key is built from the provider id, and
+ * the conversation id is what a device uses to file the message in a thread. A row that cannot
+ * fill them is not worth storing, and binding an absent value would throw after the signature has
+ * already checked out, which loses the delivery with a 500 instead of skipping one event.
+ */
 export function buildEvent(
   parsed: ParsedEvent,
   account: AccountRefJson,
   id: string,
-): NormalizedEvent {
+): NormalizedEvent | null {
+  if (!isIdentifier(parsed.providerMessageId) || !isIdentifier(parsed.conversationId)) {
+    return null;
+  }
   switch (parsed.kind) {
     case 'message':
       return {

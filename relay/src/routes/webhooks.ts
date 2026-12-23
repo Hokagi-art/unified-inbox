@@ -69,6 +69,7 @@ export async function webhookRoute(
   let accepted = 0;
   let duplicates = 0;
   let unresolved = 0;
+  let skipped = 0;
   const ttlHours = messageTtlHours(env);
   const receivedAt = new Date();
   const expiresAt = new Date(receivedAt.getTime() + ttlHours * 3600 * 1000).toISOString();
@@ -90,6 +91,11 @@ export async function webhookRoute(
         },
         crypto.randomUUID(),
       );
+      if (!normalized) {
+        // A provider shape we cannot file: counted, not retried, and never written with a null id.
+        skipped += 1;
+        continue;
+      }
       const envelope = await sealEvent(
         accountKey,
         account.key_version,
@@ -113,7 +119,7 @@ export async function webhookRoute(
     }
   }
 
-  return jsonResponse({ accepted, duplicates, unresolved });
+  return jsonResponse({ accepted, duplicates, unresolved, skipped });
 }
 
 async function resolveAccount(

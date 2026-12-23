@@ -79,10 +79,10 @@ test('a signed WhatsApp message is sealed, stored once, and readable with the ac
 
   const first = await postWebhook(env, 'whatsapp', payload);
   assert.equal(first.status, 200);
-  assert.deepEqual(first.body, { accepted: 1, duplicates: 0, unresolved: 0 });
+  assert.deepEqual(first.body, { accepted: 1, duplicates: 0, unresolved: 0, skipped: 0 });
 
   const again = await postWebhook(env, 'whatsapp', payload);
-  assert.deepEqual(again.body, { accepted: 0, duplicates: 1, unresolved: 0 });
+  assert.deepEqual(again.body, { accepted: 0, duplicates: 1, unresolved: 0, skipped: 0 });
 
   const stored = rows(env, 'SELECT * FROM messages');
   assert.equal(stored.length, 1);
@@ -107,6 +107,19 @@ test('a signed WhatsApp message is sealed, stored once, and readable with the ac
   assert.equal(event.event.status, null);
 });
 
+test('a delivery with no provider message id is answered, not failed, and stores nothing', async () => {
+  const env = makeEnv();
+  await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-1' });
+  // The adapter drops a message it cannot identify, so the route sees nothing to store. Either
+  // way the delivery must not turn into a 500 after the signature has already been accepted.
+  const payload = whatsappPayload({ phoneNumberId: 'pn-1', text: 'no id here', id: '' });
+
+  const result = await postWebhook(env, 'whatsapp', payload);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.accepted, 0);
+  assert.equal(rows(env, 'SELECT * FROM messages').length, 0);
+});
+
 test('deliveries for an account nobody configured are reported, not stored', async () => {
   const env = makeEnv();
   await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-1' });
@@ -116,7 +129,7 @@ test('deliveries for an account nobody configured are reported, not stored', asy
     whatsappPayload({ phoneNumberId: 'pn-unknown' }),
   );
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body, { accepted: 0, duplicates: 0, unresolved: 1 });
+  assert.deepEqual(result.body, { accepted: 0, duplicates: 0, unresolved: 1, skipped: 0 });
   assert.equal(rows(env, 'SELECT * FROM messages').length, 0);
 });
 
@@ -141,7 +154,7 @@ test('telegram requires its secret token header', async () => {
   assert.equal(unsigned.status, 401);
 
   const signed = await postWebhook(env, 'telegram', update);
-  assert.deepEqual(signed.body, { accepted: 1, duplicates: 0, unresolved: 0 });
+  assert.deepEqual(signed.body, { accepted: 1, duplicates: 0, unresolved: 0, skipped: 0 });
 });
 
 test('tiktok refuses a stale signature', async () => {
@@ -160,7 +173,7 @@ test('tiktok refuses a stale signature', async () => {
   assert.equal(stale.status, 401);
 
   const fresh = await postWebhook(env, 'tiktok', payload);
-  assert.deepEqual(fresh.body, { accepted: 1, duplicates: 0, unresolved: 0 });
+  assert.deepEqual(fresh.body, { accepted: 1, duplicates: 0, unresolved: 0, skipped: 0 });
 });
 
 test('an unknown channel is a 404 and the bootstrap needs its token', async () => {
