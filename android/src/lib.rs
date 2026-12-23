@@ -33,6 +33,8 @@ pub fn run(data_dir: std::path::PathBuf) -> Result<(), Box<dyn std::error::Error
 /// Slint Android backend needs its own initialisation before any window exists, which is what
 /// `slint::android::init` does.
 #[cfg(target_os = "android")]
+// The JNI entry point the Android runtime looks up by name.
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
     let data_dir = android_app

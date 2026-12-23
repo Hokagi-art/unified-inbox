@@ -30,10 +30,14 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "serd
 qrcode = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-slint = "1"
+slint = { version = "1", features = ["image-default-formats"] }
 thiserror = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 tracing = "0.1"
+
+# The Android backend provides `slint::android`, which `android_main` in src/lib.rs needs.
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1", features = ["backend-android-activity-06", "image-default-formats"] }
 
 [build-dependencies]
 slint-build = "1"
