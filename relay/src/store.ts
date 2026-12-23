@@ -748,3 +748,19 @@ export async function supersedePendingDrafts(
     .run();
   return result.meta.changes ?? 0;
 }
+
+/** Mark a draft sent, once its reply has actually been stored. */
+export async function markDraftSent(
+  db: D1Database,
+  accountId: string,
+  draftId: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE drafts SET status = 'sent'
+        WHERE account_id = ?1 AND id = ?2 AND status IN ('pending_approval', 'approved')`,
+    )
+    .bind(accountId, draftId)
+    .run();
+  return (result.meta.changes ?? 0) > 0;
+}

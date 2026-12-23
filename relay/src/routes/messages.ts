@@ -24,6 +24,7 @@ import {
   setDeviceKeyVersion,
   setReplyOutbound,
   supersedePendingDrafts,
+  markDraftSent,
 } from '../store.js';
 
 /** Longest identifier the relay will store from a request body. */
@@ -272,6 +273,12 @@ export async function pushOutboundRoute(
   // so it cannot sit there looking actionable after the customer already has an answer.
   if (origin === 'human' && replyToSeq !== null) {
     await supersedePendingDrafts(env.DB, accountId, replyToSeq);
+  }
+  // If this send came from an approved draft, that draft is now sent rather than pending. The
+  // status is what stops the person being asked to approve it again.
+  const draftId = boundedString(payload, 'draft_id');
+  if (draftId) {
+    await markDraftSent(env.DB, accountId, draftId);
   }
 
   return jsonResponse({ seq, duplicate: seq === 0, client_ref: clientRef });
