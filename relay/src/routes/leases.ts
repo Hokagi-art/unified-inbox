@@ -33,6 +33,13 @@ export async function claimLeaseRoute(
   accountId: string,
   seqText: string,
 ): Promise<Response> {
+  // A POST with an action is one of the other two verbs. Reading the body here costs nothing: the
+  // handlers below read it again from the same request only when they are the ones being called.
+  const peek = await request.clone().json().catch(() => null);
+  const action = (peek as { action?: string } | null)?.action;
+  if (action === 'renew') return renewLeaseRoute(request, env, accountId, seqText);
+  if (action === 'release') return releaseLeaseRoute(request, env, accountId, seqText);
+
   const auth = await authenticate(request, env);
   if (!isAuthorized(auth)) return auth;
   if (auth.account.id !== accountId) {

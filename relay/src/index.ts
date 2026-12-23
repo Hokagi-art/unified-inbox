@@ -104,6 +104,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   // names the work, not the device.
   if (resource === 'messages' && parts[4] && parts[5] === 'lease') {
     const seq = parts[4];
+    // POST carries an optional action, because the app's transport speaks POST and GET only:
+    // a client that has to use PUT or DELETE for two of the three lease verbs would need a second
+    // transport for no gain. PUT and DELETE stay as aliases so either shape works.
     if (request.method === 'POST') return claimLeaseRoute(request, env, accountId, seq);
     if (request.method === 'PUT') return renewLeaseRoute(request, env, accountId, seq);
     if (request.method === 'DELETE') return releaseLeaseRoute(request, env, accountId, seq);

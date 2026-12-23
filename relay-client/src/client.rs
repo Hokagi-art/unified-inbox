@@ -261,6 +261,8 @@ impl RelayClient {
         ttl_seconds: Option<u64>,
     ) -> Result<Lease> {
         let mut body = serde_json::Map::new();
+        // The transport speaks POST and GET, so the verb travels in the body.
+        body.insert("action".to_owned(), serde_json::json!("renew"));
         body.insert("lease_id".to_owned(), serde_json::json!(lease_id));
         if let Some(ttl) = ttl_seconds {
             body.insert("ttl_seconds".to_owned(), serde_json::json!(ttl));
@@ -279,6 +281,30 @@ impl RelayClient {
             .await?;
         serde_json::from_value(response)
             .map_err(|error| Error::InvalidPayload(format!("unexpected lease response: {error}")))
+    }
+
+    /// Give a lease back before it expires.
+    pub async fn release_lease(
+        &self,
+        account: &AccountId,
+        seq: u64,
+        lease_id: &str,
+    ) -> Result<()> {
+        let mut body = serde_json::Map::new();
+        body.insert("action".to_owned(), serde_json::json!("release"));
+        body.insert("lease_id".to_owned(), serde_json::json!(lease_id));
+        self.transport
+            .post_json(
+                &self.url(&format!(
+                    "/v1/accounts/{}/messages/{}/lease",
+                    account.as_str(),
+                    seq
+                )),
+                self.bearer(),
+                &serde_json::Value::Object(body),
+            )
+            .await?;
+        Ok(())
     }
 
     /// Pull drafts after a cursor. Drafts have their own cursor because they are their own surface,

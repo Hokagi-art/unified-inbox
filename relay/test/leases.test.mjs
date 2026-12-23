@@ -137,3 +137,37 @@ test('a lease on a message that is not there is refused', async () => {
   assert.equal(claim.body.error, 'unknown_message');
   assert.equal(rows(env, 'SELECT * FROM leases').length, 0);
 });
+
+test('renew and release also work as POST with an action', async () => {
+  // The app's transport speaks POST and GET, so the lease verbs are reachable that way too.
+  const env = makeEnv();
+  const { first, second, seq } = await accountWithMessage(env, 'pn-lease-action');
+
+  const held = await callJson(env, leaseUrl(first.account.id, seq), {
+    method: 'POST',
+    headers: bearer(first.device_token),
+  });
+  assert.equal(held.status, 200);
+
+  const renewed = await callJson(env, leaseUrl(first.account.id, seq), {
+    method: 'POST',
+    headers: bearer(first.device_token),
+    body: JSON.stringify({ action: 'renew', lease_id: held.body.lease_id, ttl_seconds: 120 }),
+  });
+  assert.equal(renewed.status, 200);
+
+  const stolen = await callJson(env, leaseUrl(first.account.id, seq), {
+    method: 'POST',
+    headers: bearer(second.device_token),
+    body: JSON.stringify({ action: 'renew', lease_id: held.body.lease_id }),
+  });
+  assert.equal(stolen.status, 409);
+
+  const released = await callJson(env, leaseUrl(first.account.id, seq), {
+    method: 'POST',
+    headers: bearer(first.device_token),
+    body: JSON.stringify({ action: 'release', lease_id: held.body.lease_id }),
+  });
+  assert.equal(released.status, 200);
+  assert.equal(rows(env, 'SELECT * FROM leases').length, 0);
+});
