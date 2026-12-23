@@ -86,6 +86,10 @@ jobs:
       # Slint's Android backend build script looks for the SDK through these.
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      # Slint's android-activity build script compiles Java against android.jar; give it the
+      # exact path instead of letting it guess from the SDK layout.
+      ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-35/android.jar
+      ANDROID_API_LEVEL: '35'
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -107,6 +111,7 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "ndk;27.0.12077973" "platforms;android-35" "build-tools;35.0.0"
           ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/ndk"
+          test -f "$ANDROID_JAR" && echo "android.jar present"
       - name: Install Rust targets
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
