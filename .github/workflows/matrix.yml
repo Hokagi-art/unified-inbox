@@ -9,7 +9,7 @@ name: Android matrix
 
 on:
   push:
-    branches: [ci/matrix, fix/data-correctness, sec/device-encryption]
+    branches: [ci/matrix, fix/data-correctness, sec/device-encryption, ci/design-spec]
   workflow_dispatch:
 
 permissions:
