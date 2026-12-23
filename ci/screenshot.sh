@@ -9,9 +9,16 @@ set -euo pipefail
 
 PACKAGE=dev.unifiedinbox.app
 ACTIVITY="$PACKAGE/android.app.NativeActivity"
-APK=$(ls apk/*.apk | head -1)
 
+# Create the evidence directory first: if anything below fails, the always() step that publishes
+# it still has somewhere to look.
 mkdir -p smoke
+
+APK=$(ls apk/*.apk 2>/dev/null | head -1)
+if [ -z "$APK" ]; then
+  echo "FAIL: no APK in apk/, so there is nothing to install"
+  exit 1
+fi
 
 echo "== installing $APK"
 adb install -r -g "$APK"

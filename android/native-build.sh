@@ -24,6 +24,16 @@ set -euo pipefail
 
 NDK_VERSION="${NDK_VERSION:-30.0.16248370}"
 ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+
+# GitHub's runner images export ANDROID_NDK_HOME pointing at the NDK they happen to ship
+# (27.3.13750724 at the time of writing). That silently overrode the pin below: the build printed
+# the pinned version while compiling with r27 and shipped r27's libc++_shared.so, which does not
+# define __hash_memory. Only honour ANDROID_NDK_HOME when it is the pinned version.
+if [ -n "${ANDROID_NDK_HOME:-}" ] && [ "$(basename "$ANDROID_NDK_HOME")" != "$NDK_VERSION" ]; then
+  echo "native build: ignoring ANDROID_NDK_HOME=$ANDROID_NDK_HOME, the pin is $NDK_VERSION"
+  unset ANDROID_NDK_HOME
+fi
+
 NDK="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/$NDK_VERSION}"
 ABIS="${ABIS:-arm64-v8a armeabi-v7a x86_64}"
 
@@ -86,7 +96,7 @@ echo "native build: which C++ archive references __hash_memory"
 found=0
 for a in $(find "$repo/target" "$here/target" -name 'libskia*.a' 2>/dev/null | head -5); do
   found=1
-  hits=$(nm -A "$a" 2>/dev/null | grep -c 'U _ZNSt6__ndk113__hash_memoryEPKvm')
+  hits=$(nm -A "$a" 2>/dev/null | grep -c 'U _ZNSt6__ndk113__hash_memoryEPKvm' || true)
   echo "  $a: $hits undefined reference(s) to __hash_memory"
   member=$(ar t "$a" 2>/dev/null | head -1)
   if [ -n "$member" ]; then
@@ -96,5 +106,35 @@ for a in $(find "$repo/target" "$here/target" -name 'libskia*.a' 2>/dev/null | h
   fi
 done
 if [ "$found" -eq 0 ]; then echo "  (no libskia*.a found under $repo/target or $here/target)"; fi
+# The gate that -z defs was meant to be, done after the link instead of during it: every C++ symbol
+# the app library leaves undefined has to be exported by the libc++_shared.so that sits next to it
+# in the APK. This is the check that would have caught the APK that installed and died on
+# __hash_memory, and it does not depend on which runtime the linker happened to find.
+status=0
+for abi in $ABIS; do
+  lib="$here/app/src/main/jniLibs/$abi/libunified_inbox_app.so"
+  rt="$here/app/src/main/jniLibs/$abi/libc++_shared.so"
+  [ -f "$lib" ] || { echo "error: $lib is missing" >&2; exit 1; }
+  [ -f "$rt" ] || { echo "error: $rt is missing" >&2; exit 1; }
+  checked=0
+  missing=0
+  while IFS= read -r sym; do
+    [ -n "$sym" ] || continue
+    checked=$((checked + 1))
+    if ! nm -D --defined-only "$rt" 2>/dev/null | awk '{print $NF}' | grep -qx "$sym"; then
+      echo "error: $abi: $sym is undefined in the app library and the shipped runtime does not export it" >&2
+      missing=$((missing + 1))
+      status=1
+    fi
+  done <<EOF
+$(nm -D --undefined-only "$lib" 2>/dev/null | awk '{print $NF}' | grep '^_ZNSt6__ndk1' || true)
+EOF
+  echo "native build: $abi symbol gate: $checked C++ symbols undefined in the app library, $missing missing from the runtime"
+done
+if [ "$status" -ne 0 ]; then
+  echo "error: the app library references C++ symbols the shipped runtime does not define" >&2
+  exit 1
+fi
+
 echo "native build: done"
 
