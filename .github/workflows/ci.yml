@@ -141,7 +141,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           command -v sdkmanager
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "ndk;27.0.12077973" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
           ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/ndk"
           test -f "$ANDROID_JAR" && echo "android.jar present"
       - name: Install Rust targets
@@ -150,58 +150,17 @@ jobs:
           cargo install cargo-ndk --locked
       - name: Decode signing keystore
         run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/keystore.jks
-      - name: Pick one NDK for both the build and the runtime
-        # The runner image carries several NDKs, and cargo-ndk uses the newest one under
-        # $ANDROID_HOME/ndk. The C++ runtime has to come from that same NDK: the APK previously
-        # shipped libc++_shared.so from 27.0.12077973 (clang 18.0.1, r27-beta1) while the app was
-        # built by 27.3.13750724 (clang 18.0.4, r27d), and the older runtime does not define
-        # __hash_memory, which the newer headers emit a call to. Naming the NDK once, here, removes
-        # that class of mismatch instead of chasing it.
+      - name: Install the pinned NDK
+        # Pinned by version instead of taking the newest one on the image, so a runner update cannot
+        # silently change the toolchain. The build script fails loudly if it is not here.
         run: |
-          ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
-          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" || { echo "no clang in $ndk"; exit 1; }
-          echo "using NDK $ndk"
-          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
-          echo "NDK_DIR=$ndk" >> "$GITHUB_ENV"
-          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version | head -2
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager "ndk;27.3.13750724"
+          test -x "$ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
       - name: Build the native libraries
-        # android/ is outside the root Cargo workspace on purpose, so name its manifest.
-        # -p 26 matches minSdk 26: without it cargo-ndk targets API 21 and Skia's C++ does not
-        # build against a libc++ that expects 26 (strtof_l / strtod_l are API 26).
-        #
-        # RUSTFLAGS names the C++ runtime explicitly. Without it the cdylib was linked with
-        # undefined C++ symbols and no DT_NEEDED entry for libc++_shared.so, so Android's loader
-        # never loaded the library that was sitting right next to it in the APK, and the app died
-        # at launch with "cannot locate symbol __ZNSt6__ndk113__hash_memoryEPKvm". --no-as-needed
-        # keeps the entry even though nothing at that point refers to it directly.
-        env:
-          RUSTFLAGS: "-C link-arg=-Wl,--no-as-needed -C link-arg=-lc++_shared"
-        run: |
-          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 26 \
-            -o android/app/src/main/jniLibs \
-            build --release --manifest-path android/Cargo.toml
-      - name: Package the C++ runtime into the APK
-        # Skia is C++, so the Rust cdylib ends up linked against libc++_shared.so, and Android does
-        # not ship that library. Without it here the app installs and then dies at launch with:
-        #   java.lang.UnsatisfiedLinkError: dlopen failed: cannot locate symbol
-        #   "__ZNSt6ndk113__hash_memoryEPKvm" referenced by "libunified_inbox_app.so"
-        # It is copied per ABI, so it survives any ABI split.
-        run: |
-          ndk="$NDK_DIR"
-          echo "packaging the C++ runtime from $ndk"
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            case "$abi" in
-              arm64-v8a) triple=aarch64-linux-android ;;
-              armeabi-v7a) triple=arm-linux-androideabi ;;
-              x86_64) triple=x86_64-linux-android ;;
-            esac
-            src="$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/libc++_shared.so"
-            test -f "$src" || { echo "missing $src"; exit 1; }
-            mkdir -p "android/app/src/main/jniLibs/$abi"
-            cp "$src" "android/app/src/main/jniLibs/$abi/libc++_shared.so"
-            echo "$abi: $(stat -c %s "android/app/src/main/jniLibs/$abi/libc++_shared.so") bytes"
-          done
-          find android/app/src/main/jniLibs -name '*.so' -printf '%p %k KB\n'
+        # The same script Gradle's cargoNdkBuild task runs: one source of truth for the cargo-ndk
+        # command, the --platform 26 flag, the RUSTFLAGS and the C++ runtime copy.
+        run: bash android/native-build.sh
       - name: Build the APK
         working-directory: android
         run: |

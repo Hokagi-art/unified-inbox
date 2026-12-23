@@ -14,7 +14,9 @@ android {
     // "Failed to find package". Raising this to 37 is a one line change once it ships.
     compileSdk = 36
     // Only needed if Gradle itself has to build native code; the .so files come prebuilt.
-    ndkVersion = "27.0.12077973"
+    // Must match android/native-build.sh, which is where the NDK version is pinned. Gradle uses
+    // this for the symbol stripping of the .so files; the compiling is done by that script.
+    ndkVersion = "27.3.13750724"
 
     defaultConfig {
         applicationId = "dev.unifiedinbox.app"
@@ -53,14 +55,13 @@ android {
     }
 }
 
-// Convenience task: build the Rust side for the three ABIs the app ships.
+// Build the Rust side and package the C++ runtime.
+//
+// This task used to repeat the cargo-ndk command, and it drifted from the CI step: it was missing
+// --platform 26 and the RUSTFLAGS that link libc++_shared, so a local build produced a different
+// library from the one CI shipped. Both now call the same script, which is the only place the
+// command, the ABI list and the NDK version are written down.
 tasks.register<Exec>("cargoNdkBuild") {
     workingDir = rootProject.projectDir
-    commandLine(
-        "cargo", "ndk",
-        "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86_64",
-        "-o", "app/src/main/jniLibs",
-        "build", "--release",
-        "--manifest-path", "Cargo.toml",
-    )
+    commandLine("bash", "native-build.sh")
 }

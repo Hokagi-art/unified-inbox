@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# The native build, in one place.
+#
+# Both entry points call this file, so a local build and CI cannot drift apart again:
+#   - Gradle:  ./gradlew :app:cargoNdkBuild   (the Exec task just runs this script)
+#   - CI:      bash android/native-build.sh
+#
+# What it does, and why each part is here:
+#   - pins the NDK by version instead of taking whatever the runner image happens to carry, and
+#     stops with a clear message when that version is not installed;
+#   - exports ANDROID_NDK_HOME so cargo-ndk compiles with exactly that NDK;
+#   - links the C++ runtime by name (--no-as-needed -lc++_shared) because Skia is C++ and the
+#     loader only loads a library that DT_NEEDED names. Without this the app installed and died at
+#     launch with "cannot locate symbol __ZNSt6__ndk113__hash_memoryEPKvm";
+#   - copies libc++_shared.so out of the same NDK, per ABI, so the runtime next to the library is
+#     the one the compiler expected. Copying it from a different NDK is how the APK once shipped an
+#     r27-beta1 runtime beside an r27d build, which has no __hash_memory at all;
+#   - uses --platform 26 to match minSdk, because Skia's C++ calls strtof_l / strtod_l, which only
+#     exist from API 26.
+
+set -euo pipefail
+
+NDK_VERSION="${NDK_VERSION:-27.3.13750724}"
+ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+NDK="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/$NDK_VERSION}"
+ABIS="${ABIS:-arm64-v8a armeabi-v7a x86_64}"
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # .../android
+repo="$(dirname "$here")"
+
+if [ ! -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]; then
+  echo "error: NDK $NDK_VERSION not found at $NDK" >&2
+  echo "       install it with: sdkmanager \"ndk;$NDK_VERSION\"" >&2
+  echo "       or set ANDROID_NDK_HOME to the NDK you want to use" >&2
+  exit 1
+fi
+
+export ANDROID_NDK_HOME="$NDK"
+# Keep any RUSTFLAGS the caller set, and add the C++ runtime link.
+export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,--no-as-needed -C link-arg=-lc++_shared"
+
+echo "native build: NDK $NDK_VERSION at $NDK"
+"$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version | head -2
+
+targets=()
+for abi in $ABIS; do targets+=(-t "$abi"); done
+
+echo "native build: ABIs $ABIS, platform 26"
+cargo ndk "${targets[@]}" --platform 26 \
+  -o "$here/app/src/main/jniLibs" \
+  build --release --manifest-path "$here/Cargo.toml"
+
+# Ship the C++ runtime from the same NDK that just compiled the code.
+for abi in $ABIS; do
+  case "$abi" in
+    arm64-v8a) triple=aarch64-linux-android ;;
+    armeabi-v7a) triple=arm-linux-androideabi ;;
+    x86_64) triple=x86_64-linux-android ;;
+    *) echo "error: unknown ABI $abi" >&2; exit 1 ;;
+  esac
+  src="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/libc++_shared.so"
+  if [ ! -f "$src" ]; then
+    echo "error: $src is missing from NDK $NDK_VERSION" >&2
+    exit 1
+  fi
+  cp "$src" "$here/app/src/main/jniLibs/$abi/libc++_shared.so"
+  echo "native build: $abi got libc++_shared.so ($(stat -c %s "$src") bytes)"
+done
+
+find "$here/app/src/main/jniLibs" -name '*.so' -printf '%p %k KB\n'
