@@ -8,6 +8,17 @@
 import { constantTimeEqual, utf8 } from './bytes.js';
 import { hmacSha256Base64, hmacSha256Hex, signaturesMatch, tokensMatch } from './crypto.js';
 
+/**
+ * True when a configured secret can authenticate anything.
+ *
+ * A Worker secret that was never set is `undefined` at runtime, and `utf8(undefined)` encodes the
+ * string "undefined", so an unset secret used to authenticate a request that sent that literal.
+ * An unset or blank secret now rejects everything instead.
+ */
+export function secretConfigured(secret: string | undefined | null): secret is string {
+  return typeof secret === 'string' && secret.trim().length > 0;
+}
+
 /** Result of looking at a Meta style GET handshake. */
 export type HandshakeResult =
   | { kind: 'challenge'; challenge: string }
@@ -18,6 +29,9 @@ export type HandshakeResult =
 export function metaHandshake(params: URLSearchParams, verifyToken: string): HandshakeResult {
   if (params.get('hub.mode') !== 'subscribe') {
     return { kind: 'not-a-handshake' };
+  }
+  if (!secretConfigured(verifyToken)) {
+    return { kind: 'reject' };
   }
   const provided = params.get('hub.verify_token') ?? '';
   if (!tokensMatch(verifyToken, provided)) {
@@ -36,7 +50,7 @@ export async function verifyMetaSignature(
   rawBody: Uint8Array,
   header: string | null,
 ): Promise<boolean> {
-  if (!header) return false;
+  if (!header || !secretConfigured(appSecret)) return false;
   const trimmed = header.trim();
   const provided = trimmed.toLowerCase().startsWith('sha256=')
     ? trimmed.slice('sha256='.length)
@@ -61,7 +75,7 @@ export async function verifyTikTokSignature(
   nowSeconds: number,
   maxAgeSeconds = 300,
 ): Promise<boolean> {
-  if (!header) return false;
+  if (!header || !secretConfigured(appSecret)) return false;
   let timestamp: string | null = null;
   let signature: string | null = null;
   for (const part of header.split(',')) {
@@ -86,12 +100,12 @@ export async function verifyTikTokSignature(
 
 /** Verify Telegram's `X-Telegram-Bot-Api-Secret-Token` header. */
 export function verifyTelegramSecret(expected: string, header: string | null): boolean {
-  if (!header) return false;
+  if (!header || !secretConfigured(expected)) return false;
   return constantTimeEqual(expected, header);
 }
 
 /** Verify the bootstrap token that creates the first device of an account. */
 export function verifyBootstrapToken(expected: string, header: string | null): boolean {
-  if (!header) return false;
+  if (!header || !secretConfigured(expected)) return false;
   return constantTimeEqual(expected, header);
 }

@@ -107,7 +107,13 @@ pub fn verify_tiktok_signature(
 }
 
 /// Check a plain secret token header, as Telegram's `X-Telegram-Bot-Api-Secret-Token`.
+///
+/// An empty `expected` is a configuration error, not a wildcard: a binding with no secret must
+/// reject every request instead of accepting an empty header.
 pub fn verify_secret_token(expected: &str, provided: Option<&str>) -> Result<()> {
+    if expected.is_empty() {
+        return Err(Error::SignatureMismatch);
+    }
     match provided {
         Some(provided) if constant_time_eq_str(expected, provided) => Ok(()),
         _ => Err(Error::SignatureMismatch),
@@ -152,6 +158,14 @@ mod tests {
         assert!(verify_secret_token("s3cret", Some("s3cres")).is_err());
         assert!(verify_secret_token("s3cret", None).is_err());
         assert!(verify_secret_token("s3cret", Some("s3cret ")).is_err());
+    }
+
+    #[test]
+    fn an_unconfigured_secret_accepts_nothing() {
+        // A binding whose secret was never filled in must not turn into an open door.
+        assert!(verify_secret_token("", Some("")).is_err());
+        assert!(verify_secret_token("", None).is_err());
+        assert!(verify_secret_token("", Some("anything")).is_err());
     }
 
     #[test]

@@ -7,7 +7,7 @@
  * database.
  */
 
-import { hashSecret, randomToken } from '../crypto.js';
+import { hashSecret, randomToken, tokensMatch } from '../crypto.js';
 import { pairingTtlSeconds, type Env } from '../env.js';
 import { parseEnvelope } from '../envelope.js';
 import { errorResponse, jsonResponse, readBody } from '../http.js';
@@ -82,7 +82,9 @@ export async function claimPairingRoute(request: Request, env: Env): Promise<Res
   if (!pairing) return errorResponse(404, 'unknown_pairing');
   if (pairing.claimed_at !== null) return errorResponse(409, 'pairing_already_claimed');
   if (Date.parse(pairing.expires_at) <= Date.now()) return errorResponse(410, 'pairing_expired');
-  if ((await hashSecret(secret)) !== pairing.secret_hash) {
+  // Constant time: a byte by byte comparison of the stored hash and the presented secret's hash
+  // must not tell a caller how much of the secret it got right.
+  if (!tokensMatch(pairing.secret_hash, await hashSecret(secret))) {
     return errorResponse(401, 'bad_pairing_secret');
   }
 

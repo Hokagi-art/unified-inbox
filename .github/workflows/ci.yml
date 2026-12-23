@@ -52,7 +52,9 @@ jobs:
         with:
           node-version: '22'
       - name: Install dependencies
-        run: npm install
+        # `npm ci` installs exactly the lockfile and fails when package.json and the lock drift,
+        # so a compromised or newly published transitive version cannot slip into CI.
+        run: npm ci
       - name: Typecheck and build
         run: npm run build
       - name: Unit tests

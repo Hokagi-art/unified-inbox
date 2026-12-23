@@ -131,8 +131,9 @@ impl RelayClient {
                 }),
             )
             .await?;
-        serde_json::from_value(response)
-            .map_err(|error| Error::InvalidPayload(format!("unexpected bootstrap response: {error}")))
+        serde_json::from_value(response).map_err(|error| {
+            Error::InvalidPayload(format!("unexpected bootstrap response: {error}"))
+        })
     }
 
     /// Claim a pairing ticket from a new device. No token needed: the secret is the credential.
