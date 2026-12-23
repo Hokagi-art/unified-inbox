@@ -690,15 +690,23 @@ export component AppWindow inherits Window {
                                                 border-color: Theme.surface;
                                                 background: Theme.channel-colour(row.channel-key);
 
-                                                Text {
-                                                    text: row.code;
-                                                    color: #FFFFFF;
-                                                    font-size: 9px * Theme.font-scale;
-                                                    font-weight: 700;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
-                                                    width: parent.width;
-                                                    height: parent.height;
+                                                // The network's own mark, drawn for this app as
+                                                // five small shapes, not a letter and not a
+                                                // screenshot of someone's logo.
+                                                Image {
+                                                    x: 2px;
+                                                    y: 2px;
+                                                    width: parent.width - 4px;
+                                                    height: parent.height - 4px;
+                                                    source: row.channel-key == "whatsapp"
+                                                        ? @image-url("badges/whatsapp.svg")
+                                                        : row.channel-key == "telegram"
+                                                        ? @image-url("badges/telegram.svg")
+                                                        : row.channel-key == "instagram"
+                                                        ? @image-url("badges/instagram.svg")
+                                                        : row.channel-key == "messenger"
+                                                        ? @image-url("badges/messenger.svg")
+                                                        : @image-url("badges/tiktok.svg");
                                                 }
                                             }
                                     }
