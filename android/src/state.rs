@@ -47,6 +47,10 @@ pub struct Session {
 /// The app state: the local database, the vault and the derived view data.
 pub struct AppState {
     /// The device database.
+    ///
+    /// Kept inside the state lock rather than behind an `Arc`: a SQLite connection is `Send` but
+    /// not `Sync`, so `Arc<Store>` would make the whole state unusable from a background task. A
+    /// send therefore locks, queues, unlocks, sends, then locks again to record the outcome.
     pub store: Store,
     /// The sealed secret store.
     pub vault: Vault,

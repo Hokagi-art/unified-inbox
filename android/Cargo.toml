@@ -19,6 +19,7 @@ unified-core = { path = "../core", features = ["reqwest"] }
 unified-crypto = { path = "../crypto" }
 unified-storage = { path = "../storage" }
 unified-relay-client = { path = "../relay-client" }
+unified-service = { path = "../service" }
 unified-channel-whatsapp = { path = "../channels/whatsapp" }
 unified-channel-messenger = { path = "../channels/messenger" }
 unified-channel-instagram = { path = "../channels/instagram" }

@@ -59,6 +59,19 @@ pub struct OutboundRecord {
     pub attempts: u32,
 }
 
+/// One outbox row as the UI sees it: what it is doing and why it stopped, without its body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutboxRow {
+    /// Local id.
+    pub id: String,
+    /// pending, sent or failed.
+    pub state: String,
+    /// How many times sending has been attempted.
+    pub attempts: u32,
+    /// The last error, when there was one.
+    pub last_error: Option<String>,
+}
+
 /// Counts for the settings screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StoreStats {
@@ -877,6 +890,76 @@ impl Store {
             )
             .map_err(map_sql)?;
         Ok(())
+    }
+
+    /// Set a queued message aside so nothing tries it again.
+    ///
+    /// This is for a failure that will not change: a refused token, a payload the provider rejects,
+    /// or an attempt count that has run out. The row stays in the database with its last error, so
+    /// the UI can show what happened instead of a message that quietly vanished.
+    pub fn abandon_outbound(&self, id: &str, error: &str) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "UPDATE outbox SET state = 'failed', last_error = ?2, updated_at = ?3
+                 WHERE id = ?1",
+                params![id, error, enc_time(Utc::now())],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// The outbox, newest first, for the conversation screen and for tests.
+    ///
+    /// Returns id, state, attempts and the last error. Bodies are left out on purpose: they are
+    /// sealed, and a caller that wants one asks [`Store::pending_outbound`] for it.
+    pub fn outbox_rows(&self, limit: usize) -> Result<Vec<OutboxRow>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, state, attempts, last_error FROM outbox
+                 ORDER BY created_at DESC LIMIT ?1",
+            )
+            .map_err(map_sql)?;
+        let rows = stmt
+            .query_map(params![limit as i64], |row| {
+                Ok(OutboxRow {
+                    id: row.get(0)?,
+                    state: row.get(1)?,
+                    attempts: row.get(2)?,
+                    last_error: row.get(3)?,
+                })
+            })
+            .map_err(map_sql)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(map_sql)
+    }
+
+    /// The state of one outbox row: its state, how many attempts it has had, and its last error.
+    pub fn outbound_status(&self, id: &str) -> Result<Option<(String, u32, Option<String>)>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare("SELECT state, attempts, last_error FROM outbox WHERE id = ?1")
+            .map_err(map_sql)?;
+        let mut rows = stmt.query(params![id]).map_err(map_sql)?;
+        match rows.next().map_err(map_sql)? {
+            Some(row) => Ok(Some((
+                row.get::<_, String>(0).map_err(map_sql)?,
+                row.get::<_, u32>(1).map_err(map_sql)?,
+                row.get::<_, Option<String>>(2).map_err(map_sql)?,
+            ))),
+            None => Ok(None),
+        }
+    }
+
+    /// Every outbox row still waiting, for the settings screen and for tests.
+    pub fn outbound_queue_len(&self) -> Result<u64> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare("SELECT count(*) FROM outbox WHERE state = 'pending'")
+            .map_err(map_sql)?;
+        stmt.query_row([], |row| row.get::<_, u64>(0))
+            .map_err(map_sql)
     }
 
     /// Delete messages older than `cutoff`. Returns how many rows went away.

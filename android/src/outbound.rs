@@ -10,7 +10,7 @@ use unified_channel_messenger::{MessengerChannel, MessengerConfig};
 use unified_channel_telegram::{BotConfig, TelegramBotChannel};
 use unified_channel_tiktok::{TikTokChannel, TikTokConfig};
 use unified_channel_whatsapp::{WhatsAppChannel, WhatsAppConfig};
-use unified_core::channel::{Channel, OutboundBody, SendRequest};
+use unified_core::channel::Channel;
 use unified_core::transport::{HttpTransport, ReqwestTransport};
 use unified_core::{AccountRef, ChannelId, ConversationId, DeliveryStatus, Message, ThreadId};
 
@@ -91,9 +91,11 @@ fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppEr
 
 /// Send a text message in the open thread.
 ///
-/// The message is queued in the outbox first, so a send that dies with the process is still
-/// recorded and can be retried. On success the outbound message is written locally right away
-/// instead of waiting for the provider to echo it back.
+/// The length check, the queueing and the outbox bookkeeping are `unified-service`'s, so the
+/// harness in `service/tests/telegram_e2e.rs` exercises exactly what runs here. What stays in the
+/// app is what only the app can do: hold the state lock as little as possible (the store is a
+/// SQLite connection and the UI thread must never wait on the network), write the message into the
+/// local thread, and tell the relay.
 pub async fn send_text(
     shared: Arc<Mutex<AppState>>,
     thread_id: ThreadId,
@@ -104,7 +106,7 @@ pub async fn send_text(
         return Ok(());
     }
 
-    let (session, peer_id, outbox_id) = {
+    let adapter = {
         let state = lock(&shared)?;
         let summary = state
             .threads
@@ -114,32 +116,31 @@ pub async fn send_text(
         let session = state
             .sessions
             .get(summary.account.account_id.as_str())
-            .ok_or_else(|| AppError::Other("the account for that thread is gone".to_owned()))?
-            .clone();
+            .ok_or_else(|| AppError::Other("the account for that thread is gone".to_owned()))?;
         let peer_id = summary.peer_id.clone();
-        let body = serde_json::to_vec(&OutboundBody::Text(text.clone()))?;
-        let outbox_id =
-            state
-                .store
-                .enqueue_outbound(&session.account, &thread_id, &peer_id, body, None)?;
-        (session, peer_id, outbox_id)
+        let prepared = unified_service::queue_text(
+            &state.store,
+            adapter_for(session)?.as_ref(),
+            &session.account,
+            &thread_id,
+            &peer_id,
+            &text,
+        )?;
+        (session.clone(), peer_id, prepared, adapter_for(session)?)
+    };
+    let (session, peer_id, prepared, adapter) = adapter;
+
+    let outcome = adapter.send(prepared.request()).await;
+    let failure = {
+        let state = lock(&shared)?;
+        unified_service::settle(&state.store, &prepared.outbox_id, 0, &outcome)?
     };
 
-    let adapter = adapter_for(&session)?;
-    let conversation = ConversationId::new(peer_id.clone());
-    let request = SendRequest {
-        account: session.account.clone(),
-        conversation_id: conversation.clone(),
-        peer_id,
-        body: OutboundBody::Text(text.clone()),
-        client_ref: Some(outbox_id.clone()),
-    };
-
-    match adapter.send(request).await {
+    match outcome {
         Ok(receipt) => {
             let message = Message::outbound(
                 session.account.clone(),
-                conversation,
+                ConversationId::new(peer_id),
                 session.account.external_id.clone(),
             )
             .with_provider_id(receipt.provider_message_id)
@@ -150,20 +151,98 @@ pub async fn send_text(
             {
                 let mut state = lock(&shared)?;
                 state.store.apply_message(&message)?;
-                state.store.mark_outbound_sent(&outbox_id)?;
                 state.reload()?;
             }
             // Tell the relay, so the other devices see this even when the provider never echoes
             // it. A failure here does not fail the send: the message is already out, and the
             // next pull on the other devices will pick it up if this one lands.
-            push_to_relay(&session, &message, &outbox_id).await;
+            push_to_relay(&session, &message, &prepared.outbox_id).await;
             Ok(())
         }
         Err(error) => {
-            let message = error.to_string();
-            let state = lock(&shared)?;
-            state.store.mark_outbound_failed(&outbox_id, &message)?;
+            debug_assert!(failure.is_some());
             Err(AppError::Core(error))
+        }
+    }
+}
+
+/// Try to send whatever is still queued.
+///
+/// Called when the app comes back to the foreground, which is the moment a connection that was
+/// gone is most likely to be back. A message that failed while the phone was offline goes out
+/// here; one the provider will never take is set aside by the service rather than retried forever.
+pub async fn retry_pending(shared: Arc<Mutex<AppState>>) {
+    let (pending, skipped, adapters) = {
+        let Ok(state) = shared.lock() else { return };
+        let adapters: Vec<(String, Arc<dyn Channel>)> = state
+            .sessions
+            .values()
+            .filter_map(|session| {
+                adapter_for(session)
+                    .ok()
+                    .map(|adapter| (session.account.account_id.as_str().to_owned(), adapter))
+            })
+            .collect();
+        let (pending, skipped) = match unified_service::prepare_pending(&state.store, 20) {
+            Ok(batch) => batch,
+            Err(error) => {
+                eprintln!("retry pending: {error}");
+                return;
+            }
+        };
+        (pending, skipped, adapters)
+    };
+
+    let mut settled = Vec::new();
+    for row in pending {
+        let Some(adapter) = adapters
+            .iter()
+            .find(|(id, _)| id == row.account.account_id.as_str())
+            .map(|(_, adapter)| Arc::clone(adapter))
+        else {
+            continue;
+        };
+        let outcome = adapter.send(row.request()).await;
+        let failure = {
+            let Ok(state) = shared.lock() else { return };
+            let attempts = state
+                .store
+                .outbound_status(&row.outbox_id)
+                .ok()
+                .flatten()
+                .map(|status| status.1)
+                .unwrap_or(0);
+            unified_service::settle(&state.store, &row.outbox_id, attempts, &outcome).ok().flatten()
+        };
+        let _ = failure;
+        if let Ok(receipt) = outcome {
+            settled.push((row, receipt));
+        }
+    }
+
+    if skipped.is_empty() && settled.is_empty() {
+        return;
+    }
+    {
+        let Ok(mut state) = shared.lock() else { return };
+        for (row, receipt) in settled {
+            let Some(session) = state.sessions.get(row.account.account_id.as_str()).cloned() else {
+                continue;
+            };
+            let message = Message::outbound(
+                session.account.clone(),
+                ConversationId::new(row.peer_id.clone()),
+                session.account.external_id.clone(),
+            )
+            .with_provider_id(receipt.provider_message_id)
+            .with_status(DeliveryStatus::Sent)
+            .at(receipt.sent_at);
+            if let Err(error) = state.store.apply_message(&message) {
+                eprintln!("retry pending: could not store the sent message: {error}");
+            }
+        }
+        if let Err(error) = state.reload() {
+            eprintln!("retry pending: reload failed: {error}");
         }
     }
 }

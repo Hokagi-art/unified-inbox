@@ -1,0 +1,19 @@
+[package]
+name = "unified-service"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.79"
+license = "MIT"
+authors = ["The unified-inbox authors"]
+description = "The send path for unified-inbox: queue, send, record the outcome, retry what is queued"
+
+[dependencies]
+unified-core = { path = "../core" }
+unified-storage = { path = "../storage" }
+serde_json = "1"
+
+[dev-dependencies]
+unified-channel-telegram = { path = "../channels/telegram" }
+async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tokio = { version = "1", features = ["rt", "macros"] }

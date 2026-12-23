@@ -139,7 +139,16 @@ impl Channel for TelegramBotChannel {
                 .get("description")
                 .and_then(|value| value.as_str())
                 .unwrap_or("Telegram refused the message");
-            return Err(Error::Transport(description.to_owned()));
+            // The error code decides whether trying again can ever help. A revoked or wrong token
+            // (401) and a forbidden bot (403) will refuse the same request forever, so they are an
+            // auth failure and the caller must stop retrying. A bad request (400) is a payload the
+            // provider will not take. Everything else, including 429, is worth another attempt.
+            let code = response.get("error_code").and_then(|code| code.as_i64());
+            return Err(match code {
+                Some(401) | Some(403) => Error::Auth(description.to_owned()),
+                Some(400) => Error::InvalidPayload(description.to_owned()),
+                _ => Error::Transport(description.to_owned()),
+            });
         }
 
         let provider_message_id = response
@@ -292,6 +301,7 @@ mod tests {
                 client_ref: None,
             })
             .await;
+        // No error_code in this fixture, so it is treated as worth another attempt.
         assert!(matches!(result, Err(Error::Transport(_))));
     }
 
