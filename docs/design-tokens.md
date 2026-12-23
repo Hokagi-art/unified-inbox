@@ -8,7 +8,12 @@ Short version:
   the 18 semantic colour roles every theme must fill, the contrast rules, and the component roles the
   UI reads.
 - `design/themes/<id>.json` holds colours only, for light and dark: `default`, `midnight`, `sand`,
-  `forest`, `high-contrast`.
+  `forest`, `high-contrast`, `ink`. `ink` (حبر) is the near monochrome preset: paper white `#FAFAFA`
+  and ink black `#0A0A0A` surfaces with one blue accent for actions.
+- Type and spacing are **not** per theme: they are the shared scales above, so switching theme never
+  changes how much fits on a screen. A "large type" or "roomy spacing" preset needs a scale override
+  in the theme schema (`schema_version` bump, validator check, and the app reading the override);
+  that is not built yet, and shipping it as a colour file would be a lie.
 - `design/validate-themes.mjs` fails the build on a missing role, a malformed colour, a component
   role that points at a colour that does not exist, or a text pair below its WCAG minimum.
 
