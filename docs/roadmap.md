@@ -56,7 +56,10 @@ Still open in this milestone:
   default: this app aggregates several networks, so the origin is the first thing a row should say,
   and the badge costs 16 to 18 points on the avatar without taking width from the row. The marks are
   drawn for this app rather than taken from the platforms' logo files, so nothing here is a copied
-  trademark and the app can be published without going back over every asset.
+  trademark and the app can be published without going back over every asset. The badge and the
+  two-letter platform code are mutually exclusive: the badge is the identity when the setting is on,
+  and the code is the fallback when it is off, so a row never names the network twice. The thin
+  platform rail at the row's leading edge stays in both cases, as a colour cue rather than a label.
 - **Folders.** Two fixed views that cannot be edited or deleted, All and Unread, then the user's own
   folders with no cap. A conversation can sit in more than one folder, so the strip filters the list
   rather than partitioning it. The strip scrolls horizontally, so no number of folders is a wall.
