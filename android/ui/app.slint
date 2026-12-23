@@ -722,8 +722,13 @@ export component AppWindow inherits Window {
                     height: parent.height - 12px;
                     text <=> root.search-query;
                     font-size: Theme.font-label;
+                    font-family: Theme.font-text-family;
                     color: Theme.on_surface;
                     single-line: true;
+                    // TextInput draws its text from the top of its box by default, which put the
+                    // query several points above the magnifier's centre line. Both are centred in
+                    // the pill now, so they share one optical line.
+                    vertical-alignment: center;
                     // The text starts beside the magnifier and runs away from it, in the language's
                     // own direction. It does not follow what is being typed: a Latin product code
                     // in an Arabic screen must not flip the field while the person types.
