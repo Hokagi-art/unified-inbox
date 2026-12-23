@@ -111,6 +111,12 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         )
     };
 
+    // The strip is anchored to the trailing edge, so in Arabic the order is reversed: "All"
+    // must be the rightmost pill, with the folders running leftwards from it.
+    let mut folders = folders;
+    if rtl {
+        folders.reverse();
+    }
     ui.set_folders(ModelRc::new(VecModel::from(folders)));
     ui.set_status_line(status_line.into());
     ui.set_inbox_title(if rtl { "الوارد".into() } else { "Inbox".into() });

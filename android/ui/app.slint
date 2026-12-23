@@ -33,6 +33,9 @@ export struct ThreadRow {
     channel-key: string,
     /// Two letters, shown when the platform badge is turned off. Never shown with the badge.
     code: string,
+    /// True when the title or preview reads right to left, decided in Rust from the first strong
+    /// character. This is the only thing about a row that follows the content; the columns do not.
+    text-rtl: bool,
 }
 
 /// One pill in the folder strip.
@@ -359,6 +362,76 @@ component InboxError inherits VerticalLayout {
 // One conversation. The shape is fixed now even though the list is usually empty, because this row
 // is the thing a person looks at most.
 
+// ---------- Top bar parts ----------
+//
+// Two components rather than one inline block, because the order of the title and the avatar
+// flips with the interface language and a layout cannot reorder itself.
+
+/// The two lines of the header: where you are, and what state the app is in.
+component HeaderTitle inherits Rectangle {
+    in property <string> title-text;
+    in property <string> status-text;
+    in property <bool> rtl;
+    background: transparent;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    // Placed by hand rather than by a layout: the two lines must sit on the trailing edge of the
+    // bar in both languages, and a layout's alignment was landing them in the middle.
+    Text {
+        x: 0px;
+        y: (parent.height - 30px) / 2;
+        width: parent.width;
+        height: 30px;
+        text: root.title-text;
+        color: Theme.on_surface;
+        font-size: Theme.font-title;
+        font-family: Theme.font-display-family;
+        font-weight: 700;
+        vertical-alignment: center;
+        horizontal-alignment: root.rtl ? right : left;
+        overflow: elide;
+    }
+    Text {
+        x: 0px;
+        y: (parent.height - 30px) / 2 + 30px;
+        width: parent.width;
+        height: 18px;
+        text: root.status-text;
+        color: Theme.on_surface_variant;
+        font-size: Theme.font-small;
+        font-family: Theme.font-text-family;
+        vertical-alignment: center;
+        horizontal-alignment: root.rtl ? right : left;
+        overflow: elide;
+    }
+}
+
+/// The one control in the header: a circular account avatar that opens Settings.
+component AccountAvatar inherits Rectangle {
+    in property <string> initial;
+    callback clicked();
+    min-width: 36px;
+    max-width: 36px;
+    min-height: 36px;
+    max-height: 36px;
+    border-radius: Theme.radius-pill;
+    background: Theme.surface_variant;
+    border-width: 1px;
+    border-color: Theme.outline;
+    Text {
+        text: root.initial;
+        color: Theme.on_surface;
+        font-size: Theme.font-small;
+        font-family: Theme.font-display-family;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: parent.width;
+        height: parent.height;
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
 export component AppWindow inherits Window {
     title: "unified-inbox";
     background: Theme.background;
@@ -469,36 +542,6 @@ export component AppWindow inherits Window {
                             clicked => { root.back(); }
                         }
                     }
-                if root.screen == 0 :
-                    VerticalLayout {
-                        // The title says where you are, the line under it says what state the app
-                        // is in. Two lines, because a status squeezed onto the title's line is the
-                        // first thing to be elided on a narrow phone.
-                        vertical-stretch: 1;
-                        spacing: 0px;
-                        alignment: center;
-                        Text {
-                            text: root.inbox-title;
-                            color: Theme.on_surface;
-                            font-size: Theme.font-title;
-                            font-family: Theme.font-display-family;
-                            font-weight: 700;
-                            vertical-alignment: center;
-                            horizontal-alignment: root.rtl ? right : left;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-                        Text {
-                            text: root.status-line;
-                            color: Theme.on_surface_variant;
-                            font-size: Theme.font-small;
-                            font-family: Theme.font-text-family;
-                            vertical-alignment: center;
-                            horizontal-alignment: root.rtl ? right : left;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-                    }
                 if root.screen != 0 :
                     Text {
                         text: root.screen == 1 ? root.thread-title
@@ -512,37 +555,6 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         overflow: elide;
                         horizontal-stretch: 1;
-                    }
-                if root.screen == 0 :
-                    Rectangle {
-                        // One control, not two. A small circular account avatar opens Settings, which
-                        // is where the accounts live; sync is automatic, so there is no refresh
-                        // button and the only manual refresh is pull-to-refresh on the list. It sits
-                        // inside the header's safe-area padding like everything else in the bar.
-                        min-width: 36px;
-                        max-width: 36px;
-                        min-height: 36px;
-                        max-height: 36px;
-                        border-radius: Theme.radius-pill;
-                        background: Theme.surface_variant;
-                        border-width: 1px;
-                        border-color: Theme.outline;
-
-                        Text {
-                            text: root.account-initial;
-                            color: Theme.on_surface;
-                            font-size: Theme.font-small;
-                            font-family: Theme.font-display-family;
-                            font-weight: 700;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            width: parent.width;
-                            height: parent.height;
-                        }
-
-                        TouchArea {
-                            clicked => { root.open-settings(); }
-                        }
                     }
                 if root.screen == 2 || root.screen == 3 || root.screen == 4 :
                     HorizontalLayout {
@@ -558,6 +570,61 @@ export component AppWindow inherits Window {
                             clicked => { root.open-pairing(); }
                         }
                     }
+            }
+
+            // The inbox header, placed by hand. A layout put the title and the avatar in the
+            // middle of the bar with dead margin on the trailing side; absolute positions put the
+            // title on the trailing edge and the avatar on the leading one, in both languages,
+            // and the geometry is the same arithmetic the rows use.
+            if root.screen == 0 : Rectangle {
+                x: 0px;
+                y: root.safe-area-insets.top;
+                width: parent.width;
+                height: parent.height - root.safe-area-insets.top;
+                background: transparent;
+
+                AccountAvatar {
+                    x: root.rtl
+                        ? Theme.space-lg + root.safe-area-insets.left
+                        : parent.width - Theme.space-sm - 36px - root.safe-area-insets.right;
+                    y: (parent.height - 36px) / 2;
+                    width: 36px;
+                    height: 36px;
+                    initial: root.account-initial;
+                    clicked => { root.open-settings(); }
+                }
+
+                Text {
+                    x: root.rtl
+                        ? Theme.space-lg + 36px + Theme.space-md
+                        : Theme.space-sm + 36px + Theme.space-md;
+                    width: parent.width - 36px - Theme.space-lg - Theme.space-sm - 2 * Theme.space-md;
+                    y: (parent.height - 32px) / 2;
+                    height: 32px;
+                    text: root.inbox-title;
+                    color: Theme.on_surface;
+                    font-size: Theme.font-title;
+                    font-family: Theme.font-display-family;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-alignment: root.rtl ? right : left;
+                    overflow: elide;
+                }
+                Text {
+                    x: root.rtl
+                        ? Theme.space-lg + 36px + Theme.space-md
+                        : Theme.space-sm + 36px + Theme.space-md;
+                    width: parent.width - 36px - Theme.space-lg - Theme.space-sm - 2 * Theme.space-md;
+                    y: (parent.height - 32px) / 2 + 30px;
+                    height: 18px;
+                    text: root.status-line;
+                    color: Theme.on_surface_variant;
+                    font-size: Theme.font-small;
+                    font-family: Theme.font-text-family;
+                    vertical-alignment: center;
+                    horizontal-alignment: root.rtl ? right : left;
+                    overflow: elide;
+                }
             }
         }
 
@@ -592,17 +659,24 @@ export component AppWindow inherits Window {
                 max-height: 56px;
                 background: Theme.surface;
 
-                ScrollView {
+                // The strip hugs the trailing edge: in Arabic it begins at the right edge with
+                // "الكل" and runs leftwards. It is anchored by arithmetic rather than by a scroll
+                // container, because this Slint version has no right-to-left scroll anchor; when
+                // the pills are wider than the screen the far ones are cut on the leading side,
+                // which is where an Arabic reader expects the cut.
+                Rectangle {
                     width: parent.width;
                     height: parent.height;
-                    content-width: pills.preferred-width;
-                    content-height: parent.height;
-                    // The strip scrolls, but a scrollbar under it reads as a second, broken row of
-                    // pills; the cut-off pill at the edge is the affordance.
-                    horizontal-scrollbar-policy: always-off;
-                    vertical-scrollbar-policy: always-off;
+                    strip := Rectangle {
+                        x: root.rtl ? parent.width - pills.preferred-width : 0px;
+                        width: pills.preferred-width;
+                        height: parent.height;
 
                     pills := HorizontalLayout {
+                        // The pills hug the trailing edge, so in Arabic the strip begins with
+                        // "الكل" at the right instead of leaving a gap at the right and running
+                        // away to the left.
+                        alignment: root.rtl ? end : start;
                         padding-left: Theme.pad;
                         padding-right: Theme.pad;
                         padding-top: Theme.gap;
@@ -655,6 +729,7 @@ export component AppWindow inherits Window {
                                 clicked => { root.select-folder(pill.id); }
                             }
                         }
+                    }
                     }
                 }
             }
@@ -715,155 +790,168 @@ export component AppWindow inherits Window {
                             spacing: 1px;
 
                             for row in root.threads : Rectangle {
-                                // Fixed anatomy in every language: avatar, then the text column,
-                                // then the meta column. Only the text inside the text column takes
-                                // its direction from its own content; nothing mirrors.
+                                // Fixed anatomy, and fixed by arithmetic rather than by the layout
+                                // engine: rail, avatar, text column, info column, at the same four
+                                // positions in every row whatever the language of the content. Only
+                                // the alignment of the text inside the text column follows the
+                                // content, which is what `row.text-rtl` decides.
                                 min-height: Theme.row-height;
                                 background: Theme.surface;
 
-                                HorizontalLayout {
-                                    padding-left: Theme.pad;
-                                    padding-right: Theme.pad;
-                                    spacing: Theme.gap;
-                                    alignment: center;
+                                // The rail: the network's colour, a 3px cue on the leading edge.
+                                Rectangle {
+                                    x: root.rtl ? parent.width - 3px : 0px;
+                                    y: 0px;
+                                    width: 3px;
+                                    height: parent.height;
+                                    background: row.channel-key == "" ? Theme.surface
+                                        : Theme.channel-colour(row.channel-key);
+                                }
 
-                                    // The avatar, with the network's mark on its corner when the
-                                    // platform badge is on.
-                                    Rectangle {
-                                        min-width: Theme.avatar-size;
-                                        max-width: Theme.avatar-size;
-                                        min-height: Theme.avatar-size;
-                                        max-height: Theme.avatar-size;
-                                        border-radius: Theme.radius-pill;
-                                        background: Theme.surface_variant;
+                                // The avatar, with the network's mark on its corner.
+                                Rectangle {
+                                    x: root.rtl
+                                        ? parent.width - Theme.pad - Theme.avatar-size
+                                        : Theme.pad;
+                                    y: (parent.height - Theme.avatar-size) / 2;
+                                    width: Theme.avatar-size;
+                                    height: Theme.avatar-size;
+                                    border-radius: Theme.radius-pill;
+                                    background: Theme.surface_variant;
 
-                                        Text {
-                                            text: row.initial;
-                                            color: Theme.on_surface;
-                                            font-size: Theme.font-name;
-                                            font-weight: 600;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                            width: parent.width;
-                                            height: parent.height;
-                                        }
-
-                                        // On a dark surface the TikTok mark's own black is a shade
-                                        // away from the surface, so in the dark theme only it gets a
-                                        // hairline ring in the outline colour. Light theme keeps the
-                                        // plain black badge.
-                                        if Theme.dark && root.platform-badge && row.channel-key == "tiktok" :
-                                            Rectangle {
-                                                x: parent.width - 19px;
-                                                y: parent.height - 19px;
-                                                width: 20px;
-                                                height: 20px;
-                                                border-radius: 5px;
-                                                border-width: 1px;
-                                                border-color: Theme.outline;
-                                                background: transparent;
-                                            }
-
-                                        if root.platform-badge && row.channel-key != "" :
-                                            Rectangle {
-                                                // 16px, sharp corners, on the avatar's corner:
-                                                // a mark, not a sticker.
-                                                x: parent.width - 18px;
-                                                y: parent.height - 18px;
-                                                width: 18px;
-                                                height: 18px;
-                                                border-radius: 4px;
-                                                border-width: 2px;
-                                                border-color: Theme.surface;
-                                                background: Theme.channel-colour(row.channel-key);
-
-                                                // The network's own mark, drawn for this app as
-                                                // five small shapes, not a letter and not a
-                                                // screenshot of someone's logo.
-                                                Image {
-                                                    x: 2px;
-                                                    y: 2px;
-                                                    width: parent.width - 4px;
-                                                    height: parent.height - 4px;
-                                                    source: row.channel-key == "whatsapp"
-                                                        ? @image-url("badges/whatsapp.svg")
-                                                        : row.channel-key == "telegram"
-                                                        ? @image-url("badges/telegram.svg")
-                                                        : row.channel-key == "instagram"
-                                                        ? @image-url("badges/instagram.svg")
-                                                        : row.channel-key == "messenger"
-                                                        ? @image-url("badges/messenger.svg")
-                                                        : @image-url("badges/tiktok.svg");
-                                                }
-                                            }
+                                    Text {
+                                        text: row.initial;
+                                        color: Theme.on_surface;
+                                        font-size: Theme.font-name;
+                                        font-family: Theme.font-display-family;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        width: parent.width;
+                                        height: parent.height;
                                     }
 
-                                    // The text column: name, then the last message.
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 2px;
-                                        alignment: center;
+                                    if Theme.dark && root.platform-badge && row.channel-key == "tiktok" :
+                                        Rectangle {
+                                            x: parent.width - 19px;
+                                            y: parent.height - 19px;
+                                            width: 20px;
+                                            height: 20px;
+                                            border-radius: 5px;
+                                            border-width: 1px;
+                                            border-color: Theme.outline;
+                                            background: transparent;
+                                        }
+
+                                    if root.platform-badge && row.channel-key != "" :
+                                        Rectangle {
+                                            x: parent.width - 18px;
+                                            y: parent.height - 18px;
+                                            width: 18px;
+                                            height: 18px;
+                                            border-radius: 4px;
+                                            border-width: 2px;
+                                            border-color: Theme.surface;
+                                            background: Theme.channel-colour(row.channel-key);
+
+                                            Image {
+                                                x: 2px;
+                                                y: 2px;
+                                                width: parent.width - 4px;
+                                                height: parent.height - 4px;
+                                                source: row.channel-key == "whatsapp"
+                                                    ? @image-url("badges/whatsapp.svg")
+                                                    : row.channel-key == "telegram"
+                                                    ? @image-url("badges/telegram.svg")
+                                                    : row.channel-key == "instagram"
+                                                    ? @image-url("badges/instagram.svg")
+                                                    : row.channel-key == "messenger"
+                                                    ? @image-url("badges/messenger.svg")
+                                                    : @image-url("badges/tiktok.svg");
+                                            }
+                                        }
+                                }
+
+                                // The text column: same x and width in every row.
+                                VerticalLayout {
+                                    x: root.rtl
+                                        ? Theme.pad + 52px
+                                        : Theme.pad + Theme.avatar-size + Theme.gap;
+                                    y: 0px;
+                                    width: parent.width
+                                        - Theme.pad * 2
+                                        - Theme.avatar-size
+                                        - Theme.gap
+                                        - 52px
+                                        - Theme.gap;
+                                    height: parent.height;
+                                    spacing: 2px;
+                                    alignment: center;
+                                    Text {
+                                        text: row.title;
+                                        color: Theme.on_surface;
+                                        font-size: Theme.font-name;
+                                        font-family: Theme.font-display-family;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                        horizontal-alignment: row.text-rtl ? right : left;
+                                    }
+                                    Text {
+                                        text: row.preview;
+                                        color: Theme.on_surface_variant;
+                                        font-size: Theme.font-preview;
+                                        font-family: Theme.font-text-family;
+                                        overflow: elide;
+                                        horizontal-alignment: row.text-rtl ? right : left;
+                                    }
+                                }
+
+                                // The info column: time, the two-letter code when the badge is off,
+                                // and the unread count. Same x and width in every row.
+                                VerticalLayout {
+                                    x: root.rtl ? Theme.pad : parent.width - Theme.pad - 52px;
+                                    y: 0px;
+                                    width: 52px;
+                                    height: parent.height;
+                                    spacing: Theme.space-xs;
+                                    alignment: center;
+                                    Text {
+                                        text: row.time;
+                                        color: row.unread > 0 ? Theme.primary : Theme.on_surface_variant;
+                                        font-size: Theme.font-small;
+                                        font-family: Theme.font-text-family;
+                                        horizontal-alignment: row.text-rtl ? right : left;
+                                    }
+                                    if !root.platform-badge && row.code != "" :
                                         Text {
-                                            text: row.title;
-                                            color: Theme.on_surface;
-                                            font-size: Theme.font-name;
+                                            text: row.code;
+                                            color: Theme.on_surface_variant;
+                                            font-size: Theme.font-badge;
                                             font-family: Theme.font-display-family;
                                             font-weight: 600;
-                                            overflow: elide;
+                                            horizontal-alignment: row.text-rtl ? right : left;
                                         }
-                                        Text {
-                                            text: row.preview;
-                                            color: Theme.on_surface_variant;
-                                            font-size: Theme.font-preview;
-                                            font-family: Theme.font-text-family;
-                                            overflow: elide;
-                                        }
-                                    }
-
-                                    // The meta column: time, the two-letter code when the badge is
-                                    // off, and the unread count. Fixed width so it never moves.
-                                    VerticalLayout {
-                                        min-width: 52px;
-                                        spacing: Theme.space-xs;
-                                        alignment: center;
-                                        Text {
-                                            text: row.time;
-                                            color: row.unread > 0 ? Theme.primary : Theme.on_surface_variant;
-                                            font-size: Theme.font-small;
-                                            font-family: Theme.font-text-family;
-                                            horizontal-alignment: right;
-                                        }
-                                        if !root.platform-badge && row.code != "" :
-                                            Text {
-                                                text: row.code;
-                                                color: Theme.on_surface_variant;
-                                                font-size: Theme.font-badge;
-                                                font-family: Theme.font-display-family;
-                                                font-weight: 600;
-                                                horizontal-alignment: right;
-                                            }
-                                        if row.unread > 0 :
-                                            HorizontalLayout {
-                                                alignment: end;
-                                                Rectangle {
-                                                    min-height: 20px;
-                                                    min-width: 20px;
-                                                    border-radius: Theme.radius-pill;
-                                                    background: Theme.primary;
-                                                    Text {
-                                                        text: row.unread-text;
-                                                        color: Theme.on_primary;
-                                                        font-size: Theme.font-badge;
-                                                        font-family: Theme.font-text-family;
-                                                        font-weight: 700;
-                                                        horizontal-alignment: center;
-                                                        vertical-alignment: center;
-                                                        width: parent.width;
-                                                        height: parent.height;
-                                                    }
+                                    if row.unread > 0 :
+                                        HorizontalLayout {
+                                            alignment: row.text-rtl ? end : start;
+                                            Rectangle {
+                                                min-height: 20px;
+                                                min-width: 20px;
+                                                border-radius: Theme.radius-pill;
+                                                background: Theme.primary;
+                                                Text {
+                                                    text: row.unread-text;
+                                                    color: Theme.on_primary;
+                                                    font-size: Theme.font-badge;
+                                                    font-family: Theme.font-text-family;
+                                                    font-weight: 700;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                    width: parent.width;
+                                                    height: parent.height;
                                                 }
                                             }
-                                    }
+                                        }
                                 }
 
                                 TouchArea {

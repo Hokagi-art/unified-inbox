@@ -228,10 +228,11 @@ impl AppState {
                     .clone()
                     .unwrap_or_else(|| thread.peer_id.clone());
                 let unread = thread.unread.min(i32::MAX as u32) as i32;
+                let preview = format::preview(thread.last_text.as_deref());
                 ThreadRow {
                     id: thread.id.as_str().into(),
                     title: title.clone().into(),
-                    preview: format::preview(thread.last_text.as_deref()).into(),
+                    preview: preview.clone().into(),
                     time: format::short_time(thread.last_message_at, now).into(),
                     unread,
                     // Slint has no implicit int to string conversion, so the badge text is built here.
@@ -245,6 +246,7 @@ impl AppState {
                     initial: format::initial(&title).into(),
                     channel_key: channel.into(),
                     code: format::channel_code(channel).into(),
+                    text_rtl: reads_rtl(&title, &preview).into(),
                 }
             })
             .collect()
@@ -569,4 +571,20 @@ impl AppState {
     pub fn theme_mode(&self) -> ThemeMode {
         self.theme().mode
     }
+}
+
+/// True when the first strong character of the row's text is right to left.
+///
+/// This is the only thing about a row that follows its content. The columns are the same in
+/// every row; only the alignment of the text inside the text column moves. A row that opens
+/// with Latin text (a name in English, a preview in English) reads left to right and aligns
+/// left even in an Arabic interface, which is what the person sees in every other inbox.
+fn reads_rtl(title: &str, preview: &str) -> bool {
+    for c in title.chars().chain(preview.chars()) {
+        if c.is_alphabetic() {
+            return matches!(c as u32,
+                0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF);
+        }
+    }
+    false
 }
