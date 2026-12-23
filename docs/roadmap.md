@@ -59,6 +59,26 @@ Still open in this milestone:
 - Accessibility pass over the token layer: dynamic type, reduced motion, screen reader labels.
 - iOS: the core is portable; the relay and the crypto do not care about the client.
 
+## Planned later, not in v1: AI auto-replies
+
+An agent that answers messages for you is a real feature people ask for, and it is deliberately **out
+of scope for v1**. It is recorded here so the requirements are written down before anyone builds it:
+
+- **A model provider key.** The user brings their own key for a provider of their choice; the key is
+  sealed on the device like every other credential and never committed or shipped in the APK.
+- **A per-reply cost.** Every automatic reply spends the user's money at the provider. The app has to
+  show what a reply costs and let the user cap it per day and per account before it sends anything.
+- **Review mode first.** The default is that the agent drafts and a human approves; sending without
+  review is a setting the user turns on deliberately, per account.
+- **Rules per account and per conversation.** Which conversations the agent may answer, which it must
+  leave alone, and what tone or facts it may use. This builds on the per-account rules that ship in
+  v1 (who answers, notifications on or off, muted conversations).
+- **Honesty in the message.** Anything sent by the agent is marked as such in the app, and the user
+  can always see which messages were written by it.
+
+Until those exist, v1 has no auto-replies at all: the app shows the inbox and sends what the user
+writes.
+
 ## Non-goals
 
 - End to end encryption for Meta and TikTok channels. It is not possible while those platforms read

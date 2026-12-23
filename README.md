@@ -137,6 +137,18 @@ Honest accounting of what has actually been run:
 | Android app | **Builds in CI.** The GitHub Actions job compiles the Rust for three ABIs with cargo-ndk at API 26, packages it with Gradle and R8, signs it, and attaches the APK to the `v*` tag release. It has **not** been installed or launched on a device or emulator |
 | Real provider calls | None. No Meta, TikTok, or Telegram credentials were used, and no live endpoint was called |
 
+## Publishing to Google Play
+
+Two facts that shape the timeline, recorded so nobody is surprised later:
+
+- **Privacy policy URL.** The Play listing requires a public URL for a privacy policy. The text is
+  ready in `docs/privacy-policy.md` (English and Arabic) and has to be hosted somewhere public before
+  the listing can go up.
+- **12 testers for 14 days.** A new personal Play developer account has to run a closed test with at
+  least 12 testers who stay opted in for 14 consecutive days before it can promote a build to
+  production. That is two weeks of calendar time after the first upload, not work that can be
+  compressed.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
