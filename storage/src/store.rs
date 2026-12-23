@@ -93,6 +93,14 @@ impl Store {
         Ok(Self { db })
     }
 
+    /// Fold the write-ahead log back into the database file.
+    ///
+    /// Worth doing after a heavy sync and when the app goes idle: the WAL grows while messages are
+    /// written, and a device left alone should not carry a large one.
+    pub fn checkpoint(&self) -> Result<()> {
+        self.db.checkpoint()
+    }
+
     /// Open a file, migrating it if needed.
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self> {
         let mut db = Database::open(path)?;
@@ -227,6 +235,24 @@ impl Store {
             .unchecked_transaction()
             .map_err(map_sql)?;
 
+        // Look for the duplicate before the thread row is created. The message insert below is
+        // INSERT OR IGNORE and the duplicate exit used to come after the thread insert, so a
+        // provider that redelivered a message could leave an empty thread behind.
+        if !message.provider_id.is_empty() {
+            let seen: Option<String> = tx
+                .query_row(
+                    "SELECT id FROM messages WHERE account_id = ?1 AND provider_id = ?2",
+                    params![account.account_id.as_str(), message.provider_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(map_sql)?;
+            if seen.is_some() {
+                tx.commit().map_err(map_sql)?;
+                return Ok(false);
+            }
+        }
+
         // The foreign key needs the thread row before the message row.
         tx.execute(
             "INSERT OR IGNORE INTO threads
@@ -268,14 +294,24 @@ impl Store {
         .map_err(map_sql)?;
 
         if tx.changes() == 0 {
+            // Second line of defence for the duplicate check above: if the row already existed,
+            // the thread insert just above must not survive on its own.
+            tx.execute(
+                "DELETE FROM threads WHERE id = ?1
+                   AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = ?1)",
+                params![thread_id.as_str()],
+            )
+            .map_err(map_sql)?;
             tx.commit().map_err(map_sql)?;
             return Ok(false);
         }
 
+        self.write_attachments(&tx, message)?;
+
         tx.execute(
             "UPDATE threads SET
                  peer_name = COALESCE(?2, peer_name),
-                 unread = unread + ?3,
+                 unread = unread + CASE WHEN ?3 = 1 AND ?4 >= last_message_at THEN 1 ELSE 0 END,
                  last_text = CASE WHEN ?4 >= last_message_at THEN ?5 ELSE last_text END,
                  last_direction = CASE WHEN ?4 >= last_message_at THEN ?6 ELSE last_direction END,
                  last_message_at = CASE WHEN ?4 >= last_message_at THEN ?4 ELSE last_message_at END
@@ -776,7 +812,45 @@ impl Store {
         } else {
             raw.payload
         };
-        Ok(serde_json::from_slice(&bytes)?)
+        let mut message: Message = serde_json::from_slice(&bytes)?;
+        // The status column is authoritative. `apply_status` writes the column and never rewrites
+        // the stored payload, so a read that trusted the payload would keep returning the status
+        // the message had when it was first stored.
+        if let Some(status) = raw.status.as_deref().and_then(dec_status) {
+            message.status = Some(status);
+        }
+        Ok(message)
+    }
+
+    /// Record a message's attachments.
+    ///
+    /// The payload keeps the whole message, but the `attachments` table is what the UI queries, so
+    /// it has to be written as well. Re-applying a message replaces the previous set.
+    fn write_attachments(&self, tx: &rusqlite::Transaction<'_>, message: &Message) -> Result<()> {
+        tx.execute(
+            "DELETE FROM attachments WHERE message_id = ?1",
+            params![message.id.as_str()],
+        )
+        .map_err(map_sql)?;
+        for (position, attachment) in message.attachments.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO attachments
+                    (message_id, position, kind, mime_type, file_name, size_bytes, provider_id, url)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    message.id.as_str(),
+                    position as i64,
+                    enc_attachment_kind(attachment.kind),
+                    attachment.mime_type,
+                    attachment.file_name,
+                    attachment.size_bytes.map(|size| size as i64),
+                    attachment.provider_id,
+                    attachment.url,
+                ],
+            )
+            .map_err(map_sql)?;
+        }
+        Ok(())
     }
 
     fn rewrite_payload(&self, message: &Message) -> Result<()> {
@@ -881,6 +955,32 @@ fn enc_status(status: DeliveryStatus) -> &'static str {
     }
 }
 
+fn dec_status(value: &str) -> Option<DeliveryStatus> {
+    match value {
+        "queued" => Some(DeliveryStatus::Queued),
+        "sent" => Some(DeliveryStatus::Sent),
+        "delivered" => Some(DeliveryStatus::Delivered),
+        "read" => Some(DeliveryStatus::Read),
+        "failed" => Some(DeliveryStatus::Failed),
+        _ => None,
+    }
+}
+
+fn enc_attachment_kind(kind: unified_core::AttachmentKind) -> &'static str {
+    use unified_core::AttachmentKind;
+    match kind {
+        AttachmentKind::Image => "image",
+        AttachmentKind::Video => "video",
+        AttachmentKind::Audio => "audio",
+        AttachmentKind::Voice => "voice",
+        AttachmentKind::Document => "document",
+        AttachmentKind::Sticker => "sticker",
+        AttachmentKind::Location => "location",
+        AttachmentKind::Contact => "contact",
+        AttachmentKind::Unknown => "unknown",
+    }
+}
+
 fn dec_attachment_kind(value: &str) -> unified_core::AttachmentKind {
     match value {
         "image" => unified_core::AttachmentKind::Image,
@@ -904,12 +1004,9 @@ fn preview(message: &Message) -> Option<String> {
 }
 
 fn outbox_id() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
-    format!("ob-{nanos:x}-{}", std::process::id())
+    // A real UUID: the old time-plus-pid form was unique only as long as two sends never landed
+    // in the same nanosecond on the same process, which a retry loop can do.
+    format!("ob-{}", uuid::Uuid::new_v4())
 }
 
 #[cfg(test)]
@@ -1144,7 +1241,7 @@ mod tests {
     }
 
     #[test]
-    fn attachments_can_be_recorded() {
+    fn apply_message_records_attachments() {
         let store = store();
         let message = Message::inbound(account(), ConversationId::new("chat-1"), "peer-1")
             .with_attachment(
@@ -1152,20 +1249,85 @@ mod tests {
                     .with_mime_type("image/jpeg")
                     .with_size(2048),
             )
+            .with_attachment(
+                Attachment::new(AttachmentKind::Document).with_mime_type("application/pdf"),
+            )
             .at(at(1));
         store.apply_message(&message).unwrap();
-        store
-            .connection()
-            .execute(
-                "INSERT INTO attachments (message_id, position, kind, mime_type, size_bytes)
-                 VALUES (?1, 0, 'image', 'image/jpeg', 2048)",
-                params![message.id.as_str()],
-            )
-            .unwrap();
         let attachments = store.attachments(&message.id).unwrap();
-        assert_eq!(attachments.len(), 1);
+        assert_eq!(attachments.len(), 2);
         assert_eq!(attachments[0].mime_type.as_deref(), Some("image/jpeg"));
         assert_eq!(attachments[0].size_bytes, Some(2048));
+        assert_eq!(attachments[1].mime_type.as_deref(), Some("application/pdf"));
+    }
+
+    #[test]
+    fn the_status_column_wins_over_the_stored_payload() {
+        let store = store();
+        let message = Message::inbound(account(), ConversationId::new("chat-1"), "peer-1")
+            .with_text("hello")
+            .with_provider_id("tg-1")
+            .at(at(1))
+            .with_status(DeliveryStatus::Queued);
+        store.apply_message(&message).unwrap();
+        store
+            .apply_status(&StatusUpdate {
+                account: account(),
+                provider_message_id: "tg-1".to_owned(),
+                status: DeliveryStatus::Read,
+                at: at(2),
+                error: None,
+            })
+            .unwrap();
+        let read_back = store.message(&message.id).unwrap().unwrap();
+        assert_eq!(read_back.status, Some(DeliveryStatus::Read));
+    }
+
+    #[test]
+    fn backfill_does_not_mark_old_messages_unread() {
+        let store = store();
+        // Newest first, the way a history pull arrives: only the newest message is new to the
+        // thread, so only that one may count as unread.
+        store.apply_message(&inbound("newest", 30)).unwrap();
+        store.apply_message(&inbound("older", 20)).unwrap();
+        store.apply_message(&inbound("oldest", 10)).unwrap();
+        let thread = &store.threads(None).unwrap()[0];
+        assert_eq!(thread.unread, 1);
+    }
+
+    #[test]
+    fn a_duplicate_message_leaves_no_empty_thread() {
+        let store = store();
+        let message = Message::inbound(account(), ConversationId::new("chat-1"), "peer-1")
+            .with_text("hello")
+            .with_provider_id("tg-1")
+            .at(at(1));
+        assert!(store.apply_message(&message).unwrap());
+        assert!(!store.apply_message(&message).unwrap());
+        let threads = store.threads(None).unwrap();
+        assert_eq!(threads.len(), 1);
+        let counts = store.stats().unwrap();
+        assert_eq!(counts.messages, 1);
+    }
+
+    #[test]
+    fn outbox_ids_are_unique_and_client_refs_cannot_repeat() {
+        let store = store();
+        let thread = ThreadId::new("thread-1");
+        let first = store
+            .enqueue_outbound(&account(), &thread, "peer-1", b"{}".to_vec(), Some("ref-1"))
+            .unwrap();
+        let second = store
+            .enqueue_outbound(&account(), &thread, "peer-1", b"{}".to_vec(), None)
+            .unwrap();
+        assert_ne!(first, second);
+        assert!(first.starts_with("ob-"));
+        let repeated =
+            store.enqueue_outbound(&account(), &thread, "peer-1", b"{}".to_vec(), Some("ref-1"));
+        assert!(
+            repeated.is_err(),
+            "a repeated client reference must be rejected"
+        );
     }
 
     #[test]

@@ -167,12 +167,23 @@ impl RelayClient {
     }
 
     /// Tell the relay how far this device has read.
-    pub async fn acknowledge(&self, account: &AccountId, seq: u64) -> Result<()> {
+    pub async fn acknowledge(
+        &self,
+        account: &AccountId,
+        seq: u64,
+        key_version: Option<u32>,
+    ) -> Result<()> {
+        // The relay records which key version this device holds when it is told. Without it the
+        // relay cannot tell whether a device has caught up with a rotation.
+        let body = match key_version {
+            Some(version) => json!({ "seq": seq, "key_version": version }),
+            None => json!({ "seq": seq }),
+        };
         self.transport
             .post_json(
                 &self.url(&format!("/v1/accounts/{}/cursor", account.as_str())),
                 self.bearer(),
-                &json!({ "seq": seq }),
+                &body,
             )
             .await?;
         Ok(())
@@ -372,7 +383,7 @@ mod tests {
     async fn acknowledge_posts_the_sequence() {
         let transport = Arc::new(FakeTransport::new(json!({ "ok": true })));
         client(transport.clone())
-            .acknowledge(&AccountId::new("acc-1"), 42)
+            .acknowledge(&AccountId::new("acc-1"), 42, Some(3))
             .await
             .unwrap();
         let calls = transport.calls.lock().unwrap();
@@ -381,6 +392,7 @@ mod tests {
             "POST https://relay.example.workers.dev/v1/accounts/acc-1/cursor"
         );
         assert_eq!(calls[0].2["seq"], 42);
+        assert_eq!(calls[0].2["key_version"], 3);
     }
 
     #[tokio::test]

@@ -32,6 +32,11 @@ pub enum Error {
     /// The local database failed.
     #[error("storage error: {0}")]
     Storage(String),
+    /// A row already exists that the caller treated as new, such as a provider message id that
+    /// has been stored before. Kept apart from [`Error::Storage`] so a duplicate is not reported
+    /// as a broken database.
+    #[error("conflict: {0}")]
+    Conflict(String),
     /// A local send budget (for example TikTok's window limit) is used up.
     #[error("outbound quota exhausted: {max} messages per {window_hours}h")]
     Quota {

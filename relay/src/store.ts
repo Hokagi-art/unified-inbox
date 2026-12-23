@@ -233,7 +233,9 @@ export async function setDeviceCursor(
   seenAt: string,
 ): Promise<void> {
   await db
-    .prepare('UPDATE devices SET last_seq = ?2, last_seen_at = ?3 WHERE id = ?1')
+    // MAX, not overwrite: a late or out-of-order acknowledge must not walk this device's cursor
+    // backwards and make it pull the same messages again.
+    .prepare('UPDATE devices SET last_seq = MAX(last_seq, ?2), last_seen_at = ?3 WHERE id = ?1')
     .bind(deviceId, seq, seenAt)
     .run();
 }
@@ -253,7 +255,9 @@ export async function setDeviceKeyVersion(
   version: number,
 ): Promise<void> {
   await db
-    .prepare('UPDATE devices SET key_version = ?2 WHERE id = ?1')
+    // MAX, like the cursor: a device that reports an older version must not move the relay's
+    // record of it backwards.
+    .prepare('UPDATE devices SET key_version = MAX(key_version, ?2) WHERE id = ?1')
     .bind(deviceId, version)
     .run();
 }
@@ -321,8 +325,10 @@ export async function claimPairing(
 ): Promise<boolean> {
   const result = await db
     .prepare(
+      // Every condition the route checked, repeated here: a ticket burned or expired between
+      // the route's read and this update must not be consumable.
       `UPDATE pairings SET claimed_at = ?2, claimed_device_id = ?3, device_label = ?4
-        WHERE id = ?1 AND claimed_at IS NULL`,
+        WHERE id = ?1 AND claimed_at IS NULL AND burned_at IS NULL AND expires_at > ?2`,
     )
     .bind(id, claimedAt, deviceId, deviceLabel)
     .run();

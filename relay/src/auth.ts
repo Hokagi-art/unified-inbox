@@ -10,6 +10,9 @@ import { hashSecret } from './crypto.js';
 import type { Env } from './env.js';
 import { findAccount, findDeviceByTokenHash, touchDevice, type AccountRow, type DeviceRow } from './store.js';
 
+/** How stale a stored sighting has to be before another write is worth it. */
+const SEEN_GRACE_MS = 5 * 60 * 1000;
+
 /** A device and the account it belongs to. */
 export interface AuthContext {
   device: DeviceRow;
@@ -45,7 +48,12 @@ export async function authenticate(request: Request, env: Env): Promise<AuthCont
     return errorResponse(404, 'account_missing', 'the account for this device is gone');
   }
 
-  await touchDevice(env.DB, device.id, new Date().toISOString());
+  // D1 charges for writes and a device polls every few seconds, so a sighting is only worth
+  // recording when the stored one is old enough to say something new.
+  const staleBefore = new Date(Date.now() - SEEN_GRACE_MS).toISOString();
+  if (!device.last_seen_at || device.last_seen_at < staleBefore) {
+    await touchDevice(env.DB, device.id, new Date().toISOString());
+  }
   return { device, account };
 }
 

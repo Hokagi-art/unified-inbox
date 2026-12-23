@@ -106,8 +106,19 @@ pub async fn sync_account(
         state.reload()?;
     }
 
+    if applied > 0 {
+        // A sync just wrote a batch of rows; fold the write-ahead log back into the file.
+        if let Ok(state) = lock(&shared) {
+            if let Err(error) = state.store.checkpoint() {
+                eprintln!("checkpoint after sync failed: {error}");
+            }
+        }
+    }
+
     if response.next_seq > cursor.seq {
-        client.acknowledge(&account, response.next_seq).await?;
+        client
+            .acknowledge(&account, response.next_seq, Some(keyring.active_version()))
+            .await?;
     }
     Ok(applied)
 }

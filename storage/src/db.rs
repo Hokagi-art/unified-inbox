@@ -12,6 +12,13 @@ use crate::migrations;
 
 /// Translate a `rusqlite` failure into the project error type.
 pub fn map_sql(error: rusqlite::Error) -> Error {
+    // A constraint violation is the caller's problem, not a broken database: keep it as its own
+    // kind so a duplicate provider message id can be handled instead of logged as storage damage.
+    if let rusqlite::Error::SqliteFailure(failure, _) = &error {
+        if failure.code == rusqlite::ErrorCode::ConstraintViolation {
+            return Error::Conflict(error.to_string());
+        }
+    }
     Error::Storage(error.to_string())
 }
 
@@ -57,6 +64,11 @@ impl Database {
     pub fn open_encrypted(path: impl AsRef<Path>, hex_key: &str) -> Result<Self> {
         let conn = Connection::open(path).map_err(map_sql)?;
         crate::at_rest::apply_sqlcipher_key(&conn, hex_key)?;
+        // Deleted rows are overwritten instead of being left in free pages, where a copy of the
+        // file could still contain them. Only meaningful on an encrypted file, which is why it is
+        // not set on the plain open.
+        conn.execute_batch("PRAGMA secure_delete = ON;")
+            .map_err(map_sql)?;
         let db = Self { conn, cipher: None };
         db.tune()?;
         Ok(db)
@@ -94,6 +106,16 @@ impl Database {
     /// Run pending migrations and return the resulting schema version.
     pub fn migrate(&mut self) -> Result<u32> {
         migrations::apply(&mut self.conn)
+    }
+
+    /// Fold the write-ahead log back into the database file.
+    ///
+    /// Worth doing after a heavy sync and when the app goes idle: the WAL grows while messages
+    /// are written, and a device that is left alone should not carry a large one.
+    pub fn checkpoint(&self) -> Result<()> {
+        self.conn
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(map_sql)
     }
 
     /// The schema version of the file.
