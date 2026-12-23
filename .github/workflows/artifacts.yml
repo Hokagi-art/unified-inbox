@@ -1,0 +1,124 @@
+name: Artifacts
+
+# Produces the two things a person can look at, and puts them on scratch branches so they can be
+# fetched over git instead of through the authenticated artifact UI:
+#   - a screenshot and a uiautomator dump of the app running on an API 34 emulator
+#   - an arm64-v8a only signed release APK, small enough to hand over as a chat document
+#
+# Nothing here publishes a release or touches main.
+
+on:
+  push:
+    branches: [ci/artifacts]
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-36/android.jar
+  ANDROID_API_LEVEL: '36'
+
+jobs:
+  screen:
+    name: Screen capture on API 34
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the APK that already launched on API 34
+        uses: actions/download-artifact@v4
+        with:
+          name: unified-inbox-release-apk
+          run-id: 51398944868
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install, launch and capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash ci/screenshot.sh
+      - name: Put the capture on a scratch branch
+        if: always()
+        run: |
+          ls -l smoke || true
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan capture
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f smoke
+          git commit -m "screen capture from run ${{ github.run_id }}" || echo "nothing to commit"
+          git push --force origin HEAD:refs/heads/ci/art-screen
+
+  apk-arm64:
+    name: arm64-v8a release APK
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Gradle
+        run: |
+          curl -sSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Install Android SDK packages and the pinned NDK
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          test -f "$ANDROID_JAR" && echo "android.jar present"
+      - name: Install Rust targets and cargo-ndk
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - name: Decode signing keystore
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/keystore.jks
+      - name: Build the arm64 native library and its C++ runtime
+        run: ABIS=arm64-v8a bash android/native-build.sh
+      - name: Build the arm64 APK
+        working-directory: android
+        run: |
+          gradle --no-daemon :app:assembleRelease \
+            -Punifiedinbox.abis=arm64-v8a \
+            -Pandroid.injected.signing.store.file="$PWD/keystore.jks" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+      - name: Size and digest
+        run: |
+          mkdir -p apk-out
+          cp "$(ls android/app/build/outputs/apk/release/*.apk | head -1)" apk-out/unified-inbox-arm64-v8a.apk
+          size=$(stat -c %s apk-out/unified-inbox-arm64-v8a.apk)
+          echo "size: $size bytes ($(awk -v b=$size 'BEGIN{printf "%.1f", b/1048576}') MiB)"
+          sha256sum apk-out/unified-inbox-arm64-v8a.apk
+          unzip -l apk-out/unified-inbox-arm64-v8a.apk | grep 'lib/' || true
+          echo "$size" > apk-out/size.txt
+          sha256sum apk-out/unified-inbox-arm64-v8a.apk > apk-out/sha256.txt
+      - name: Put the APK on a scratch branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan apk
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f apk-out
+          git commit -m "arm64 APK from run ${{ github.run_id }}"
+          git push --force origin HEAD:refs/heads/ci/art-apk

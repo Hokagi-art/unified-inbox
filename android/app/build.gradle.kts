@@ -25,7 +25,14 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            // A build can narrow the ABIs with -Punifiedinbox.abis=arm64-v8a, which is how the arm64
+            // only APK for a phone install is produced. The default is all three.
+            val requested = (findProperty("unifiedinbox.abis") as String?)
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += requested
         }
     }
 
