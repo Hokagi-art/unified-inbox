@@ -24,6 +24,7 @@
 //!   pairing id as salt.
 
 pub mod device_key;
+pub mod hierarchy;
 pub mod envelope;
 pub mod key;
 pub mod keyring;
