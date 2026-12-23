@@ -19,6 +19,22 @@ pub fn message_time(when: DateTime<Utc>) -> String {
 }
 
 /// The letter shown in an avatar.
+/// Two letters for a channel, used where the platform badge is turned off.
+///
+/// Never shown beside the badge: the spec says the mark and the code are alternatives, so the
+/// screen picks one and this is the fallback.
+pub fn channel_code(channel: &str) -> String {
+    match channel {
+        "whatsapp" => "WA",
+        "messenger" => "MS",
+        "instagram" => "IG",
+        "tiktok" => "TT",
+        "telegram" => "TG",
+        _ => "",
+    }
+    .to_owned()
+}
+
 pub fn initial(name: &str) -> String {
     name.trim()
         .chars()

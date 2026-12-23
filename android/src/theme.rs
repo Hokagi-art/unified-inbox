@@ -179,6 +179,9 @@ pub fn apply_settings(ui: &AppWindow, settings: &unified_storage::UiSettings) {
     theme.set_accent_index(settings.accent_index());
     theme.set_sharp(settings.is_sharp());
     theme.set_font_scale(settings.font_scale as f32);
+    // The platform badge is the person's to turn off; when it is off the row shows two letters
+    // instead, never both.
+    ui.set_platform_badge(settings.platform_badge);
     match settings.theme.as_str() {
         "light" => theme.set_dark(false),
         "dark" => theme.set_dark(true),

@@ -57,6 +57,27 @@ export global Theme {
     out property <color> warning: #F59E0B;
     out property <color> on_warning: #FFFFFF;
 
+    // ---------- channels ----------
+    //
+    // One colour per network, used for the platform badge on an avatar and for the thin rail on the
+    // row's leading edge. These are the networks' own colours, which is the point of them: a badge
+    // the person already recognises needs no label.
+    out property <color> channel-whatsapp: #25D366;
+    out property <color> channel-messenger: #0084FF;
+    out property <color> channel-instagram: #E1306C;
+    out property <color> channel-tiktok: #111114;
+    out property <color> channel-telegram: #229ED9;
+
+    /// The colour for a channel, by the key the app stores.
+    pure public function channel-colour(channel: string) -> color {
+        return channel == "whatsapp" ? root.channel-whatsapp
+            : channel == "messenger" ? root.channel-messenger
+            : channel == "instagram" ? root.channel-instagram
+            : channel == "tiktok" ? root.channel-tiktok
+            : channel == "telegram" ? root.channel-telegram
+            : root.on_surface_variant;
+    }
+
     // ---------- density ----------
     out property <length> radius: root.sharp ? 8px : 20px;
     out property <length> radius_small: root.sharp ? 4px : 12px;

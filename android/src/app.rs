@@ -60,7 +60,7 @@ fn chosen_account(state: &AppState) -> Option<String> {
 
 /// Push everything the screens read from the state.
 fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
-    let (threads, accounts, at_rest, selection, title, system_dark) = {
+    let (threads, accounts, at_rest, selection, title, system_dark, folders, status_line, rtl) = {
         let state = match lock(shared) {
             Ok(state) => state,
             Err(error) => {
@@ -91,9 +91,16 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
             state.theme(),
             title,
             state.system_dark,
+            state.folder_pills(),
+            state.status_line(),
+            state.rtl,
         )
     };
 
+    ui.set_folders(ModelRc::new(VecModel::from(folders)));
+    ui.set_status_line(status_line.into());
+    ui.set_inbox_title(if rtl { "الوارد".into() } else { "Inbox".into() });
+    ui.set_rtl(rtl);
     ui.set_threads(ModelRc::new(VecModel::from(threads)));
     ui.set_accounts(ModelRc::new(VecModel::from(accounts)));
     ui.set_at_rest_text(at_rest.into());
@@ -286,6 +293,26 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     }
                 });
             });
+        });
+    }
+
+    {
+        // The folder strip. Selecting a folder only changes what the list shows, so this is a
+        // state change and a refresh, with no network and no database write.
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_select_folder(move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            match lock(&shared) {
+                Ok(mut state) => {
+                    state.folder = id.to_string();
+                }
+                Err(error) => {
+                    finish(&ui, error.to_string());
+                    return;
+                }
+            }
+            refresh(&ui, &shared);
         });
     }
 

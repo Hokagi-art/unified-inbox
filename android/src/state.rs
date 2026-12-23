@@ -14,7 +14,7 @@ use unified_storage::{AccountRecord, AtRestSummary, Store};
 
 use crate::format;
 use crate::vault::{SessionRecord, Vault};
-use crate::{AccountRow, DeviceRow, MessageRow, ThreadRow};
+use crate::{AccountRow, DeviceRow, FolderPill, MessageRow, ThreadRow};
 
 /// Anything that can go wrong in the app layer.
 #[derive(Debug, thiserror::Error)]
@@ -60,6 +60,11 @@ pub struct AppState {
     pub threads: Vec<ThreadSummary>,
     /// The open thread.
     pub selected: Option<ThreadId>,
+    /// Which folder the strip has selected: "all", or an account id.
+    pub folder: String,
+    /// True when the interface language reads right to left, which is what picks the strip's
+    /// "All" label and the status line's words.
+    pub rtl: bool,
     /// What the platform says about light and dark. Android reports it; on desktop it is false.
     pub system_dark: bool,
     /// Where the database and vault live.
@@ -95,12 +100,21 @@ impl AppState {
             }
         }
 
+        // Read the language before the store moves into the state: the strip's "All" label and the
+        // status line are worded from it.
+        let rtl = store
+            .ui_settings()
+            .map(|settings| settings.language == "ar")
+            .unwrap_or(false);
+
         let mut state = Self {
             store,
             vault,
             sessions,
             threads: Vec::new(),
             selected: None,
+            folder: "all".to_owned(),
+            rtl,
             system_dark: false,
             data_dir,
         };
@@ -178,11 +192,15 @@ impl AppState {
     }
 
     /// The inbox list.
+    /// The rows the inbox shows, filtered by the folder the strip has selected.
     pub fn thread_rows(&self) -> Vec<ThreadRow> {
         let now = Utc::now();
         self.threads
             .iter()
             .filter(|thread| !thread.archived)
+            .filter(|thread| {
+                self.folder == "all" || thread.account.account_id.as_str() == self.folder
+            })
             .map(|thread| {
                 let channel = self
                     .sessions
@@ -209,9 +227,91 @@ impl AppState {
                     .into(),
                     channel: channel.into(),
                     initial: format::initial(&title).into(),
+                    channel_key: channel.into(),
+                    code: format::channel_code(channel).into(),
                 }
             })
             .collect()
+    }
+
+    /// The folder strip: everything, then one pill per linked account.
+    ///
+    /// The counts are the two the spec asks for, in its order: how many conversations are in the
+    /// folder, then how many of them are unread. A pill is selected when it is the folder the inbox
+    /// is showing.
+    pub fn folder_pills(&self) -> Vec<FolderPill> {
+        let live: Vec<&ThreadSummary> = self.threads.iter().filter(|thread| !thread.archived).collect();
+        let mut pills = vec![FolderPill {
+            id: "all".into(),
+            name: if self.rtl { "الكل".into() } else { "All".into() },
+            total: live.len().min(i32::MAX as usize) as i32,
+            unread: live
+                .iter()
+                .map(|thread| thread.unread as i64)
+                .sum::<i64>()
+                .min(i32::MAX as i64) as i32,
+            selected: self.folder == "all",
+        }];
+
+        for session in self.sessions.values() {
+            let account_id = session.account.account_id.as_str();
+            let mine: Vec<&&ThreadSummary> = live
+                .iter()
+                .filter(|thread| thread.account.account_id.as_str() == account_id)
+                .collect();
+            // An account with nothing in it is not worth a pill: it would be a folder that is
+            // always empty, which reads as a bug rather than as a filter.
+            if mine.is_empty() {
+                continue;
+            }
+            let name = self
+                .store
+                .account(&session.account.account_id)
+                .ok()
+                .flatten()
+                .map(|record| record.display_name)
+                .unwrap_or_else(|| session.account.channel.to_string());
+            pills.push(FolderPill {
+                id: account_id.to_owned().into(),
+                name: name.into(),
+                total: mine.len().min(i32::MAX as usize) as i32,
+                unread: mine
+                    .iter()
+                    .map(|thread| thread.unread as i64)
+                    .sum::<i64>()
+                    .min(i32::MAX as i64) as i32,
+                selected: self.folder == account_id,
+            });
+        }
+        pills
+    }
+
+    /// The line under the inbox title: how many accounts are linked, and when the app last synced.
+    pub fn status_line(&self) -> String {
+        let accounts = self.sessions.len();
+        let unread: u64 = self
+            .threads
+            .iter()
+            .filter(|thread| !thread.archived)
+            .map(|thread| thread.unread as u64)
+            .sum();
+        let accounts_part = match accounts {
+            0 => if self.rtl { "لا حسابات".to_owned() } else { "No accounts".to_owned() },
+            1 => if self.rtl { "حساب واحد".to_owned() } else { "1 account".to_owned() },
+            n => if self.rtl {
+                format!("{n} حسابات")
+            } else {
+                format!("{n} accounts")
+            },
+        };
+        let unread_part = if unread == 0 {
+            if self.rtl { "لا جديد".to_owned() } else { "nothing unread".to_owned() }
+        } else if self.rtl {
+            format!("{unread} غير مقروء")
+        } else {
+            format!("{unread} unread")
+        };
+        format!("{accounts_part} · {unread_part}")
     }
 
     /// The messages of the open thread, oldest first.

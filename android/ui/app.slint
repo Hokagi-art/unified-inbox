@@ -20,6 +20,23 @@ export struct ThreadRow {
     unread-text: string,
     channel: string,
     initial: string,
+    /// The channel as the app stores it, for the badge colour: whatsapp, messenger, telegram, ...
+    channel-key: string,
+    /// Two letters, shown when the platform badge is turned off. Never shown with the badge.
+    code: string,
+}
+
+/// One pill in the folder strip.
+///
+/// Two numbers, in the order the spec gives them: the total number of conversations in the folder,
+/// then the unread count in the accent colour. The second number is dropped when it is zero, and
+/// when it would only repeat the first.
+export struct FolderPill {
+    id: string,
+    name: string,
+    total: int,
+    unread: int,
+    selected: bool,
 }
 
 export struct MessageRow {
@@ -368,12 +385,22 @@ export component AppWindow inherits Window {
     in-out property <string> form-verify: "";
     in-out property <string> form-relay-url: "https://";
 
+    /// The screen's own name. "Inbox" in English, "الوارد" when the app is in Arabic.
+    in-out property <string> inbox-title: "Inbox";
+    /// The line under the inbox title: how many accounts, and when it last synced.
+    in-out property <string> status-line: "";
+    /// The folder strip. "All" first, then the folders the person made, then one per account.
+    in-out property <[FolderPill]> folders: [];
+    /// Draw the network's mark on the avatar instead of two letters in the meta column.
+    in-out property <bool> platform-badge: true;
+
     // Pairing
     in-out property <string> pairing-payload: "";
     in-out property <image> pairing-qr;
     in-out property <string> claim-payload: "";
 
     callback open-thread(string);
+    callback select-folder(string);
     callback back();
     callback send();
     callback mark-read(string);
@@ -398,7 +425,7 @@ export component AppWindow inherits Window {
         // The window draws under the status bar on Android, so the bar pads itself by the real
         // safe-area inset rather than guessing a height.
         Rectangle {
-            height: 56px + root.safe-area-insets.top;
+            height: (root.screen == 0 ? 64px : 56px) + root.safe-area-insets.top;
             background: Theme.surface;
             HorizontalLayout {
                 padding-top: root.safe-area-insets.top;
@@ -414,20 +441,46 @@ export component AppWindow inherits Window {
                             clicked => { root.back(); }
                         }
                     }
-                Text {
-                    text: root.screen == 0 ? "Inbox"
-                        : root.screen == 1 ? root.thread-title
-                        : root.screen == 2 ? "Accounts"
-                        : root.screen == 3 ? "Pair a device"
-                        : root.screen == 4 ? "Settings"
-                        : "Devices";
-                    color: Theme.on_surface;
-                    font-size: Theme.font-title;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
+                if root.screen == 0 :
+                    VerticalLayout {
+                        // The title says where you are, the line under it says what state the app
+                        // is in. Two lines, because a status squeezed onto the title's line is the
+                        // first thing to be elided on a narrow phone.
+                        vertical-stretch: 1;
+                        spacing: 0px;
+                        alignment: center;
+                        Text {
+                            text: root.inbox-title;
+                            color: Theme.on_surface;
+                            font-size: Theme.font-title;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: root.status-line;
+                            color: Theme.on_surface_variant;
+                            font-size: Theme.font-small;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                if root.screen != 0 :
+                    Text {
+                        text: root.screen == 1 ? root.thread-title
+                            : root.screen == 2 ? "Accounts"
+                            : root.screen == 3 ? "Pair a device"
+                            : root.screen == 4 ? "Settings"
+                            : "Devices";
+                        color: Theme.on_surface;
+                        font-size: Theme.font-title;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
                 if root.screen == 0 :
                     HorizontalLayout {
                         spacing: Theme.space-xs;
@@ -478,6 +531,77 @@ export component AppWindow inherits Window {
                 }
             }
 
+        // ---------- Folder strip ----------
+        //
+        // Folders are the person's own word and their own list, so the strip scrolls sideways
+        // rather than wrapping or capping: a folder added later must not push the others off the
+        // screen. Each pill carries the folder's name and its two numbers.
+        if root.screen == 0 && root.folders.length > 0 :
+            Rectangle {
+                min-height: 56px;
+                max-height: 56px;
+                background: Theme.surface;
+
+                ScrollView {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: pills.preferred-width;
+                    content-height: parent.height;
+
+                    pills := HorizontalLayout {
+                        padding-left: Theme.pad;
+                        padding-right: Theme.pad;
+                        padding-top: Theme.gap;
+                        padding-bottom: Theme.gap;
+                        spacing: Theme.gap;
+
+                        for pill in root.folders : Rectangle {
+                            min-height: 36px;
+                            border-radius: Theme.radius-pill;
+                            background: pill.selected ? Theme.primary : Theme.surface_variant;
+                            border-width: pill.selected ? 0px : 1px;
+                            border-color: Theme.outline;
+
+                            HorizontalLayout {
+                                padding-left: Theme.gap;
+                                padding-right: Theme.gap;
+                                spacing: Theme.space-xs;
+                                alignment: center;
+
+                                Text {
+                                    text: pill.name;
+                                    color: pill.selected ? Theme.on_primary : Theme.on_surface;
+                                    font-size: Theme.font-preview;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                // The total, always.
+                                Text {
+                                    text: pill.total;
+                                    color: pill.selected ? Theme.on_primary : Theme.on_surface_variant;
+                                    font-size: Theme.font-small;
+                                    vertical-alignment: center;
+                                }
+                                // The unread count in the accent colour, only when it adds
+                                // something the total does not already say.
+                                if pill.unread > 0 && pill.unread != pill.total :
+                                    Text {
+                                        text: pill.unread;
+                                        color: pill.selected ? Theme.on_primary : Theme.primary;
+                                        font-size: Theme.font-small;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                            }
+
+                            TouchArea {
+                                clicked => { root.select-folder(pill.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
         // ---------- Inbox ----------
         if root.screen == 0 :
             HorizontalLayout {
@@ -520,33 +644,66 @@ export component AppWindow inherits Window {
                             spacing: 1px;
 
                             for row in root.threads : Rectangle {
-                                min-height: 76px;
+                                // Fixed anatomy in every language: avatar, then the text column,
+                                // then the meta column. Only the text inside the text column takes
+                                // its direction from its own content; nothing mirrors.
+                                min-height: Theme.row-height;
                                 background: Theme.surface;
 
                                 HorizontalLayout {
-                                    padding-left: Theme.space-md;
-                                    padding-right: Theme.space-md;
-                                    spacing: Theme.space-md;
+                                    padding-left: Theme.pad;
+                                    padding-right: Theme.pad;
+                                    spacing: Theme.gap;
                                     alignment: center;
 
+                                    // The avatar, with the network's mark on its corner when the
+                                    // platform badge is on.
                                     Rectangle {
-                                        min-width: 44px;
-                                        max-width: 44px;
-                                        min-height: 44px;
-                                        max-height: 44px;
+                                        min-width: Theme.avatar-size;
+                                        max-width: Theme.avatar-size;
+                                        min-height: Theme.avatar-size;
+                                        max-height: Theme.avatar-size;
                                         border-radius: Theme.radius-pill;
-                                        background: Theme.primary_container;
+                                        background: Theme.surface_variant;
+
                                         Text {
                                             text: row.initial;
-                                            color: Theme.on_primary_container;
+                                            color: Theme.on_surface;
+                                            font-size: Theme.font-name;
                                             font-weight: 600;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                             width: parent.width;
                                             height: parent.height;
                                         }
+
+                                        if root.platform-badge && row.channel-key != "" :
+                                            Rectangle {
+                                                // 16px, sharp corners, on the avatar's corner:
+                                                // a mark, not a sticker.
+                                                x: parent.width - 18px;
+                                                y: parent.height - 18px;
+                                                width: 18px;
+                                                height: 18px;
+                                                border-radius: 4px;
+                                                border-width: 2px;
+                                                border-color: Theme.surface;
+                                                background: Theme.channel-colour(row.channel-key);
+
+                                                Text {
+                                                    text: row.code;
+                                                    color: #FFFFFF;
+                                                    font-size: 9px * Theme.font-scale;
+                                                    font-weight: 700;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                    width: parent.width;
+                                                    height: parent.height;
+                                                }
+                                            }
                                     }
 
+                                    // The text column: name, then the last message.
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 2px;
@@ -554,28 +711,41 @@ export component AppWindow inherits Window {
                                         Text {
                                             text: row.title;
                                             color: Theme.on_surface;
+                                            font-size: Theme.font-name;
                                             font-weight: 600;
                                             overflow: elide;
                                         }
                                         Text {
                                             text: row.preview;
                                             color: Theme.on_surface_variant;
-                                            font-size: Theme.font-label;
+                                            font-size: Theme.font-preview;
                                             overflow: elide;
                                         }
                                     }
 
+                                    // The meta column: time, the two-letter code when the badge is
+                                    // off, and the unread count. Fixed width so it never moves.
                                     VerticalLayout {
+                                        min-width: 52px;
                                         spacing: Theme.space-xs;
                                         alignment: center;
                                         Text {
                                             text: row.time;
-                                            color: Theme.on_surface_variant;
-                                            font-size: Theme.font-label;
+                                            color: row.unread > 0 ? Theme.primary : Theme.on_surface_variant;
+                                            font-size: Theme.font-small;
                                             horizontal-alignment: right;
                                         }
+                                        if !root.platform-badge && row.code != "" :
+                                            Text {
+                                                text: row.code;
+                                                color: Theme.on_surface_variant;
+                                                font-size: Theme.font-badge;
+                                                font-weight: 600;
+                                                horizontal-alignment: right;
+                                            }
                                         if row.unread > 0 :
                                             HorizontalLayout {
+                                                alignment: end;
                                                 Rectangle {
                                                     min-height: 20px;
                                                     min-width: 20px;
@@ -584,7 +754,8 @@ export component AppWindow inherits Window {
                                                     Text {
                                                         text: row.unread-text;
                                                         color: Theme.on_primary;
-                                                        font-size: Theme.font-label;
+                                                        font-size: Theme.font-badge;
+                                                        font-weight: 700;
                                                         horizontal-alignment: center;
                                                         vertical-alignment: center;
                                                         width: parent.width;
@@ -592,9 +763,6 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                             }
-                                        ChannelChip {
-                                            label: row.channel;
-                                        }
                                     }
                                 }
 
