@@ -17,12 +17,16 @@
 
 pub mod draft;
 pub mod escalate;
+pub mod kb;
 pub mod model;
 pub mod prompt;
+pub mod run;
 pub mod validate;
 
 pub use draft::{draft_id, DraftRequest};
 pub use escalate::{escalation_for, Escalation, Reason};
+pub use kb::{Kb, KbError, KbWatcher, Retrieval, Row};
 pub use model::{Model, ModelError, StubModel};
 pub use prompt::{conversation_prompt, KnowledgeBase, Product};
+pub use run::{DraftSink, EscalationSink, Inbound, LeasePort, Outcome, Runner};
 pub use validate::{check_numbers, normalise_digits, NumberProblem};
