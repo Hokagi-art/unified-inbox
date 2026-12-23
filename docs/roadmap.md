@@ -115,6 +115,9 @@ Still open in this milestone:
   `threads.account_id` (indexed) answers the account filter; folders need one new migration with a
   `folders` table and a `thread_folders` join table keyed on `(folder_id, thread_id)`, both cascading
   on delete. No cap in the data model, and none is wanted in the interface.
+  The two fixed views are الكل (All) and غير المقروء (Unread): they cannot be edited or deleted, and
+  they are the first two pills in the strip, before his own folders. Everything after them is his,
+  with no cap.
   Every count the person sees counts conversations, never messages: the header, the pills and any
   unread total use the same unit, so two numbers on one screen can be compared. The second number on
   a pill is dropped when it is zero or when it would only repeat the first.
@@ -223,8 +226,9 @@ them and they are not open again.
   own state. Not written yet: the gesture has to be proven on a device that it does not eat the
   list's scrolling, and no device can run the app yet.
 - **Counts are conversations.** One unit everywhere, including the header.
-- **Folders are the user's own.** No fixed Unread folder and no cap; All is the first pill and the
-  account filter is separate.
+- **Folders: two fixed views, then his own.** الكل and غير المقروء are fixed, cannot be edited or
+  deleted, and come first; his own folders follow with no cap. A conversation can be in several
+  folders. The account filter is separate from all of this.
 - **WhatsApp is Cloud API only.** No linked-device client on a personal number, ever. The adapter is
   configured per account from the vault; `docs/whatsapp-cloud-api.md` records what going live needs.
 - **Notifications need a thin Java/Kotlin layer.** FirebaseMessagingService and WorkManager cannot be

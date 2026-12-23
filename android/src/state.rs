@@ -198,8 +198,12 @@ impl AppState {
         self.threads
             .iter()
             .filter(|thread| !thread.archived)
-            .filter(|thread| {
-                self.folder == "all" || thread.account.account_id.as_str() == self.folder
+            .filter(|thread| match self.folder.as_str() {
+                "all" => true,
+                // The second fixed view: conversations with something unread. It cannot be edited
+                // or deleted, and it is not a folder of his.
+                "unread" => thread.unread > 0,
+                account_id => thread.account.account_id.as_str() == account_id,
             })
             .map(|thread| {
                 let channel = self
@@ -262,6 +266,20 @@ impl AppState {
             );
         }
 
+        if self.folder == "unread" {
+            return (
+                if ar { "لا شيء غير مقروء".to_owned() } else { "Nothing unread".to_owned() },
+                if ar {
+                    "كل المحادثات مقروءة. تعود هذه القائمة عندما تصل رسالة جديدة.".to_owned()
+                } else {
+                    "Every conversation is read. This list fills up when something new arrives."
+                        .to_owned()
+                },
+                if ar { "عرض الكل".to_owned() } else { "Show all".to_owned() },
+                false,
+            );
+        }
+
         if self.folder != "all" && in_other_folders > 0 {
             return (
                 if ar { "هذا المجلد فارغ".to_owned() } else { "This folder is empty".to_owned() },
@@ -320,6 +338,15 @@ impl AppState {
             unread: live.iter().filter(|thread| thread.unread > 0).count() as i32,
             selected: self.folder == "all",
         }];
+
+        pills.push(FolderPill {
+            id: "unread".into(),
+            name: if self.rtl { "غير المقروء".into() } else { "Unread".into() },
+            total: live.iter().filter(|thread| thread.unread > 0).count() as i32,
+            // The second number would only repeat the first here, so it is dropped.
+            unread: 0,
+            selected: self.folder == "unread",
+        });
 
         for session in self.sessions.values() {
             let account_id = session.account.account_id.as_str();
