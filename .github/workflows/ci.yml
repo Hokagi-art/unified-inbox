@@ -83,6 +83,9 @@ jobs:
     if: ${{ vars.ENABLE_ANDROID_BUILD == 'true' }}
     runs-on: ubuntu-latest
     env:
+      # Slint's Android backend build script looks for the SDK through these.
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -99,11 +102,11 @@ jobs:
       - name: Install Android SDK packages
         # The runner ships the SDK, but sdkmanager lives in cmdline-tools and is not on PATH.
         run: |
-          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          export PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           command -v sdkmanager
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "ndk;27.0.12077973" "platforms;android-35" "build-tools;35.0.0"
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/ndk"
       - name: Install Rust targets
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
