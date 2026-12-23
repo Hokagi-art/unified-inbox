@@ -89,8 +89,8 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       # Slint's android-activity build script compiles Java against android.jar; give it the
       # exact path instead of letting it guess from the SDK layout.
-      ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-35/android.jar
-      ANDROID_API_LEVEL: '35'
+      ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-37/android.jar
+      ANDROID_API_LEVEL: '37'
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -114,7 +114,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           command -v sdkmanager
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "ndk;27.0.12077973" "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "ndk;27.0.12077973" "platforms;android-37" "build-tools;37.0.0"
           ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/ndk"
           test -f "$ANDROID_JAR" && echo "android.jar present"
       - name: Install Rust targets

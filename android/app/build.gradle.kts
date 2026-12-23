@@ -9,14 +9,15 @@ plugins {
 
 android {
     namespace = "dev.unifiedinbox.app"
-    compileSdk = 35
+    // Android 17 (API 37) is the target; minSdk 26 is Android 8.0.
+    compileSdk = 37
     // Only needed if Gradle itself has to build native code; the .so files come prebuilt.
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "dev.unifiedinbox.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         ndk {
@@ -28,7 +29,14 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks and obfuscates; the app has no Java of its own, so the keep rules only
+            // protect the Slint Java helper the Android backend injects.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // Signing comes from the -Pandroid.injected.signing.* properties the CI job passes.
         }
     }

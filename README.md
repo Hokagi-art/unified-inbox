@@ -12,8 +12,12 @@ line. Nothing in `core` knows about Meta, TikTok, or Telegram.
 **Status: milestone 2.** Milestone 1 (core, channel adapters, crypto, storage, relay, docs) is
 compiled and tested on a real toolchain: 148 Rust tests pass, `clippy -D warnings` is clean, and the
 relay passes 31 tests after `npm run build`. Milestone 2, the Android app, is written in Rust with
-Slint and has **not been built**: there is no Android SDK, NDK or Gradle in the environment it was
-written in. See [Verification status](#verification-status).
+Slint and **builds in GitHub Actions**: the CI job produces a signed release APK and attaches it to
+the version tag. It has not been installed on a device or an emulator yet. See
+[Verification status](#verification-status).
+
+The app runs on **Android 8.0 (API 26) and newer, and targets Android 17 (API 37)**: `minSdk 26`,
+`targetSdk 37`, `compileSdk 37` in `android/app/build.gradle.kts`.
 
 ## Read this first: it is not end to end encrypted
 
@@ -130,7 +134,7 @@ Honest accounting of what has actually been run:
 | `relay/` TypeScript | Typechecked with `tsc`, unit tested with `node --test` against a real SQLite database through a small D1 shim |
 | `relay/migrations/0001_init.sql` | Applied to SQLite and exercised by the tests |
 | Rust workspace | Compiled and tested on rustc 1.100.1: 148 tests pass, `cargo fmt --check` and `clippy --all-targets -D warnings` clean |
-| Android app | **Written, not built.** No Android SDK, NDK or Gradle was available, so no APK exists and the Rust in `android/` has never been compiled |
+| Android app | **Builds in CI.** The GitHub Actions job compiles the Rust for three ABIs with cargo-ndk at API 26, packages it with Gradle and R8, signs it, and attaches the APK to the `v*` tag release. It has **not** been installed or launched on a device or emulator |
 | Real provider calls | None. No Meta, TikTok, or Telegram credentials were used, and no live endpoint was called |
 
 ## License
