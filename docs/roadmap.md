@@ -73,7 +73,7 @@ Still open in this milestone:
 - Accessibility pass over the token layer: dynamic type, reduced motion, screen reader labels.
 - iOS: the core is portable; the relay and the crypto do not care about the client.
 
-## Planned later, not in v1: AI auto-replies
+## Planned later, not in v1: the in-app agent
 
 An agent that answers messages for you is a real feature people ask for, and it is deliberately **out
 of scope for v1**. It is recorded here so the requirements are written down before anyone builds it:
@@ -92,6 +92,36 @@ of scope for v1**. It is recorded here so the requirements are written down befo
 
 Until those exist, v1 has no auto-replies at all: the app shows the inbox and sends what the user
 writes.
+
+### A tool surface, not only automatic replies
+
+What the user asked for is a capable assistant inside the app, in the spirit of what connectchats
+exposes: not only "answer this message" but reading, searching, summarizing and drafting over his own
+data, on the device, while he is looking at it.
+
+The shape is a small set of operations over the local store, and nothing more than that:
+
+- `list_threads` with the same filters the inbox uses, including folders and unread.
+- `read_thread` for one conversation, with a bounded number of messages.
+- `search` over the decrypted local index, never a network service.
+- `summarize` a conversation or a date range, producing text, not an action.
+- `draft` a reply into the composer for the user to edit or send.
+
+Everything that changes the world goes through the existing send path with the existing permissions;
+the tools themselves only read and propose. Writing the surface this way means the same operations
+serve an assistant inside the app and, if he ever wants one, an external client, without a second
+implementation.
+
+Two constraints that are not negotiable, because they are the reason the app exists:
+
+- **No third party holds his message content.** The tools run against the local decrypted store. A
+  model call is either local, or to a provider on his own key, and only after an explicit permission
+  for that conversation. Nothing is uploaded to a server of ours; the relay never sees plaintext.
+- **Every action that leaves the device is his decision.** Not a default, not a setting buried in a
+  menu, and not inferred from a previous approval: each one is a choice he makes at the time.
+
+None of this is built yet, and it does not start until the interface work is approved and the
+auto-reply requirements above have a shape he has agreed to.
 
 ## Non-goals
 
