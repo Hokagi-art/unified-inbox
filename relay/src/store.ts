@@ -648,3 +648,87 @@ export async function setReplyOutbound(
     .bind(accountId, replyToSeq, outboundSeq)
     .run();
 }
+
+/** One draft: a reply an agent proposed, with what produced it and when it goes stale. */
+export interface DraftRow {
+  id: string;
+  account_id: string;
+  reply_to_seq: number;
+  status: string;
+  reply_kind: string;
+  body: string;
+  model_id: string;
+  model_sha256: string;
+  prompt_version: string;
+  kb_version: string;
+  generated_at: string;
+  expires_at: string;
+  created_at: string;
+}
+
+/**
+ * Store a draft, superseding whatever pending draft the same inbound message already had.
+ *
+ * Two steps, and the order matters: the old pending draft is marked superseded first, so the
+ * partial unique index never sees two pending rows even for a moment. A duplicate insert of the
+ * same draft id is ignored rather than raising, so a device that retries after a timeout does not
+ * have to distinguish "already stored" from "failed".
+ */
+export async function insertDraft(db: D1Database, draft: DraftRow): Promise<boolean> {
+  await db
+    .prepare(
+      `UPDATE drafts SET status = 'superseded'
+        WHERE account_id = ?1 AND reply_to_seq = ?2 AND status = 'pending_approval' AND id <> ?3`,
+    )
+    .bind(draft.account_id, draft.reply_to_seq, draft.id)
+    .run();
+  const result = await db
+    .prepare(
+      `INSERT INTO drafts (id, account_id, reply_to_seq, status, reply_kind, body, model_id,
+                           model_sha256, prompt_version, kb_version, generated_at, expires_at, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+       ON CONFLICT (id) DO NOTHING`,
+    )
+    .bind(
+      draft.id,
+      draft.account_id,
+      draft.reply_to_seq,
+      draft.status,
+      draft.reply_kind,
+      draft.body,
+      draft.model_id,
+      draft.model_sha256,
+      draft.prompt_version,
+      draft.kb_version,
+      draft.generated_at,
+      draft.expires_at,
+      draft.created_at,
+    )
+    .run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
+/** Drafts after a cursor, newest last, so a device can pull them like messages. */
+export async function listDrafts(
+  db: D1Database,
+  accountId: string,
+  after: string,
+  limit: number,
+): Promise<DraftRow[]> {
+  const result = await db
+    .prepare(
+      `SELECT * FROM drafts WHERE account_id = ?1 AND created_at > ?2
+        ORDER BY created_at ASC LIMIT ?3`,
+    )
+    .bind(accountId, after, limit)
+    .all<DraftRow>();
+  return result.results ?? [];
+}
+
+/** One draft by id. */
+export async function findDraft(db: D1Database, accountId: string, id: string): Promise<DraftRow | null> {
+  return db
+    .prepare('SELECT * FROM drafts WHERE account_id = ?1 AND id = ?2')
+    .bind(accountId, id)
+    .first<DraftRow>();
+}

@@ -28,6 +28,7 @@ import { createAccountRoute } from './routes/accounts.js';
 import { keysRoute, listDevicesRoute, revokeDeviceRoute } from './routes/devices.js';
 import { healthRoute } from './routes/health.js';
 import { claimLeaseRoute, releaseLeaseRoute, renewLeaseRoute } from './routes/leases.js';
+import { createDraftRoute, listDraftsRoute } from './routes/drafts.js';
 import { acknowledgeRoute, pullMessagesRoute, pushOutboundRoute } from './routes/messages.js';
 import { claimPairingRoute, createPairingRoute } from './routes/pairing.js';
 import { webhookRoute } from './routes/webhooks.js';
@@ -112,6 +113,12 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   if (resource === 'messages') {
     if (request.method === 'GET') return pullMessagesRoute(request, env, accountId);
     if (request.method === 'POST') return pushOutboundRoute(request, env, accountId);
+    return errorResponse(405, 'method_not_allowed');
+  }
+
+  if (resource === 'drafts') {
+    if (request.method === 'POST') return createDraftRoute(request, env, accountId);
+    if (request.method === 'GET') return listDraftsRoute(request, env, accountId);
     return errorResponse(405, 'method_not_allowed');
   }
 
