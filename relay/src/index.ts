@@ -108,9 +108,9 @@ export default {
       return await handleRequest(request, env);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      // The message goes to the log, not to the provider, which would retry on a 5xx anyway.
+      // The message goes to the log only: the caller must never learn what broke inside.
       console.error('relay request failed', message);
-      return errorResponse(500, 'internal_error', message);
+      return errorResponse(500, 'internal_error');
     }
   },
 
