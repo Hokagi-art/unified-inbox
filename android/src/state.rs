@@ -233,7 +233,7 @@ impl AppState {
                     id: thread.id.as_str().into(),
                     title: title.clone().into(),
                     preview: preview.clone().into(),
-                    time: format::short_time(thread.last_message_at, now).into(),
+                    time: format::short_time_in(thread.last_message_at, now, self.rtl).into(),
                     unread,
                     // Slint has no implicit int to string conversion, so the badge text is built here.
                     unread_text: if unread > 99 {

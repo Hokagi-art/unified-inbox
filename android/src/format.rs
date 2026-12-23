@@ -1,15 +1,63 @@
 //! Small formatting helpers shared by the view models.
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Datelike, Local, Utc};
 
 /// A short time for a thread row: the clock time for today, the date before that.
 pub fn short_time(when: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    short_time_in(when, now, false)
+}
+
+/// The list's timestamp, in the interface language.
+///
+/// Four bands, and every word in them comes from here rather than from a date formatter's
+/// locale: today shows the clock, yesterday says "yesterday", the rest of the last week shows the
+/// day's name, and anything older shows the day and the month by name. A date formatter would
+/// give English month names inside an Arabic interface, which is exactly what went wrong.
+pub fn short_time_in(when: DateTime<Utc>, now: DateTime<Utc>, arabic: bool) -> String {
     let local = when.with_timezone(&Local);
     let today = now.with_timezone(&Local).date_naive();
-    if local.date_naive() == today {
-        local.format("%H:%M").to_string()
-    } else {
-        local.format("%d %b").to_string()
+    let day = local.date_naive();
+    let days = (today - day).num_days();
+    match days {
+        0 => local.format("%H:%M").to_string(),
+        1 => {
+            if arabic {
+                "أمس".to_owned()
+            } else {
+                "Yesterday".to_owned()
+            }
+        }
+        2..=6 => {
+            let index = local.weekday().num_days_from_monday() as usize;
+            if arabic {
+                const AR: [&str; 7] = [
+                    "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد",
+                ];
+                AR[index].to_owned()
+            } else {
+                const EN: [&str; 7] = [
+                    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+                ];
+                EN[index].to_owned()
+            }
+        }
+        _ => {
+            let month = local.month() as usize;
+            let day_of_month = local.day();
+            if arabic {
+                const AR: [&str; 12] = [
+                    "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس",
+                    "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+                ];
+                format!("{day_of_month} {}", AR[month - 1])
+            } else {
+                const EN: [&str; 12] = [
+                    "January", "February", "March", "April", "May", "June", "July", "August",
+                    "September", "October", "November", "December",
+                ];
+                format!("{day_of_month} {}", EN[month - 1])
+            }
+        }
     }
 }
 

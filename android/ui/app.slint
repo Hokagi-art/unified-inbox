@@ -907,20 +907,24 @@ export component AppWindow inherits Window {
                                 }
 
                                 // The info column: time, the two-letter code when the badge is off,
-                                // and the unread count. Same x and width in every row.
+                                // and the unread count. Same x and width in every row, and every
+                                // child on one edge: the edge nearest the screen, which is the left
+                                // in Arabic and the right in Latin. The column's direction comes from
+                                // the interface, never from the row's content, so a Latin row and an
+                                // Arabic row put their time and their pill on the same line.
                                 VerticalLayout {
-                                    x: root.rtl ? Theme.pad : parent.width - Theme.pad - 52px;
+                                    x: root.rtl ? Theme.pad : parent.width - Theme.pad - 56px;
                                     y: 0px;
-                                    width: 52px;
+                                    width: 56px;
                                     height: parent.height;
-                                    spacing: Theme.space-xs;
+                                    spacing: Theme.space-sm;
                                     alignment: center;
                                     Text {
                                         text: row.time;
                                         color: row.unread > 0 ? Theme.primary : Theme.on_surface_variant;
                                         font-size: Theme.font-small;
                                         font-family: Theme.font-text-family;
-                                        horizontal-alignment: row.text-rtl ? right : left;
+                                        horizontal-alignment: root.rtl ? left : right;
                                     }
                                     if !root.platform-badge && row.code != "" :
                                         Text {
@@ -929,11 +933,11 @@ export component AppWindow inherits Window {
                                             font-size: Theme.font-badge;
                                             font-family: Theme.font-display-family;
                                             font-weight: 600;
-                                            horizontal-alignment: row.text-rtl ? right : left;
+                                            horizontal-alignment: root.rtl ? left : right;
                                         }
                                     if row.unread > 0 :
                                         HorizontalLayout {
-                                            alignment: row.text-rtl ? end : start;
+                                            alignment: root.rtl ? start : end;
                                             Rectangle {
                                                 min-height: 20px;
                                                 min-width: 20px;
