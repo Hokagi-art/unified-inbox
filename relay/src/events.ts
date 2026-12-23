@@ -139,13 +139,16 @@ export function attachment(
 
 /** A dedupe key that is stable across provider retries. */
 export function dedupeKey(parsed: ParsedEvent): string {
+  // Trimmed, because the outbound push path trims before it builds its key: an id with stray
+  // whitespace would otherwise produce two rows for one message.
+  const providerId = parsed.providerMessageId.trim();
   switch (parsed.kind) {
     case 'message':
-      return `msg:${parsed.providerMessageId}`;
+      return `msg:${providerId}`;
     case 'status':
-      return `status:${parsed.providerMessageId}:${parsed.status ?? 'unknown'}`;
+      return `status:${providerId}:${parsed.status ?? 'unknown'}`;
     case 'reaction':
-      return `react:${parsed.providerMessageId}:${parsed.removed ? 'removed' : 'added'}:${
+      return `react:${providerId}:${parsed.removed ? 'removed' : 'added'}:${
         parsed.emoji ?? ''
       }`;
   }
@@ -179,7 +182,7 @@ export function buildEvent(
         kind: 'message',
         event: {
           id,
-          provider_id: parsed.providerMessageId,
+          provider_id: parsed.providerMessageId.trim(),
           account,
           conversation_id: parsed.conversationId,
           peer_id: parsed.peerId,

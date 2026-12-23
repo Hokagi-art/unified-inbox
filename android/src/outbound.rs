@@ -198,15 +198,7 @@ async fn push_to_relay(session: &Session, message: &Message, client_ref: &str) {
             return;
         }
     };
-    let push = unified_relay_client::OutboundPush {
-        client_ref: client_ref.to_owned(),
-        provider_message_id: message.provider_id.clone(),
-        conversation_id: message.conversation_id.as_str().to_owned(),
-        kind: "message".to_owned(),
-        sent_at: message.sent_at,
-        key_version: sealed.key_version,
-        envelope: sealed,
-    };
+    let push = unified_relay_client::OutboundPush::for_message(client_ref, message, sealed);
     let client = match crate::relay::client_for(&session.record) {
         Ok(client) => client,
         Err(error) => {

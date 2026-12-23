@@ -7,6 +7,29 @@ use unified_core::sync::DevicePlatform;
 use unified_core::{AccountId, DeviceId, SyncCursor, WebhookEvent};
 use unified_crypto::SealedEnvelope;
 
+impl OutboundPush {
+    /// Build the push for a message this device just sent.
+    ///
+    /// `kind` is the outer tag of the normalized event, never the message's own kind: the route
+    /// refuses anything but `"message"`, so building it anywhere else is how a send stops syncing
+    /// without anyone noticing.
+    pub fn for_message(
+        client_ref: &str,
+        message: &unified_core::domain::Message,
+        envelope: SealedEnvelope,
+    ) -> Self {
+        Self {
+            client_ref: client_ref.to_owned(),
+            provider_message_id: message.provider_id.trim().to_owned(),
+            conversation_id: message.conversation_id.as_str().trim().to_owned(),
+            kind: "message".to_owned(),
+            sent_at: message.sent_at,
+            key_version: envelope.key_version,
+            envelope,
+        }
+    }
+}
+
 /// What the relay answers to an outbound push.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutboundAck {
@@ -29,13 +52,17 @@ pub struct OutboundPush {
     pub provider_message_id: String,
     /// The provider conversation it belongs to.
     pub conversation_id: String,
-    /// Coarse kind, as the inbound path names it.
+    /// The outer tag of the normalized event, always `"message"`. It is not the message's own
+    /// kind: the route refuses anything else, so a wrong value here means a send that never
+    /// reaches the other devices.
     pub kind: String,
     /// When the provider says it was sent, RFC 3339.
     pub sent_at: DateTime<Utc>,
     /// Which account key version sealed the envelope.
     pub key_version: u32,
-    /// The sealed event.
+    /// The sealed event. The route cannot open it, so it cannot check the contents: the device
+    /// must have set the message's status to `sent` inside the envelope before sealing, which is
+    /// what every other device reads as "this one went out".
     pub envelope: SealedEnvelope,
 }
 
@@ -150,6 +177,31 @@ impl StoredMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn for_message_sets_the_outer_event_tag() {
+        let message = Message::outbound(
+            AccountRef::new(ChannelId::WhatsApp, AccountId::new("acc"), "pn-1"),
+            ConversationId::new("201000000000"),
+            "201000000000",
+        )
+        .with_provider_id("  wamid.out.1  ")
+        .with_text("sent from the phone")
+        .with_status(unified_core::domain::DeliveryStatus::Sent);
+        let envelope: SealedEnvelope = serde_json::from_value(serde_json::json!({
+            "v": 1,
+            "alg": "aes256_gcm",
+            "key_version": 4,
+            "nonce": "AAAAAAAAAAAAAAAA",
+            "ciphertext": "AAAAAAAAAAAAAAAAAAAAAA",
+        }))
+        .unwrap();
+        let push = OutboundPush::for_message("ob-1", &message, envelope);
+        // The route refuses any kind but this one, so a wrong value means every send fails to sync.
+        assert_eq!(push.kind, "message");
+        assert_eq!(push.provider_message_id, "wamid.out.1");
+        assert_eq!(push.key_version, 4);
+    }
+
     #[test]
     fn a_pushed_outbound_envelope_opens_as_a_message_event() {
         // The exact shape the relay stores when a device pushes an outbound message: the sealed
