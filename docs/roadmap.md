@@ -51,6 +51,14 @@ Still open in this milestone:
 - **Contact merging is out.** No contacts or contact_identities tables, no merged-thread model, and
   no suggestion that two conversations from different networks are the same person. One account and
   one conversation per thread, always. This is a decision, not a deferral: it does not come back.
+- **Folders.** Two fixed views that cannot be edited or deleted, All and Unread, then the user's own
+  folders with no cap. A conversation can sit in more than one folder, so the strip filters the list
+  rather than partitioning it. The strip scrolls horizontally, so no number of folders is a wall.
+  Filtering by account is separate and always available, for a person running more than one account
+  on the same platform. Storage: `threads.unread` already answers the Unread view and
+  `threads.account_id` (indexed) answers the account filter; folders need one new migration with a
+  `folders` table and a `thread_folders` join table keyed on `(folder_id, thread_id)`, both cascading
+  on delete. No cap in the data model, and none is wanted in the interface.
 - **Media stays on the devices.** Attachment bytes are never uploaded to the relay. The consequence
   is shown in the interface rather than hidden: a newly paired device does not have older media, and
   the bubble says so instead of appearing empty.
