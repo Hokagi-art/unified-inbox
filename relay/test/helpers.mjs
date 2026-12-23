@@ -8,6 +8,7 @@ const MIGRATIONS = [
   'migrations/0001_init.sql',
   'migrations/0002_rate_limits.sql',
   'migrations/0003_leases.sql',
+  'migrations/0004_replies.sql',
 ];
 
 /** A Worker environment backed by an in-memory database. */

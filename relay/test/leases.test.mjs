@@ -123,3 +123,17 @@ test('a lease cannot be claimed across accounts', async () => {
   });
   assert.equal(crossed.status, 403);
 });
+
+test('a lease on a message that is not there is refused', async () => {
+  // Without this, a device could lease a seq that does not exist and draft a reply to nothing.
+  const env = makeEnv();
+  const first = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-lease-missing' });
+
+  const claim = await callJson(env, leaseUrl(first.account.id, 99), {
+    method: 'POST',
+    headers: bearer(first.device_token),
+  });
+  assert.equal(claim.status, 404);
+  assert.equal(claim.body.error, 'unknown_message');
+  assert.equal(rows(env, 'SELECT * FROM leases').length, 0);
+});

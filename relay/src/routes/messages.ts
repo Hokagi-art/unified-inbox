@@ -16,9 +16,13 @@ import { LIMITS, enforce } from '../ratelimit.js';
 import {
   appendMessage,
   findAccountKey,
+  findLease,
+  findReply,
   listMessages,
+  recordReply,
   setDeviceCursor,
   setDeviceKeyVersion,
+  setReplyOutbound,
 } from '../store.js';
 
 /** Longest identifier the relay will store from a request body. */
@@ -176,11 +180,74 @@ export async function pushOutboundRoute(
     return errorResponse(400, 'bad_envelope', String(error));
   }
 
+  // Who is sending, and in answer to what. A phone sending by hand is the default; an agent node
+  // says so explicitly, because the rules differ: an agent may not talk over a human.
+  const origin = pickString(payload, 'origin') ?? 'human';
+  if (origin !== 'human' && origin !== 'agent') {
+    return errorResponse(400, 'bad_origin', "origin must be 'human' or 'agent'");
+  }
+  const replyToSeqRaw = asNumber(payload.reply_to_seq);
+  const replyToSeq =
+    replyToSeqRaw === null ? null : Math.trunc(replyToSeqRaw);
+
+  if (origin === 'agent') {
+    if (replyToSeq === null || replyToSeq < 1) {
+      return errorResponse(400, 'missing_reply_to', 'an agent send must name the message it answers');
+    }
+    const leaseId = boundedString(payload, 'lease_id');
+    if (!leaseId) {
+      return errorResponse(400, 'missing_lease_id', 'an agent send must carry the lease it holds');
+    }
+    const lease = await findLease(env.DB, accountId, replyToSeq);
+    if (
+      !lease ||
+      lease.lease_id !== leaseId ||
+      lease.holder_device_id !== auth.device.id ||
+      lease.expires_at <= new Date().toISOString()
+    ) {
+      // Expired, released, or taken over while the draft was being written. Either way this device
+      // no longer owns the work, so its reply must not reach the customer.
+      return jsonResponse({ error: 'lease_lost', message: 'this device no longer holds the lease' }, 409);
+    }
+    const answered = await findReply(env.DB, accountId, replyToSeq);
+    if (answered) {
+      return jsonResponse(
+        {
+          error: 'already_answered',
+          message: 'this message has already been answered',
+          answered_by: answered.answered_by,
+        },
+        409,
+      );
+    }
+  }
+
   const now = Date.now();
   const ttlHours = messageTtlHours(env);
   // Expiry runs from whichever is later: a device that was offline for longer than the TTL must
   // not upload a message that is already expired.
   const expiresAt = new Date(Math.max(sentAt, now) + ttlHours * 3600 * 1000).toISOString();
+  // Claim the reply slot before the message is appended, so a race between two agent devices loses
+  // before it writes anything. The constraint, not a check in application code, is what decides.
+  let replyClaimed = false;
+  if (replyToSeq !== null) {
+    replyClaimed = await recordReply(env.DB, {
+      account_id: accountId,
+      reply_to_seq: replyToSeq,
+      answered_by: origin,
+      device_id: auth.device.id,
+      outbound_seq: 0,
+      lease_id: origin === 'agent' ? boundedString(payload, 'lease_id') : null,
+      answered_at: new Date(now).toISOString(),
+    });
+    if (!replyClaimed && origin === 'agent') {
+      return jsonResponse(
+        { error: 'already_answered', message: 'this message has already been answered' },
+        409,
+      );
+    }
+  }
+
   const seq = await appendMessage(env.DB, {
     account_id: accountId,
     kind,
@@ -196,6 +263,10 @@ export async function pushOutboundRoute(
     received_at: new Date(now).toISOString(),
     expires_at: expiresAt,
   });
+
+  if (replyClaimed && seq > 0) {
+    await setReplyOutbound(env.DB, accountId, replyToSeq!, seq);
+  }
 
   return jsonResponse({ seq, duplicate: seq === 0, client_ref: clientRef });
 }

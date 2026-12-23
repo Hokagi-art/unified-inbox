@@ -571,3 +571,80 @@ export async function findLease(
     .bind(accountId, seq)
     .first<LeaseRow>();
 }
+
+/** One stored message, by its seq. Used before leasing work on it. */
+export async function findMessage(
+  db: D1Database,
+  accountId: string,
+  seq: number,
+): Promise<MessageRow | null> {
+  return db
+    .prepare('SELECT * FROM messages WHERE account_id = ?1 AND seq = ?2')
+    .bind(accountId, seq)
+    .first<MessageRow>();
+}
+
+/** One reply record: which inbound message was answered, by whom, and with which outbound row. */
+export interface ReplyRow {
+  account_id: string;
+  reply_to_seq: number;
+  answered_by: string;
+  device_id: string;
+  outbound_seq: number;
+  lease_id: string | null;
+  answered_at: string;
+}
+
+/**
+ * Record that an inbound message has been answered.
+ *
+ * Returns true when this call wrote the row and false when one was already there. The caller decides
+ * what that means: for a human send it is fine either way, for an agent send a false is a refusal.
+ */
+export async function recordReply(
+  db: D1Database,
+  reply: ReplyRow,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `INSERT INTO replies (account_id, reply_to_seq, answered_by, device_id, outbound_seq, lease_id, answered_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (account_id, reply_to_seq) DO NOTHING`,
+    )
+    .bind(
+      reply.account_id,
+      reply.reply_to_seq,
+      reply.answered_by,
+      reply.device_id,
+      reply.outbound_seq,
+      reply.lease_id,
+      reply.answered_at,
+    )
+    .run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
+/** The reply already recorded for an inbound message, if any. */
+export async function findReply(
+  db: D1Database,
+  accountId: string,
+  replyToSeq: number,
+): Promise<ReplyRow | null> {
+  return db
+    .prepare('SELECT * FROM replies WHERE account_id = ?1 AND reply_to_seq = ?2')
+    .bind(accountId, replyToSeq)
+    .first<ReplyRow>();
+}
+
+/** Fill in the outbound seq on a reply row that was written before the message was appended. */
+export async function setReplyOutbound(
+  db: D1Database,
+  accountId: string,
+  replyToSeq: number,
+  outboundSeq: number,
+): Promise<void> {
+  await db
+    .prepare('UPDATE replies SET outbound_seq = ?3 WHERE account_id = ?1 AND reply_to_seq = ?2')
+    .bind(accountId, replyToSeq, outboundSeq)
+    .run();
+}

@@ -14,7 +14,7 @@ import { errorResponse, jsonResponse, readBody } from '../http.js';
 import { asNumber, asRecord, pick, pickString } from '../json.js';
 import { authenticate, isAuthorized } from '../auth.js';
 import { LIMITS, enforce } from '../ratelimit.js';
-import { claimLease, releaseLease, renewLease } from '../store.js';
+import { claimLease, findMessage, releaseLease, renewLease } from '../store.js';
 
 /** How long a lease lasts when the client does not ask for something else. */
 export const DEFAULT_LEASE_SECONDS = 60;
@@ -46,6 +46,11 @@ export async function claimLeaseRoute(
 
   const limited = await enforce(env, 'leases', accountId, LIMITS.deviceRoutesIp);
   if (limited) return limited;
+
+  // Leasing a seq that is not on this account would let a device draft a reply to nothing, and the
+  // drafts table would then hold work that can never be sent. The message has to exist first.
+  const message = await findMessage(env.DB, accountId, seq);
+  if (!message) return errorResponse(404, 'unknown_message', 'no such message on this account');
 
   const raw = await readBody(request).catch(() => null);
   const body = raw?.json ?? {};
@@ -109,6 +114,9 @@ export async function renewLeaseRoute(
   }
 
   const raw = await readBody(request).catch(() => null);
+  const message = await findMessage(env.DB, accountId, seq);
+  if (!message) return errorResponse(404, 'unknown_message', 'no such message on this account');
+
   const body = raw?.json ?? {};
   const record = asRecord(body) ?? {};
   const leaseId = pickString(record, 'lease_id');
@@ -157,6 +165,9 @@ export async function releaseLeaseRoute(
     return errorResponse(400, 'invalid_seq', 'seq must be a positive integer');
   }
   const raw = await readBody(request).catch(() => null);
+  const message = await findMessage(env.DB, accountId, seq);
+  if (!message) return errorResponse(404, 'unknown_message', 'no such message on this account');
+
   const body = raw?.json ?? {};
   const record = asRecord(body) ?? {};
   const leaseId = pickString(record, 'lease_id');
