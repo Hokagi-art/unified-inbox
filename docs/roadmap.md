@@ -51,6 +51,21 @@ Still open in this milestone:
 - **Contact merging is out.** No contacts or contact_identities tables, no merged-thread model, and
   no suggestion that two conversations from different networks are the same person. One account and
   one conversation per thread, always. This is a decision, not a deferral: it does not come back.
+- **Time, calendar and hide-read.** Three settings in the same group as the rest. `ui.time_format`
+  is 24 or 12 and applies to the row time, every conversation timestamp and any date separator; the
+  default is 24 because that is what the rows he has been shown use, and 12 is one tap away.
+  `ui.calendar` is Gregorian, Hijri, or both, with Gregorian as the default. `ui.hide_read` removes
+  conversations he has already read from the list, as a display filter over the same list and never a
+  folder or a delete; it is off by default, because an inbox that looks empty on first run is the
+  wrong first impression.
+  Hijri conversion is not in the current stack: chrono has no non-Gregorian calendars. The plan is
+  ICU4X's `icu_calendar`, which carries the Islamic calendars with Umm al-Qura data, works on every
+  target including the desktop render, and is testable against published dates; the first step is to
+  confirm the exact variant and pin the version, and the fallback is a local Umm al-Qura month-length
+  table, which is a few hundred lines and no dependency but is our code to keep right. Whichever is
+  used, dates are converted in Rust and printed as text, so the row gains no layout cost; "both" puts
+  the Hijri date under the Gregorian one, which is the one place it needs a second line, and the row
+  height is the only thing it touches.
 - **Platform badge.** A small badge on the avatar's corner shows which network a conversation came
   from, with the avatar letter kept. It is an appearance setting, `ui.platform_badge`, and it is on by
   default: this app aggregates several networks, so the origin is the first thing a row should say,

@@ -1080,6 +1080,13 @@ pub struct UiSettings {
     /// app aggregates several networks, so where a conversation came from is the first thing a row
     /// has to say.
     pub platform_badge: bool,
+    /// `24` or `12`, for every time the app prints.
+    pub time_format: String,
+    /// `gregorian`, `hijri`, or `both`.
+    pub calendar: String,
+    /// Hide conversations he has already read from the list. Off by default: an empty-looking inbox
+    /// on first run is the wrong first impression.
+    pub hide_read: bool,
 }
 
 impl Default for UiSettings {
@@ -1093,12 +1100,21 @@ impl Default for UiSettings {
             font_scale: 1.0,
             language: "ar".to_owned(),
             platform_badge: true,
+            time_format: "24".to_owned(),
+            calendar: "gregorian".to_owned(),
+            hide_read: false,
         }
     }
 }
 
 /// The interface languages: Modern Standard Arabic (the default), Egyptian Arabic, English.
 pub const LANGUAGES: [&str; 3] = ["ar", "ar-EG", "en"];
+
+/// How the app prints a time.
+pub const TIME_FORMATS: [&str; 2] = ["24", "12"];
+
+/// Which calendar dates are shown in. `both` shows the Hijri date under the Gregorian one.
+pub const CALENDARS: [&str; 3] = ["gregorian", "hijri", "both"];
 
 /// The accents, in the order the picker shows them.
 pub const ACCENTS: [&str; 8] = [
@@ -1107,7 +1123,7 @@ pub const ACCENTS: [&str; 8] = [
 
 impl UiSettings {
     /// The stored key and string form of each setting.
-    pub fn pairs(&self) -> [(&'static str, String); 8] {
+    pub fn pairs(&self) -> [(&'static str, String); 11] {
         [
             ("ui.theme", self.theme.clone()),
             ("ui.accent", self.accent.clone()),
@@ -1119,6 +1135,12 @@ impl UiSettings {
             (
                 "ui.platform_badge",
                 if self.platform_badge { "on" } else { "off" }.to_owned(),
+            ),
+            ("ui.time_format", self.time_format.clone()),
+            ("ui.calendar", self.calendar.clone()),
+            (
+                "ui.hide_read",
+                if self.hide_read { "on" } else { "off" }.to_owned(),
             ),
         ]
     }
@@ -1164,6 +1186,23 @@ impl UiSettings {
                 _ => {}
             }
         }
+        if let Some(value) = lookup("ui.time_format")? {
+            if TIME_FORMATS.contains(&value.as_str()) {
+                settings.time_format = value;
+            }
+        }
+        if let Some(value) = lookup("ui.calendar")? {
+            if CALENDARS.contains(&value.as_str()) {
+                settings.calendar = value;
+            }
+        }
+        if let Some(value) = lookup("ui.hide_read")? {
+            match value.as_str() {
+                "on" => settings.hide_read = true,
+                "off" => settings.hide_read = false,
+                _ => {}
+            }
+        }
         if let Some(value) = lookup("ui.font_scale")? {
             if let Ok(scale) = value.parse::<f64>() {
                 if (0.85..=1.2).contains(&scale) {
@@ -1199,6 +1238,12 @@ impl UiSettings {
         }
         if !LANGUAGES.contains(&self.language.as_str()) {
             return Err(bad("ui.language", self.language.clone()));
+        }
+        if !TIME_FORMATS.contains(&self.time_format.as_str()) {
+            return Err(bad("ui.time_format", self.time_format.clone()));
+        }
+        if !CALENDARS.contains(&self.calendar.as_str()) {
+            return Err(bad("ui.calendar", self.calendar.clone()));
         }
         Ok(())
     }
@@ -1645,6 +1690,28 @@ mod ui_settings_tests {
             ..UiSettings::default()
         };
         assert!(store.save_ui_settings(&language).is_err());
+
+        let clock = UiSettings {
+            time_format: "13".to_owned(),
+            ..UiSettings::default()
+        };
+        assert!(store.save_ui_settings(&clock).is_err());
+
+        let calendar = UiSettings {
+            calendar: "julian".to_owned(),
+            ..UiSettings::default()
+        };
+        assert!(store.save_ui_settings(&calendar).is_err());
+
+        // The three new choices are all storable when they are the real ones.
+        let chosen = UiSettings {
+            time_format: "12".to_owned(),
+            calendar: "both".to_owned(),
+            hide_read: true,
+            ..UiSettings::default()
+        };
+        assert!(store.save_ui_settings(&chosen).is_ok());
+        assert_eq!(store.ui_settings().expect("read"), chosen);
 
         // Egyptian Arabic is a real choice, not the default.
         let egyptian = UiSettings {
