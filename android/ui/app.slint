@@ -128,6 +128,200 @@ component Note inherits Rectangle {
     }
 }
 
+// ---------- Icons ----------
+//
+// Drawn, not shipped as images: a Path costs a few hundred bytes, scales with the type scale, and
+// takes its colour from the theme like everything else.
+
+component IconMenu inherits VerticalLayout {
+    spacing: 4px;
+    alignment: center;
+    for _i in 3 : Rectangle {
+        width: 18px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.on_surface_variant;
+    }
+}
+
+component IconRefresh inherits Path {
+    viewbox-width: 24;
+    viewbox-height: 24;
+    width: 20px;
+    height: 20px;
+    commands: "M 20 12 A 8 8 0 1 1 17.6 6.4 M 20 4 L 20 9 L 15 9";
+    stroke: Theme.on_surface_variant;
+    stroke-width: 2px;
+    fill: transparent;
+}
+
+component IconInbox inherits Path {
+    viewbox-width: 24;
+    viewbox-height: 24;
+    width: 56px;
+    height: 56px;
+    commands: "M 3 13 L 6.5 5.5 A 2 2 0 0 1 8.3 4.3 L 15.7 4.3 A 2 2 0 0 1 17.5 5.5 L 21 13 L 21 17 A 2 2 0 0 1 19 19 L 5 19 A 2 2 0 0 1 3 17 Z M 3 13 L 8 13 L 9.5 15.5 L 14.5 15.5 L 16 13 L 21 13";
+    stroke: Theme.on_surface_variant;
+    stroke-width: 1.6px;
+    fill: transparent;
+}
+
+component IconAlert inherits Path {
+    viewbox-width: 24;
+    viewbox-height: 24;
+    width: 40px;
+    height: 40px;
+    commands: "M 12 3 L 22 20 L 2 20 Z M 12 9 L 12 14 M 12 17 L 12 17.5";
+    stroke: Theme.error;
+    stroke-width: 1.8px;
+    fill: transparent;
+}
+
+// A 44 by 44 touch target with an icon in it, for the top bar.
+component IconButton inherits Rectangle {
+    in property <bool> enabled: true;
+    callback clicked();
+    width: 44px;
+    height: 44px;
+    border-radius: Theme.radius-pill;
+    background: touch.pressed ? Theme.surface_variant : transparent;
+    opacity: enabled ? 1 : 0.4;
+    @children
+    touch := TouchArea {
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}
+
+// The one filled action on a screen.
+component PrimaryButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    min-height: 48px;
+    min-width: 160px;
+    border-radius: Theme.radius-pill;
+    background: Theme.primary;
+    Text {
+        text: root.label;
+        color: Theme.on_primary;
+        font-size: Theme.font-body;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+// ---------- Inbox states ----------
+//
+// Three designed states rather than one blank list: nothing linked yet, working, and failed with a
+// way out. The empty state leads to the accounts screen instead of describing it.
+
+component InboxEmpty inherits VerticalLayout {
+    in property <bool> rtl: false;
+    // One account linked but nothing in it reads differently from no account at all, so the copy
+    // follows the actual state instead of assuming the first one.
+    in property <bool> linked: false;
+    callback open-accounts();
+    alignment: center;
+    spacing: Theme.space-md;
+    padding-left: Theme.space-xxl;
+    padding-right: Theme.space-xxl;
+    HorizontalLayout { alignment: center; IconInbox { } }
+    Text {
+        text: root.linked ? "Nothing here yet" : "No accounts yet";
+        color: Theme.on_surface;
+        font-size: Theme.font-title;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: root.linked
+            ? "This account is quiet. New messages appear here as they arrive."
+            : "Link a mailbox and everything it holds lands here.";
+        color: Theme.on_surface_variant;
+        font-size: Theme.font-body;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    Rectangle { height: Theme.space-xs; background: transparent; }
+    HorizontalLayout {
+        alignment: center;
+        PrimaryButton {
+            label: root.linked ? "Manage accounts" : "Link an account";
+            min-width: 200px;
+            clicked => { root.open-accounts(); }
+        }
+    }
+}
+
+component InboxLoading inherits VerticalLayout {
+    in-out property <bool> pulse: false;
+    alignment: center;
+    spacing: Theme.space-md;
+    padding-left: Theme.space-xxl;
+    padding-right: Theme.space-xxl;
+    // An indeterminate arc that pulses while the sync runs: visible movement without a spinner
+    // that needs a rotation property the Path element does not have.
+    HorizontalLayout {
+        alignment: center;
+        Path {
+            viewbox-width: 24;
+            viewbox-height: 24;
+            width: 40px;
+            height: 40px;
+            commands: "M 12 2 A 10 10 0 0 1 22 12";
+            stroke: Theme.primary;
+            stroke-width: 2.5px;
+            fill: transparent;
+            opacity: root.pulse ? 1.0 : 0.3;
+            animate opacity { duration: 600ms; }
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: true;
+        triggered => { root.pulse = !root.pulse; }
+    }
+    Text {
+        text: "Checking for new messages...";
+        color: Theme.on_surface_variant;
+        font-size: Theme.font-body;
+        horizontal-alignment: center;
+    }
+}
+
+component InboxError inherits VerticalLayout {
+    in property <string> message;
+    callback retry();
+    alignment: center;
+    spacing: Theme.space-md;
+    padding-left: Theme.space-xxl;
+    padding-right: Theme.space-xxl;
+    HorizontalLayout { alignment: center; IconAlert { } }
+    Text {
+        text: "Could not refresh";
+        color: Theme.on_surface;
+        font-size: Theme.font-title;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: root.message;
+        color: Theme.on_surface_variant;
+        font-size: Theme.font-body;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    Rectangle { height: Theme.space-xs; background: transparent; }
+    PrimaryButton {
+        label: "Try again";
+        clicked => { root.retry(); }
+    }
+}
+
+// One conversation. The shape is fixed now even though the list is usually empty, because this row
+// is the thing a person looks at most.
+
 export component AppWindow inherits Window {
     title: "unified-inbox";
     background: Theme.background;
@@ -152,6 +346,14 @@ export component AppWindow inherits Window {
     in-out property <string> active-theme: "default";
     in-out property <int> theme-mode: 0; // 0 system, 1 light, 2 dark
     in-out property <string> at-rest-text: "";
+
+    // The inbox shows one of three designed states: 0 nothing linked yet, 1 working, 2 failed.
+    in-out property <int> inbox-state: 0;
+    in-out property <string> inbox-error: "";
+
+    // Right to left: Slint mirrors text on its own, but layouts do not mirror, so the screens that
+    // care read this flag and swap order, alignment and padding themselves.
+    in-out property <bool> rtl: false;
 
     // Add-account form
     in-out property <string> form-channel: "telegram";
@@ -188,13 +390,17 @@ export component AppWindow inherits Window {
         spacing: 0px;
 
         // ---------- Top bar ----------
+        //
+        // The window draws under the status bar on Android, so the bar pads itself by the real
+        // safe-area inset rather than guessing a height.
         Rectangle {
-            min-height: 56px;
+            height: 56px + root.safe-area-insets.top;
             background: Theme.surface;
             HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-md;
-                spacing: Theme.space-sm;
+                padding-top: root.safe-area-insets.top;
+                padding-left: Theme.space-lg + root.safe-area-insets.left;
+                padding-right: Theme.space-sm + root.safe-area-insets.right;
+                spacing: Theme.space-xs;
                 alignment: center;
 
                 if root.screen == 1 :
@@ -220,13 +426,15 @@ export component AppWindow inherits Window {
                 }
                 if root.screen == 0 :
                     HorizontalLayout {
-                        TokenButton {
-                            label: "Refresh";
+                        spacing: Theme.space-xs;
+                        IconButton {
+                            enabled: !root.busy;
                             clicked => { root.refresh(); }
+                            IconRefresh { }
                         }
-                        TokenButton {
-                            label: "Menu";
+                        IconButton {
                             clicked => { root.open-settings(); }
+                            IconMenu { }
                         }
                     }
                 if root.screen == 2 || root.screen == 3 || root.screen == 4 :
@@ -273,17 +481,39 @@ export component AppWindow inherits Window {
                     vertical-stretch: 1;
                     background: Theme.background;
 
-                    ScrollView {
+                    // Three designed states, each filling the body: working, failed, and nothing
+                    // linked yet. The list itself is the fourth state, and it is what fills the
+                    // screen once an account exists.
+                    if root.inbox-state == 1 && root.threads.length == 0 :
+                        VerticalLayout {
+                            alignment: center;
+                            InboxLoading { }
+                        }
+                    if root.inbox-state == 2 && root.threads.length == 0 :
+                        VerticalLayout {
+                            alignment: center;
+                            padding-left: Theme.space-xl;
+                            padding-right: Theme.space-xl;
+                            InboxError {
+                                message: root.inbox-error;
+                                retry => { root.refresh(); }
+                            }
+                        }
+                    if root.inbox-state == 0 && root.threads.length == 0 :
+                        VerticalLayout {
+                            alignment: center;
+                            padding-left: Theme.space-xl;
+                            padding-right: Theme.space-xl;
+                            InboxEmpty {
+                                rtl: root.rtl;
+                                linked: root.accounts.length > 0;
+                                open-accounts => { root.open-accounts(); }
+                            }
+                        }
+
+                    if root.threads.length > 0 : ScrollView {
                         VerticalLayout {
                             spacing: 1px;
-
-                            if root.threads.length == 0 :
-                                HorizontalLayout {
-                                    Note {
-                                        heading: "No conversations yet";
-                                        body: "Link an account under Accounts, then tap Refresh. Everything the relay holds for that account lands here.";
-                                    }
-                                }
 
                             for row in root.threads : Rectangle {
                                 min-height: 76px;

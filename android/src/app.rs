@@ -629,6 +629,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             ui.set_busy(true);
             note(&ui, "Checking for new messages...");
+            ui.set_inbox_state(1);
+            ui.set_inbox_error("".into());
 
             let weak = weak.clone();
             let shared = shared.clone();
@@ -640,14 +642,20 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                         Ok(0) => {
                             refresh(&ui, &shared);
                             refresh_messages(&ui, &shared);
+                            ui.set_inbox_state(0);
                             finish(&ui, "Up to date.");
                         }
                         Ok(count) => {
                             refresh(&ui, &shared);
                             refresh_messages(&ui, &shared);
+                            ui.set_inbox_state(0);
                             finish(&ui, format!("{count} new events."));
                         }
-                        Err(error) => finish(&ui, error.to_string()),
+                        Err(error) => {
+                            ui.set_inbox_state(2);
+                            ui.set_inbox_error(error.to_string().into());
+                            finish(&ui, error.to_string());
+                        }
                     }
                 });
             });
