@@ -170,6 +170,23 @@ pub fn mode_from_index(index: i32) -> ThemeMode {
     }
 }
 
+/// Apply the design settings the user chose, from the store's `meta` table.
+///
+/// The theme global already carries the spec's defaults, so this only moves the four choices that
+/// are his to change: light or dark, the accent, the density and the text size.
+pub fn apply_settings(ui: &AppWindow, settings: &unified_storage::UiSettings) {
+    let theme = ui.global::<Theme>();
+    theme.set_accent_index(settings.accent_index());
+    theme.set_sharp(settings.is_sharp());
+    theme.set_font_scale(settings.font_scale as f32);
+    match settings.theme.as_str() {
+        "light" => theme.set_dark(false),
+        "dark" => theme.set_dark(true),
+        // "system" leaves the value the platform already set.
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

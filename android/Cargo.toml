@@ -38,6 +38,8 @@ tracing = "0.1"
 # The Android backend provides `slint::android`, which `android_main` in src/lib.rs needs.
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1", features = ["backend-android-activity-06", "image-default-formats"] }
+# Reads the keyboard inset, which Slint does not expose to `.slint` (see src/keyboard.rs).
+jni = "0.21"
 
 [build-dependencies]
 slint-build = "1"

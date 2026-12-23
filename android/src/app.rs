@@ -167,6 +167,13 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     ui.set_channels(ModelRc::new(VecModel::from(channel_options())));
     ui.set_pairing_qr(slint::Image::default());
     refresh(&ui, &state);
+    crate::keyboard::start(ui.as_weak());
+    // The design settings live in the store's meta table; they are applied before the first frame.
+    match lock(&state).map(|state| state.store.ui_settings()) {
+        Ok(Ok(settings)) => theme_layer::apply_settings(&ui, &settings),
+        Ok(Err(error)) => note(&ui, format!("Settings could not be read: {error}")),
+        Err(error) => note(&ui, error.to_string()),
+    }
 
     // --- navigation -----------------------------------------------------------------------
 

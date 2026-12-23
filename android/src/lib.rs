@@ -11,6 +11,8 @@
 
 pub mod app;
 pub mod format;
+#[allow(unsafe_code)]
+pub mod keyboard;
 pub mod outbound;
 pub mod qr;
 pub mod relay;
@@ -42,6 +44,7 @@ pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
         .map(|path| path.to_path_buf())
         .unwrap_or_else(|| std::path::PathBuf::from("."));
 
+    keyboard::remember(&android_app);
     if let Err(error) = slint::android::init(android_app) {
         eprintln!("slint android init failed: {error}");
         return;

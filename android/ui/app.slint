@@ -355,6 +355,10 @@ export component AppWindow inherits Window {
     // care read this flag and swap order, alignment and padding themselves.
     in-out property <bool> rtl: false;
 
+    // What the bottom of the screen has to clear: the navigation bar, or the software keyboard when
+    // it is open, whichever is taller.
+    out property <length> bottom-inset: Math.max(root.safe-area-insets.bottom, Theme.keyboard-inset);
+
     // Add-account form
     in-out property <string> form-channel: "telegram";
     in-out property <string> form-external-id: "";
@@ -662,14 +666,18 @@ export component AppWindow inherits Window {
                 }
 
                 // Draft row
+                //
+                // The keyboard and the navigation bar are both bottom insets, and the taller of the
+                // two is the one to clear. Slint reports the bars in `safe-area-insets`; the keyboard
+                // height arrives through `Theme.keyboard-inset` from the Android side.
                 Rectangle {
-                    min-height: 64px;
+                    min-height: 64px + root.bottom-inset;
                     background: Theme.surface;
                     HorizontalLayout {
                         padding-left: Theme.space-md;
                         padding-right: Theme.space-md;
                         padding-top: Theme.space-sm;
-                        padding-bottom: Theme.space-sm;
+                        padding-bottom: Theme.space-sm + root.bottom-inset;
                         spacing: Theme.space-sm;
                         alignment: center;
 
