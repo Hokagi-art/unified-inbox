@@ -85,9 +85,8 @@ export component TokenButton inherits Rectangle {
 
     TouchArea {
         clicked => {
-            if (root.enabled) {
+            if root.enabled :
                 root.clicked();
-            }
         }
     }
 }
