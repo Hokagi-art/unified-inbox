@@ -127,7 +127,7 @@ jobs:
         # -p 26 matches minSdk 26: without it cargo-ndk targets API 21 and Skia's C++ does not
         # build against a libc++ that expects 26 (strtof_l / strtod_l are API 26).
         run: |
-          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -p 26 \
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 26 \
             -o android/app/src/main/jniLibs \
             build --release --manifest-path android/Cargo.toml
       - name: Build the APK
