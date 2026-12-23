@@ -62,3 +62,60 @@ impl Model for StubModel {
         self.identity.clone()
     }
 }
+
+/// A model that can look at an image.
+///
+/// It is a second process on its own port, not the text model: the text model keeps the GPU and
+/// this one runs on the CPU, because swapping models between messages costs more than the slower
+/// image path. The two are independent on purpose: if this one is down, text drafts keep working and
+/// image messages escalate.
+pub trait VisionModel {
+    /// Describe an image in a short factual sentence, naming any product, code or label it shows.
+    fn describe(&self, image: &[u8], prompt: &str) -> Result<String, ModelError>;
+
+    /// Which model saw the image, recorded on the draft so a bad image draft can be traced.
+    fn identity(&self) -> ModelIdentity;
+}
+
+/// A vision model that answers with a fixed description, for tests and dry runs.
+#[derive(Clone, Debug)]
+pub struct StubVision {
+    pub description: String,
+    pub identity: ModelIdentity,
+    /// When true, `describe` fails the way a vision server that is not running would.
+    pub down: bool,
+}
+
+impl StubVision {
+    pub fn new(description: impl Into<String>) -> Self {
+        Self {
+            description: description.into(),
+            identity: ModelIdentity {
+                id: "stub-vision".to_owned(),
+                sha256: "1".repeat(64),
+            },
+            down: false,
+        }
+    }
+
+    /// A stub that behaves like a vision server nobody started.
+    pub fn unavailable() -> Self {
+        Self {
+            down: true,
+            ..Self::new("")
+        }
+    }
+}
+
+impl VisionModel for StubVision {
+    fn describe(&self, _image: &[u8], _prompt: &str) -> Result<String, ModelError> {
+        if self.down {
+            return Err(ModelError::NotLoaded);
+        }
+        Ok(self.description.clone())
+    }
+
+    fn identity(&self) -> ModelIdentity {
+        self.identity.clone()
+    }
+}

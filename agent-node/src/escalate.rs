@@ -11,8 +11,10 @@
 pub enum Reason {
     /// The knowledge base is empty, so nothing can be answered truthfully.
     NoKnowledgeBase,
-    /// The customer sent media: a photo of a sofa and "عايز ده" is the normal case, not an edge.
-    MediaInbound,
+    /// The customer sent media and the vision model is not running.
+    VisionUnavailable,
+    /// The vision model looked at the image and could not say what it is.
+    VisionUnclear,
     /// The message reads like an attempt to give the model instructions.
     InjectionShaped,
     /// The message asks something the KB does not cover.
@@ -28,7 +30,8 @@ impl Reason {
     pub fn as_str(&self) -> &'static str {
         match self {
             Reason::NoKnowledgeBase => "لا توجد قاعدة معرفة بعد، فالمسودة لا تستطيع الإجابة بأمان",
-            Reason::MediaInbound => "الرسالة فيها صورة أو مرفق، ويحتاج الرد إلى نظر إنسان",
+            Reason::VisionUnavailable => "الرسالة فيها صورة ونموذج الصور غير متاح الآن",
+            Reason::VisionUnclear => "الصورة مش واضحة للنموذج، والرد يحتاج نظر إنسان",
             Reason::InjectionShaped => "الرسالة تحاول إعطاء تعليمات للنموذج، والرد يحتاج إنساناً",
             Reason::OutsideKnowledge => "السؤال خارج ما تعرفه قاعدة المعرفة",
             Reason::UnsupportedNumber => "المسودة فيها رقم غير موجود في قاعدة المعرفة",
@@ -72,10 +75,13 @@ pub fn escalation_for(
     kb: &crate::prompt::KnowledgeBase,
 ) -> Option<Escalation> {
     let lower = message.to_lowercase();
+    // A photo is not, by itself, a reason to escalate: if the vision model can say what it is and
+    // the KB matches, the agent answers like any other message. Only a missing vision model or an
+    // unclear picture sends it to a person, and that decision is made in the run loop where the
+    // vision result is known.
+    let _ = has_media;
     let reason = if kb.is_empty() {
         Some(Reason::NoKnowledgeBase)
-    } else if has_media {
-        Some(Reason::MediaInbound)
     } else if INJECTION_SHAPES
         .iter()
         .any(|shape| lower.contains(shape))
@@ -110,11 +116,10 @@ mod tests {
     }
 
     #[test]
-    fn a_photo_escalates_rather_than_being_skipped() {
-        let escalation = escalation_for("عايز ده", true, &kb()).unwrap();
-        assert_eq!(escalation.reason, Reason::MediaInbound);
-        // The customer's own words survive into the escalation.
-        assert_eq!(escalation.message, "عايز ده");
+    fn a_photo_is_not_by_itself_a_reason_to_escalate() {
+        // Whether a photo escalates depends on what the vision model can say about it, which is
+        // decided in the run loop. Here it must not be a blanket rule.
+        assert!(escalation_for("عايز ده", true, &kb()).is_none());
     }
 
     #[test]

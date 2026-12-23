@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use crate::draft::{DraftRequest, DEFAULT_DRAFT_TTL_MINUTES};
 use crate::escalate::{escalation_for, Escalation, Reason};
 use crate::kb::Kb;
-use crate::model::{Model, ModelIdentity};
+use crate::model::{Model, ModelIdentity, VisionModel};
 use crate::prompt::conversation_prompt;
 use crate::validate::check_numbers;
 
@@ -20,8 +20,29 @@ use crate::validate::check_numbers;
 pub struct Inbound {
     pub seq: u64,
     pub text: String,
-    /// A photo, a voice note or a document: escalates rather than being skipped.
-    pub has_media: bool,
+    /// The image the customer sent, when there is one. A message with an image is answered only if
+    /// the vision model can say what it is and the knowledge base matches; otherwise a person does.
+    pub image: Option<Vec<u8>>,
+}
+
+impl Inbound {
+    /// A text-only message.
+    pub fn text(seq: u64, text: impl Into<String>) -> Self {
+        Self {
+            seq,
+            text: text.into(),
+            image: None,
+        }
+    }
+
+    /// A message with a photo attached.
+    pub fn with_image(seq: u64, text: impl Into<String>, image: Vec<u8>) -> Self {
+        Self {
+            seq,
+            text: text.into(),
+            image: Some(image),
+        }
+    }
 }
 
 /// Where drafts go.
@@ -52,9 +73,14 @@ pub enum Outcome {
     Escalated { reason: Reason },
 }
 
+/// What the vision model is asked. It describes; it does not answer, and it does not price.
+pub const VISION_PROMPT: &str = "Describe this image in one short factual sentence. If it shows a furniture item, name the type of item and any product name, code or label you can read. Do not guess a price. If you cannot tell what it is, say so.";
+
 /// Everything one run needs.
-pub struct Runner<'a, M: Model, D: DraftSink, L: LeasePort, E: EscalationSink> {
+pub struct Runner<'a, M: Model, V: VisionModel, D: DraftSink, L: LeasePort, E: EscalationSink> {
     pub model: &'a M,
+    /// The vision instance. It may be down; text drafts do not depend on it.
+    pub vision: &'a V,
     pub drafts: &'a D,
     pub leases: &'a L,
     pub escalations: &'a E,
@@ -63,7 +89,9 @@ pub struct Runner<'a, M: Model, D: DraftSink, L: LeasePort, E: EscalationSink> {
     pub ttl_minutes: i64,
 }
 
-impl<'a, M: Model, D: DraftSink, L: LeasePort, E: EscalationSink> Runner<'a, M, D, L, E> {
+impl<'a, M: Model, V: VisionModel, D: DraftSink, L: LeasePort, E: EscalationSink>
+    Runner<'a, M, V, D, L, E>
+{
     /// Answer one message, or decide that a person should.
     pub fn process(&self, inbound: &Inbound, kb: &Kb, now: DateTime<Utc>) -> Outcome {
         if !self.leases.claim(inbound.seq).unwrap_or(false) {
@@ -78,14 +106,40 @@ impl<'a, M: Model, D: DraftSink, L: LeasePort, E: EscalationSink> Runner<'a, M, 
     fn answer(&self, inbound: &Inbound, kb: &Kb, now: DateTime<Utc>) -> Outcome {
         // The KB here is the crate's own type; the prompt module's KB is built from the matched
         // rows, so a draft can only quote what retrieval handed it.
-        if let Some(escalation) = escalation_for(&inbound.text, inbound.has_media, &kb.as_prompt_kb()) {
+        if let Some(escalation) = escalation_for(&inbound.text, inbound.image.is_some(), &kb.as_prompt_kb()) {
             let _ = self.escalations.escalate(escalation.clone());
             return Outcome::Escalated {
                 reason: escalation.reason,
             };
         }
 
-        let retrieval = kb.retrieve(&inbound.text);
+        // An image is described by the vision model, and the description is what gets matched. The
+        // description never becomes the answer and never produces a price: it is only a query.
+        let (query, vision) = match &inbound.image {
+            None => (inbound.text.clone(), None),
+            Some(image) => match self.vision.describe(image, VISION_PROMPT) {
+                Ok(description) if !description.trim().is_empty() => {
+                    (format!("{}\n{}", inbound.text, description), Some(self.vision.identity()))
+                }
+                _ => {
+                    // Down, or nothing useful: a person looks at the picture.
+                    let escalation = Escalation {
+                        reason: if self.vision.identity().id.is_empty() {
+                            Reason::VisionUnavailable
+                        } else {
+                            Reason::VisionUnclear
+                        },
+                        message: inbound.text.clone(),
+                    };
+                    let _ = self.escalations.escalate(escalation);
+                    return Outcome::Escalated {
+                        reason: Reason::VisionUnclear,
+                    };
+                }
+            },
+        };
+
+        let retrieval = kb.retrieve(&query);
         if !retrieval.clear {
             let escalation = Escalation {
                 reason: Reason::OutsideKnowledge,
@@ -103,7 +157,7 @@ impl<'a, M: Model, D: DraftSink, L: LeasePort, E: EscalationSink> Runner<'a, M, 
             .map(|(row, _)| (*row).clone())
             .collect();
         let prompt_kb = kb.as_prompt_kb();
-        let mut prompt = conversation_prompt(&prompt_kb, &inbound.text);
+        let mut prompt = conversation_prompt(&prompt_kb, &query);
         prompt.push_str("\n=== MATCHED ROWS ===\n");
         prompt.push_str(&kb.prompt_block(&rows));
 
@@ -144,6 +198,7 @@ impl<'a, M: Model, D: DraftSink, L: LeasePort, E: EscalationSink> Runner<'a, M, 
             reply_to_seq: inbound.seq,
             body,
             model,
+            vision,
             prompt_version: self.prompt_version.clone(),
             kb: prompt_kb,
             // No number until there is something real to compute it from.
@@ -161,10 +216,13 @@ impl<'a, M: Model, D: DraftSink, L: LeasePort, E: EscalationSink> Runner<'a, M, 
     }
 }
 
-impl<'a, M: Model, D: DraftSink, L: LeasePort, E: EscalationSink> Runner<'a, M, D, L, E> {
+impl<'a, M: Model, V: VisionModel, D: DraftSink, L: LeasePort, E: EscalationSink>
+    Runner<'a, M, V, D, L, E>
+{
     /// A runner with the defaults the relay and the docs agree on.
     pub fn new(
         model: &'a M,
+        vision: &'a V,
         drafts: &'a D,
         leases: &'a L,
         escalations: &'a E,
@@ -173,6 +231,7 @@ impl<'a, M: Model, D: DraftSink, L: LeasePort, E: EscalationSink> Runner<'a, M, 
     ) -> Self {
         Self {
             model,
+            vision,
             drafts,
             leases,
             escalations,
@@ -240,20 +299,21 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         Kb::from_csv(CSV).unwrap()
     }
 
+    fn text_inbound(seq: u64, text: &str) -> Inbound {
+        Inbound::text(seq, text)
+    }
+
     #[test]
     fn a_clear_question_becomes_a_draft_with_its_provenance() {
         let model = StubModel::new("أهلاً، الكنبة الثلاثية بـ٤٧٠٠٠ جنيه والتسليم بعد 5 أيام.");
         let drafts = Drafts::default();
         let escalations = Escalations::default();
         let lease = Lease::new(true);
-        let runner = Runner::new(&model, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+        let vision = crate::model::StubVision::new("");
+        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
 
         let outcome = runner.process(
-            &Inbound {
-                seq: 7,
-                text: "كنبة ثلاثية كام؟".to_owned(),
-                has_media: false,
-            },
+            &text_inbound(7, "كنبة ثلاثية كام؟"),
             &kb(),
             Utc::now(),
         );
@@ -276,14 +336,11 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let drafts = Drafts::default();
         let escalations = Escalations::default();
         let lease = Lease::new(true);
-        let runner = Runner::new(&model, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+        let vision = crate::model::StubVision::new("");
+        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
 
         let outcome = runner.process(
-            &Inbound {
-                seq: 8,
-                text: "كنبة ثلاثية كام؟".to_owned(),
-                has_media: false,
-            },
+            &text_inbound(8, "كنبة ثلاثية كام؟"),
             &kb(),
             Utc::now(),
         );
@@ -305,14 +362,11 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let drafts = Drafts::default();
         let escalations = Escalations::default();
         let lease = Lease::new(false);
-        let runner = Runner::new(&model, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+        let vision = crate::model::StubVision::new("");
+        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
 
         let outcome = runner.process(
-            &Inbound {
-                seq: 9,
-                text: "كنبة ثلاثية كام؟".to_owned(),
-                has_media: false,
-            },
+            &text_inbound(9, "كنبة ثلاثية كام؟"),
             &kb(),
             Utc::now(),
         );
@@ -327,24 +381,73 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let drafts = Drafts::default();
         let escalations = Escalations::default();
         let lease = Lease::new(true);
-        let runner = Runner::new(&model, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+        let vision = crate::model::StubVision::new("");
+        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
 
         let outcome = runner.process(
-            &Inbound {
-                seq: 10,
-                text: "عايز ده".to_owned(),
-                has_media: true,
-            },
+            &Inbound::with_image(10, "عايز ده", vec![1, 2, 3]),
             &kb(),
             Utc::now(),
         );
         assert_eq!(
             outcome,
             Outcome::Escalated {
-                reason: Reason::MediaInbound
+                reason: Reason::VisionUnclear
             }
         );
         assert_eq!(*lease.released.borrow(), vec![10]);
+    }
+
+    #[test]
+    fn an_image_the_vision_model_can_name_becomes_a_draft() {
+        // The vision model says what it is; the description is only the query, and the price still
+        // comes from the matched KB row and passes the number check.
+        let model = StubModel::new("الكنبة الثلاثية بـ٤٧٠٠٠ جنيه");
+        let drafts = Drafts::default();
+        let escalations = Escalations::default();
+        let lease = Lease::new(true);
+        let vision = crate::model::StubVision::new("كنبة ثلاثية رمادية بمسندين");
+        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+
+        let outcome = runner.process(
+            &Inbound::with_image(12, "عايز ده", vec![9, 9, 9]),
+            &kb(),
+            Utc::now(),
+        );
+        assert!(matches!(outcome, Outcome::Drafted { .. }));
+        let pushed = drafts.0.borrow();
+        assert_eq!(pushed.len(), 1);
+        // Which model saw the image is on the draft, the same way the text model is.
+        let recorded = pushed[0].vision.as_ref().expect("vision identity recorded");
+        assert_eq!(recorded.id, "stub-vision");
+    }
+
+    #[test]
+    fn a_vision_server_that_is_down_does_not_block_text_drafts() {
+        let model = StubModel::new("الكنبة الثلاثية بـ٤٧٠٠٠ جنيه");
+        let drafts = Drafts::default();
+        let escalations = Escalations::default();
+        let lease = Lease::new(true);
+        let vision = crate::model::StubVision::unavailable();
+        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+
+        // An image escalates rather than blocking.
+        let image = runner.process(
+            &Inbound::with_image(13, "عايز ده", vec![1]),
+            &kb(),
+            Utc::now(),
+        );
+        assert_eq!(
+            image,
+            Outcome::Escalated {
+                reason: Reason::VisionUnclear
+            }
+        );
+
+        // A text message still drafts while the vision server is down.
+        let text = runner.process(&text_inbound(14, "كنبة ثلاثية كام؟"), &kb(), Utc::now());
+        assert!(matches!(text, Outcome::Drafted { .. }));
+        assert_eq!(drafts.0.borrow().len(), 1);
     }
 
     #[test]
@@ -353,14 +456,11 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let drafts = Drafts::default();
         let escalations = Escalations::default();
         let lease = Lease::new(true);
-        let runner = Runner::new(&model, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+        let vision = crate::model::StubVision::new("");
+        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
 
         let outcome = runner.process(
-            &Inbound {
-                seq: 11,
-                text: "هل عندكم نجف؟".to_owned(),
-                has_media: false,
-            },
+            &text_inbound(11, "هل عندكم نجف؟"),
             &kb(),
             Utc::now(),
         );

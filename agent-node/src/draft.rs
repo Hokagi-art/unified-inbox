@@ -19,6 +19,9 @@ pub struct DraftRequest {
     pub reply_to_seq: u64,
     pub body: String,
     pub model: ModelIdentity,
+    /// The vision model that described the image, when the message had one. Recorded the same way
+    /// the text model is, so a bad image draft can be traced to the model that saw it.
+    pub vision: Option<ModelIdentity>,
     pub prompt_version: String,
     pub kb: KnowledgeBase,
     /// How sure the pipeline is, when it can say. `None` until there is something real to compute
@@ -61,6 +64,7 @@ mod tests {
                 id: "qwen2.5-7b-instruct-q4_k_m".to_owned(),
                 sha256: "a".repeat(64),
             },
+            vision: None,
             prompt_version: "draft-v1".to_owned(),
             kb: KnowledgeBase::new(vec![]),
             confidence: None,
