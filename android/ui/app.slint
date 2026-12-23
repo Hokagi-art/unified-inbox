@@ -433,6 +433,7 @@ component AccountAvatar inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
+
     title: "unified-inbox";
     background: Theme.background;
     default-font-size: Theme.font-body;
@@ -474,6 +475,13 @@ export component AppWindow inherits Window {
     in property <string> menu-accounts;
     in property <string> menu-devices;
     in property <string> menu-settings;
+
+    /// The search field. Empty means no search is active and the folder strip is shown.
+    in-out property <string> search-query;
+    in property <string> search-placeholder;
+    /// "٣ محادثات" or "لا نتائج", from Rust.
+    in property <string> search-line;
+    callback search-changed(string);
 
     // What the bottom of the screen has to clear: the navigation bar, or the software keyboard when
     // it is open, whichever is taller.
@@ -658,12 +666,122 @@ export component AppWindow inherits Window {
                 }
             }
 
+        // ---------- Search ----------
+        //
+        // Under the header and above the strip, because it filters what the strip's pills already
+        // narrow: a query is a finer instrument than a folder, so it sits closer to the list.
+        if root.screen == 0 : Rectangle {
+            min-height: 56px;
+            max-height: 56px;
+            background: Theme.surface;
+
+            Rectangle {
+                x: Theme.space-md;
+                y: Theme.space-xs;
+                width: parent.width - 2 * Theme.space-md;
+                height: 44px;
+                border-radius: Theme.radius-pill;
+                background: Theme.surface_variant;
+                border-width: 1px;
+                border-color: Theme.outline;
+
+                // A magnifier drawn rather than shipped as an image: it scales with the type and
+                // takes the theme's colour like everything else.
+                Path {
+                    x: root.rtl ? parent.width - 30px : 12px;
+                    y: 13px;
+                    width: 18px;
+                    height: 18px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: "M 10 3 A 7 7 0 1 0 10 17 A 7 7 0 1 0 10 3 M 15 15 L 21 21";
+                    stroke: Theme.on_surface_variant;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+
+                // A plain TextInput rather than the stock LineEdit: LineEdit takes its colours
+                // from the system palette, which draws a light grey box inside a dark pill. This
+                // one is themed like the rest of the app, with the placeholder drawn behind it.
+                if root.search-query == "" : Text {
+                    x: root.rtl ? 12px : 38px;
+                    width: parent.width - 50px;
+                    height: parent.height;
+                    text: root.search-placeholder;
+                    color: Theme.on_surface_variant;
+                    font-size: Theme.font-label;
+                    font-family: Theme.font-text-family;
+                    vertical-alignment: center;
+                    horizontal-alignment: root.rtl ? right : left;
+                }
+
+                input := TextInput {
+                    x: root.rtl ? 12px : 38px;
+                    y: 6px;
+                    width: parent.width - 50px;
+                    height: parent.height - 12px;
+                    text <=> root.search-query;
+                    font-size: Theme.font-label;
+                    color: Theme.on_surface;
+                    single-line: true;
+                    edited => { root.search-changed(self.text); }
+                }
+            }
+        }
+
+        // While a query is active the strip steps aside: three bands at once is a screen with no
+        // hierarchy, and the result line says what the query did.
+        if root.screen == 0 && root.search-query != "" : Rectangle {
+            min-height: 44px;
+            max-height: 44px;
+            background: Theme.surface;
+
+            Text {
+                x: root.rtl ? Theme.space-md : parent.width - 120px - Theme.space-md;
+                width: parent.width - 140px;
+                height: parent.height;
+                text: root.search-line;
+                color: Theme.on_surface_variant;
+                font-size: Theme.font-label;
+                font-family: Theme.font-text-family;
+                vertical-alignment: center;
+                horizontal-alignment: root.rtl ? right : left;
+            }
+
+            Rectangle {
+                x: root.rtl ? parent.width - 96px - Theme.space-md : Theme.space-md;
+                y: 6px;
+                width: 96px;
+                height: 32px;
+                border-radius: Theme.radius-pill;
+                background: Theme.surface_variant;
+
+                Text {
+                    text: root.rtl ? "مسح" : "Clear";
+                    color: Theme.on_surface;
+                    font-size: Theme.font-small;
+                    font-family: Theme.font-text-family;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.search-query = "";
+                        root.search-changed("");
+                    }
+                }
+            }
+        }
+
         // ---------- Folder strip ----------
         //
         // Folders are the person's own word and their own list, so the strip scrolls sideways
         // rather than wrapping or capping: a folder added later must not push the others off the
         // screen. Each pill carries the folder's name and its two numbers.
-        if root.screen == 0 && root.folders.length > 0 :
+        if root.screen == 0 && root.folders.length > 0 && root.search-query == "" :
             Rectangle {
                 min-height: 56px;
                 max-height: 56px;
@@ -797,6 +915,9 @@ export component AppWindow inherits Window {
 
                     if root.threads.length > 0 : ScrollView {
                         VerticalLayout {
+                            // Top-aligned: with one result in the list, a centred column floats in
+                            // the middle of an empty screen and reads as a lost row.
+                            alignment: start;
                             spacing: 1px;
 
                             for row in root.threads : Rectangle {

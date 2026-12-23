@@ -73,6 +73,9 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         empty_copy,
         account_initial,
         account_menu,
+        search_placeholder,
+        search_line,
+        query,
     ) = {
         let state = match lock(shared) {
             Ok(state) => state,
@@ -110,6 +113,9 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
             state.empty_copy(),
             state.account_initial(),
             state.account_menu(),
+            state.search_placeholder(),
+            state.search_line(),
+            state.query.clone(),
         )
     };
 
@@ -134,6 +140,11 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_menu_accounts(menu_accounts.into());
     ui.set_menu_devices(menu_devices.into());
     ui.set_menu_settings(menu_settings.into());
+    ui.set_search_placeholder(search_placeholder.into());
+    ui.set_search_line(search_line.into());
+    if ui.get_search_query() != query.as_str() {
+        ui.set_search_query(query.into());
+    }
     // The review render asks for the sheet by environment, because the sheet has no data of its
     // own: it is a view of the same state the header already shows.
     if std::env::var("SEED_MENU").is_ok() {
@@ -207,6 +218,13 @@ fn set_devices(ui: &AppWindow, rows: Vec<DeviceRow>) {
 /// Start the app: open the state, build the window, wire the callbacks.
 pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(Mutex::new(AppState::boot(&data_dir)?));
+    // The review render can open with a query in the field, so the result state is reviewable
+    // without a keyboard.
+    if let Ok(query) = std::env::var("SEED_QUERY") {
+        if let Ok(mut state) = lock(&state) {
+            let _ = state.set_query(query);
+        }
+    }
     let ui = AppWindow::new()?;
 
     ui.set_themes(ModelRc::new(VecModel::from(theme_layer::catalog())));
@@ -338,6 +356,27 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     {
         // The folder strip. Selecting a folder only changes what the list shows, so this is a
         // state change and a refresh, with no network and no database write.
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_search_changed(move |query| {
+            let Some(ui) = weak.upgrade() else { return };
+            match lock(&shared) {
+                Ok(mut state) => {
+                    if let Err(error) = state.set_query(query.to_string()) {
+                        finish(&ui, error.to_string());
+                        return;
+                    }
+                }
+                Err(error) => {
+                    finish(&ui, error.to_string());
+                    return;
+                }
+            }
+            refresh(&ui, &shared);
+        });
+    }
+
+    {
         let weak = ui.as_weak();
         let shared = state.clone();
         ui.on_select_folder(move |id| {

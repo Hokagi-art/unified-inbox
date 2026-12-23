@@ -70,6 +70,8 @@ pub struct AppState {
     pub rtl: bool,
     /// Twelve-hour clock, from the settings. On by default.
     pub hour12: bool,
+    /// What the search field holds. Empty means no search is active.
+    pub query: String,
     /// What the platform says about light and dark. Android reports it; on desktop it is false.
     pub system_dark: bool,
     /// Where the database and vault live.
@@ -127,6 +129,7 @@ impl AppState {
             memberships: std::collections::HashMap::new(),
             rtl,
             hour12,
+            query: String::new(),
             system_dark: false,
             data_dir,
         };
@@ -206,10 +209,54 @@ impl AppState {
 
     /// The inbox list.
     /// The rows the inbox shows, filtered by the folder the strip has selected.
+    /// Set the search query and reload the list.
+    pub fn set_query(&mut self, query: String) -> Result<(), AppError> {
+        self.query = query;
+        self.reload()
+    }
+
+    /// The search field's placeholder, in the interface language.
+    pub fn search_placeholder(&self) -> String {
+        if self.rtl {
+            "ابحث في المحادثات".to_owned()
+        } else {
+            "Search conversations".to_owned()
+        }
+    }
+
+    /// What the result line says while a query is active: how many conversations match.
+    pub fn search_line(&self) -> String {
+        let n = self.threads.iter().filter(|t| self.matches(t)).count();
+        match (self.rtl, n) {
+            (true, 0) => "لا نتائج".to_owned(),
+            (true, 1) => "محادثة واحدة".to_owned(),
+            (true, n) => format!("{n} محادثات"),
+            (false, 0) => "No results".to_owned(),
+            (false, 1) => "One conversation".to_owned(),
+            (false, n) => format!("{n} conversations"),
+        }
+    }
+
+    /// Whether a conversation matches the query: the title and the preview, ignoring case and
+    /// Arabic diacritics.
+    fn matches(&self, thread: &unified_core::inbox::ThreadSummary) -> bool {
+        let query = normalise(&self.query);
+        if query.is_empty() {
+            return true;
+        }
+        let title = thread
+            .peer_name
+            .clone()
+            .unwrap_or_else(|| thread.peer_id.clone());
+        let preview = format::preview(thread.last_text.as_deref());
+        normalise(&title).contains(&query) || normalise(&preview).contains(&query)
+    }
+
     pub fn thread_rows(&self) -> Vec<ThreadRow> {
         let now = Utc::now();
         self.threads
             .iter()
+            .filter(|thread| self.matches(thread))
             .filter(|thread| !thread.archived)
             .filter(|thread| match self.folder.as_str() {
                 "all" => true,
@@ -652,4 +699,24 @@ fn reads_rtl(title: &str, preview: &str) -> bool {
         }
     }
     false
+}
+
+/// Fold a string for searching: lower case, Arabic diacritics removed, and the letter variants
+/// that people type interchangeably folded together.
+///
+/// Arabic search fails for one reason more than any other: the same word is written with أ, إ, آ or
+/// ا, with or without its harakat, and with ة or ه at the end. Folding those means a query typed
+/// without diacritics still finds a name stored with them, which is how people actually type.
+fn normalise(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\u{064B}'..='\u{0652}' | '\u{0670}' | '\u{06D6}'..='\u{06ED}' => continue,
+            '\u{0623}' | '\u{0625}' | '\u{0622}' => out.push('\u{0627}'),
+            '\u{0649}' => out.push('\u{064A}'),
+            '\u{0629}' => out.push('\u{0647}'),
+            other => out.extend(other.to_lowercase()),
+        }
+    }
+    out
 }
