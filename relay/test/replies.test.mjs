@@ -170,3 +170,34 @@ test('a human send without a reply target still works, as it always did', async 
   assert.equal(sent.status, 200);
   assert.equal(rows(env, 'SELECT * FROM replies').length, 0);
 });
+
+test('a human answer supersedes the pending draft for that message', async () => {
+  const env = makeEnv();
+  const { first } = await paired(env, 'pn-reply-supersede');
+  const seq = await inbound(env, 'pn-reply-supersede');
+
+  const draft = await callJson(env, `/v1/accounts/${first.account.id}/drafts`, {
+    method: 'POST',
+    headers: bearer(first.device_token),
+    body: JSON.stringify({
+      reply_to_seq: seq,
+      reply_kind: 'text',
+      body: 'draft the agent proposed',
+      model_id: 'qwen2.5-7b-instruct-q4_k_m',
+      model_sha256: 'b'.repeat(64),
+      prompt_version: 'draft-v1',
+      kb_version: 'kb-1',
+    }),
+  });
+  assert.equal(draft.status, 200);
+
+  const human = await callJson(env, `/v1/accounts/${first.account.id}/messages`, {
+    method: 'POST',
+    headers: bearer(first.device_token),
+    body: JSON.stringify(outboundBody(seq)),
+  });
+  assert.equal(human.status, 200);
+
+  const stored = rows(env, 'SELECT status FROM drafts')[0];
+  assert.equal(stored.status, 'superseded');
+});

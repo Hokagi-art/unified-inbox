@@ -23,6 +23,7 @@ import {
   setDeviceCursor,
   setDeviceKeyVersion,
   setReplyOutbound,
+  supersedePendingDrafts,
 } from '../store.js';
 
 /** Longest identifier the relay will store from a request body. */
@@ -266,6 +267,11 @@ export async function pushOutboundRoute(
 
   if (replyClaimed && seq > 0) {
     await setReplyOutbound(env.DB, accountId, replyToSeq!, seq);
+  }
+  // A person answering by hand leaves nothing to approve: the draft on their screen is superseded,
+  // so it cannot sit there looking actionable after the customer already has an answer.
+  if (origin === 'human' && replyToSeq !== null) {
+    await supersedePendingDrafts(env.DB, accountId, replyToSeq);
   }
 
   return jsonResponse({ seq, duplicate: seq === 0, client_ref: clientRef });

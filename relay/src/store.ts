@@ -732,3 +732,19 @@ export async function findDraft(db: D1Database, accountId: string, id: string): 
     .bind(accountId, id)
     .first<DraftRow>();
 }
+
+/** Mark any pending draft for an inbound message as superseded. Used when a human answers by hand. */
+export async function supersedePendingDrafts(
+  db: D1Database,
+  accountId: string,
+  replyToSeq: number,
+): Promise<number> {
+  const result = await db
+    .prepare(
+      `UPDATE drafts SET status = 'superseded'
+        WHERE account_id = ?1 AND reply_to_seq = ?2 AND status = 'pending_approval'`,
+    )
+    .bind(accountId, replyToSeq)
+    .run();
+  return result.meta.changes ?? 0;
+}
