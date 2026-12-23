@@ -484,6 +484,7 @@ export component AppWindow inherits Window {
                             font-family: Theme.font-display-family;
                             font-weight: 700;
                             vertical-alignment: center;
+                            horizontal-alignment: root.rtl ? right : left;
                             overflow: elide;
                             horizontal-stretch: 1;
                         }
@@ -493,6 +494,7 @@ export component AppWindow inherits Window {
                             font-size: Theme.font-small;
                             font-family: Theme.font-text-family;
                             vertical-alignment: center;
+                            horizontal-alignment: root.rtl ? right : left;
                             overflow: elide;
                             horizontal-stretch: 1;
                         }
@@ -595,6 +597,10 @@ export component AppWindow inherits Window {
                     height: parent.height;
                     content-width: pills.preferred-width;
                     content-height: parent.height;
+                    // The strip scrolls, but a scrollbar under it reads as a second, broken row of
+                    // pills; the cut-off pill at the edge is the affordance.
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: always-off;
 
                     pills := HorizontalLayout {
                         padding-left: Theme.pad;

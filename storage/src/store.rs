@@ -59,6 +59,17 @@ pub struct OutboundRecord {
     pub attempts: u32,
 }
 
+/// One of the person's own folders.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderRecord {
+    /// Local id.
+    pub id: String,
+    /// The name the person gave it.
+    pub name: String,
+    /// Where it sits in the strip, after the two fixed views.
+    pub position: i64,
+}
+
 /// One outbox row as the UI sees it: what it is doing and why it stopped, without its body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutboxRow {
@@ -980,6 +991,129 @@ impl Store {
             )
             .map_err(map_sql)?;
         Ok(deleted)
+    }
+
+    /// The person's own folders, in strip order.
+    ///
+    /// The two fixed views (All and Unread) are not rows here: they are not editable or deletable,
+    /// so they live in code and never in the database.
+    pub fn folders(&self) -> Result<Vec<FolderRecord>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare("SELECT id, name, position FROM folders ORDER BY position ASC, created_at ASC")
+            .map_err(map_sql)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(FolderRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    position: row.get(2)?,
+                })
+            })
+            .map_err(map_sql)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(map_sql)
+    }
+
+    /// Create a folder at the end of the strip.
+    pub fn create_folder(&self, name: &str) -> Result<String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::InvalidPayload("a folder needs a name".to_owned()));
+        }
+        let id = format!("folder-{}", uuid::Uuid::new_v4());
+        let now = enc_time(Utc::now());
+        let position: i64 = self
+            .db
+            .connection()
+            .query_row(
+                "SELECT COALESCE(MAX(position), 0) + 1 FROM folders",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(map_sql)?;
+        self.db
+            .connection()
+            .execute(
+                "INSERT INTO folders (id, name, position, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?4)",
+                params![id, name, position, now],
+            )
+            .map_err(map_sql)?;
+        Ok(id)
+    }
+
+    /// Rename a folder.
+    pub fn rename_folder(&self, id: &str, name: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::InvalidPayload("a folder needs a name".to_owned()));
+        }
+        self.db
+            .connection()
+            .execute(
+                "UPDATE folders SET name = ?2, updated_at = ?3 WHERE id = ?1",
+                params![id, name, enc_time(Utc::now())],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Delete a folder. Its memberships go with it; the conversations do not.
+    pub fn delete_folder(&self, id: &str) -> Result<()> {
+        self.db
+            .connection()
+            .execute("DELETE FROM folders WHERE id = ?1", params![id])
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Put a conversation in a folder, or leave it where it is when it is already there.
+    pub fn assign_thread(&self, folder_id: &str, thread: &ThreadId) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "INSERT INTO thread_folders (folder_id, thread_id, added_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (folder_id, thread_id) DO NOTHING",
+                params![folder_id, thread.as_str(), enc_time(Utc::now())],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Take a conversation out of a folder.
+    pub fn unassign_thread(&self, folder_id: &str, thread: &ThreadId) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "DELETE FROM thread_folders WHERE folder_id = ?1 AND thread_id = ?2",
+                params![folder_id, thread.as_str()],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Which folders each conversation is in, keyed by thread id.
+    ///
+    /// One query rather than one per row: the strip needs every conversation's memberships at once
+    /// to count them, and a query per thread is what makes a list slow.
+    pub fn folder_memberships(&self) -> Result<std::collections::HashMap<String, Vec<String>>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare("SELECT thread_id, folder_id FROM thread_folders")
+            .map_err(map_sql)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(map_sql)?;
+        let mut out: std::collections::HashMap<String, Vec<String>> =
+            std::collections::HashMap::new();
+        for row in rows {
+            let (thread, folder) = row.map_err(map_sql)?;
+            out.entry(thread).or_default().push(folder);
+        }
+        Ok(out)
     }
 
     /// Counts for the settings screen.

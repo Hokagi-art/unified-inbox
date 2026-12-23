@@ -39,6 +39,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "platform_read_receipts",
         sql: include_str!("../migrations/0004_platform_read_receipts.sql"),
     },
+    Migration {
+        version: 5,
+        name: "folders",
+        sql: include_str!("../migrations/0005_folders.sql"),
+    },
 ];
 
 /// The newest schema version this build knows.

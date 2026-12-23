@@ -62,6 +62,9 @@ pub struct AppState {
     pub selected: Option<ThreadId>,
     /// Which folder the strip has selected: "all", or an account id.
     pub folder: String,
+    /// Which folders each conversation is in, refreshed on every reload so filtering the list does
+    /// not query the database once per row.
+    pub memberships: std::collections::HashMap<String, Vec<String>>,
     /// True when the interface language reads right to left, which is what picks the strip's
     /// "All" label and the status line's words.
     pub rtl: bool,
@@ -114,6 +117,7 @@ impl AppState {
             threads: Vec::new(),
             selected: None,
             folder: "all".to_owned(),
+            memberships: std::collections::HashMap::new(),
             rtl,
             system_dark: false,
             data_dir,
@@ -164,6 +168,7 @@ impl AppState {
 
     /// Reload the thread list from the database.
     pub fn reload(&mut self) -> Result<(), AppError> {
+        self.memberships = self.store.folder_memberships().unwrap_or_default();
         self.threads = self.store.threads(None)?;
         Ok(())
     }
@@ -203,7 +208,14 @@ impl AppState {
                 // The second fixed view: conversations with something unread. It cannot be edited
                 // or deleted, and it is not a folder of his.
                 "unread" => thread.unread > 0,
-                account_id => thread.account.account_id.as_str() == account_id,
+                folder_or_account => {
+                    if let Some(folders) = self.memberships.get(thread.id.as_str()) {
+                        if folders.iter().any(|id| id == folder_or_account) {
+                            return true;
+                        }
+                    }
+                    thread.account.account_id.as_str() == folder_or_account
+                }
             })
             .map(|thread| {
                 let channel = self
@@ -309,9 +321,16 @@ impl AppState {
     /// The letter on the header's account avatar: the first linked account, or a dot when there is
     /// none, which reads as "you have nothing here yet" without another icon.
     pub fn account_initial(&self) -> String {
+        // The first account by id, not whichever the hash map hands over first: the header's letter
+        // must not change between two launches of the same install.
         self.sessions
             .values()
-            .next()
+            .min_by(|a, b| {
+                a.account
+                    .account_id
+                    .as_str()
+                    .cmp(b.account.account_id.as_str())
+            })
             .map(|session| {
                 self.store
                     .account(&session.account.account_id)
@@ -347,6 +366,28 @@ impl AppState {
             unread: 0,
             selected: self.folder == "unread",
         });
+
+        // His own folders, after the two fixed views.
+        let memberships = self.store.folder_memberships().unwrap_or_default();
+        for folder in self.store.folders().unwrap_or_default() {
+            let mine: Vec<&ThreadSummary> = live
+                .iter()
+                .filter(|thread| {
+                    memberships
+                        .get(thread.id.as_str())
+                        .map(|folders| folders.iter().any(|id| id == &folder.id))
+                        .unwrap_or(false)
+                })
+                .copied()
+                .collect();
+            pills.push(FolderPill {
+                id: folder.id.clone().into(),
+                name: folder.name.into(),
+                total: mine.len() as i32,
+                unread: mine.iter().filter(|thread| thread.unread > 0).count() as i32,
+                selected: self.folder == folder.id,
+            });
+        }
 
         for session in self.sessions.values() {
             let account_id = session.account.account_id.as_str();
