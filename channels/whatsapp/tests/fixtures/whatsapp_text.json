@@ -1,0 +1,35 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "201000000000",
+              "phone_number_id": "123456123456"
+            },
+            "contacts": [
+              {
+                "profile": { "name": "Ahmed" },
+                "wa_id": "201000000000"
+              }
+            ],
+            "messages": [
+              {
+                "from": "201000000000",
+                "id": "wamid.TESTTEXT",
+                "timestamp": "1766400000",
+                "type": "text",
+                "text": { "body": "hello from the fixture" }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

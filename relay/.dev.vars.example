@@ -1,0 +1,17 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+# Every value below is a placeholder. Generate your own:
+#   MASTER_KEY:     openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
+#   BOOTSTRAP_TOKEN and the rest: openssl rand -hex 32
+
+MASTER_KEY=REPLACE_WITH_32_BYTES_BASE64URL
+BOOTSTRAP_TOKEN=REPLACE_WITH_A_LONG_RANDOM_TOKEN
+
+# Meta app (WhatsApp, Messenger, Instagram all share one Meta app secret).
+META_APP_SECRET=REPLACE_WITH_META_APP_SECRET
+META_VERIFY_TOKEN=REPLACE_WITH_THE_VERIFY_TOKEN_YOU_TYPED_INTO_META
+
+# Telegram: the secret_token you pass to setWebhook.
+TELEGRAM_WEBHOOK_SECRET=REPLACE_WITH_TELEGRAM_SECRET_TOKEN
+
+# TikTok: the app secret from the developer portal.
+TIKTOK_APP_SECRET=REPLACE_WITH_TIKTOK_APP_SECRET

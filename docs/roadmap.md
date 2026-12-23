@@ -1,0 +1,67 @@
+# Roadmap
+
+## Milestone 1: repository, core, relay, docs (done)
+
+Done in this milestone:
+
+- Cargo workspace with `core`, `crypto`, `storage`, `relay-client` and five channel crates.
+- Domain model, `Channel` trait, inbox thread model, sync cursor, outbound quota, theme selection.
+- XChaCha20-Poly1305 and AES-256-GCM envelopes, HKDF subkeys, versioned device key ring, pairing wrap.
+- SQLite schema with forward migrations, repositories, at-rest plan.
+- Cloudflare Worker: five webhook routes, pairing, encrypted store with TTL, per-account key envelopes,
+  device list, revocation with key rotation, cursor sync. Typechecked and unit tested against SQLite.
+- Design token layer with five themes, validated for WCAG contrast.
+- Docs: architecture, security model, multi-device sync, relay API, five channel runbooks.
+
+Not done, and deliberately not claimed:
+
+- The Rust workspace has not been compiled. Expect small compile errors on the first `cargo check`.
+- No cross-language envelope vector yet, so Rust and TypeScript interop is unproven.
+- No Android app.
+
+## Milestone 2: the Android app (this one)
+
+Written, not built: there is no Android SDK, NDK or Gradle in the environment this was written in,
+so no APK exists yet. See `android/README.md` and `docs/verification.md`.
+
+- Rust UI with Slint, not Kotlin with Compose. The app is a thin shell over the same crates the
+  relay and the tests use, so there is no FFI bridge to maintain.
+- Six screens: unified inbox, thread with send, accounts with per-channel add flows, pairing
+  (show and join), settings with a theme picker, device list with revoke.
+- Theming is a first-class layer: `design/tokens.json` plus five presets in `design/themes/`, all
+  applied through one Slint global. No colour is hard-coded in a screen.
+- Multi-device fan-out end to end: one account key, N devices, per-device key wrap, key rotation on
+  revoke, and a per-device sync cursor so a device that was offline catches up.
+- Send from the device through the channel adapters, with the outbox written before the network
+  call so a dead process does not lose the message.
+
+Still open in this milestone:
+
+- Keystore wrapping for the vault key (needs a JNI call or a small Kotlin shim).
+- Media: the adapters parse attachments, the UI shows text only.
+- A first real build: `cargo ndk` + Gradle, then an emulator run.
+
+## Milestone 3: notifications and reach
+
+- Push: Web Push from the Worker, or FCM through a thin endpoint. A push carries only an account id and
+  a sequence, never content.
+- Background sync on Android with WorkManager, respecting Doze.
+- Search: local FTS over the decrypted database, since the relay has no plaintext index.
+- Per-app provider secrets: today one `META_APP_SECRET` and one `TELEGRAM_WEBHOOK_SECRET` cover the
+  deployment. Multi-tenant needs secrets per account, stored encrypted.
+
+## Milestone 4: trust and polish
+
+- Stream integrity: devices sign the events they publish and verify each other's, so a malicious relay
+  cannot silently drop or inject. This is the real fix for the relay's trust position.
+- Master key rotation: re-wrap every account key without downtime.
+- TDLib polish: media, groups, edit and delete updates, session management in the UI.
+- Accessibility pass over the token layer: dynamic type, reduced motion, screen reader labels.
+- iOS: the core is portable; the relay and the crypto do not care about the client.
+
+## Non-goals
+
+- End to end encryption for Meta and TikTok channels. It is not possible while those platforms read
+  the messages.
+- Unofficial WhatsApp or Instagram libraries. The account ban risk is not worth it.
+- A hosted service. This is a repo a person runs for their own accounts.

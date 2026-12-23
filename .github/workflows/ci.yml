@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust workspace (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup component add rustfmt clippy
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.toml') }}
+      # The sources were written without a Rust toolchain, so run `cargo fmt --all` once in a
+      # local checkout before the first push; see docs/verification.md.
+      - name: cargo fmt
+        run: cargo fmt --all -- --check
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: cargo test
+        run: cargo test --workspace
+
+  worker:
+    name: Cloudflare Worker (typecheck, tests, D1 migrations)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install
+      - name: Typecheck and build
+        run: npm run build
+      - name: Unit tests
+        # These apply the real migrations to an in-memory SQLite database and exercise the SQL.
+        run: npm test
+
+  design-tokens:
+    name: Design tokens (schema and contrast)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate themes
+        run: node design/validate-themes.mjs --verbose
+
+  android-apk:
+    name: Android APK (needs secrets)
+    # The Android client is milestone 2 and lives in android/. This job stays off until the
+    # repository variable ENABLE_ANDROID_BUILD is set to "true" and the signing secrets below
+    # exist. It is deliberately gated instead of failing red on every push.
+    #
+    # The app is a Rust cdylib plus a manifest: cargo-ndk builds the .so files, Gradle packages
+    # them. Nothing here has been run yet; see docs/verification.md.
+    if: ${{ vars.ENABLE_ANDROID_BUILD == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "ndk;27.0.12077973" "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Rust targets
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - name: Decode signing keystore
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/keystore.jks
+      - name: Build the native libraries
+        # android/ is outside the root Cargo workspace on purpose, so name its manifest.
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build --release --manifest-path android/Cargo.toml
+      - name: Build the APK
+        working-directory: android
+        run: |
+          gradle --no-daemon :app:assembleRelease \
+            -Pandroid.injected.signing.store.file="$PWD/keystore.jks" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unified-inbox-release-apk
+          path: android/app/build/outputs/apk/release/*.apk

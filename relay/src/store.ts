@@ -1,0 +1,420 @@
+/**
+ * Every SQL statement the relay runs.
+ *
+ * D1 has no transactions across statements, so each write here is a single statement or a
+ * `batch`, and the sequence number for a message is assigned inside the INSERT itself.
+ */
+
+import type { ChannelName } from './events.js';
+
+/** One account. */
+export interface AccountRow {
+  id: string;
+  channel: ChannelName;
+  external_id: string;
+  display_name: string;
+  key_version: number;
+  retention_hours: number;
+  created_at: string;
+}
+
+/** One account key version, wrapped under the master key. */
+export interface AccountKeyRow {
+  account_id: string;
+  key_version: number;
+  key_envelope: string;
+  created_at: string;
+  retire_at: string | null;
+}
+
+/** One paired device. */
+export interface DeviceRow {
+  id: string;
+  account_id: string;
+  label: string;
+  platform: string;
+  token_hash: string;
+  key_version: number;
+  last_seq: number;
+  revoked: number;
+  created_at: string;
+  last_seen_at: string | null;
+}
+
+/** One pairing ticket. */
+export interface PairingRow {
+  id: string;
+  account_id: string;
+  secret_hash: string;
+  device_label: string;
+  key_version: number;
+  created_at: string;
+  expires_at: string;
+  claimed_at: string | null;
+  claimed_device_id: string | null;
+}
+
+/** One stored message. */
+export interface MessageRow {
+  account_id: string;
+  seq: number;
+  kind: string;
+  dedupe_key: string;
+  provider_message_id: string;
+  conversation_id: string;
+  direction: string;
+  key_version: number;
+  envelope: string;
+  received_at: string;
+  expires_at: string;
+}
+
+/** Find an account by the provider's own id for it. */
+export async function findAccountByExternalId(
+  db: D1Database,
+  channel: ChannelName,
+  externalId: string,
+): Promise<AccountRow | null> {
+  return db
+    .prepare('SELECT * FROM accounts WHERE channel = ?1 AND external_id = ?2')
+    .bind(channel, externalId)
+    .first<AccountRow>();
+}
+
+/** Every account on one channel, for webhooks that do not name the account. */
+export async function listAccountsByChannel(
+  db: D1Database,
+  channel: ChannelName,
+): Promise<AccountRow[]> {
+  const result = await db
+    .prepare('SELECT * FROM accounts WHERE channel = ?1 ORDER BY created_at ASC')
+    .bind(channel)
+    .all<AccountRow>();
+  return result.results ?? [];
+}
+
+/** Find an account by the app's id. */
+export async function findAccount(db: D1Database, id: string): Promise<AccountRow | null> {
+  return db.prepare('SELECT * FROM accounts WHERE id = ?1').bind(id).first<AccountRow>();
+}
+
+/** Create an account. */
+export async function insertAccount(db: D1Database, account: AccountRow): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO accounts (id, channel, external_id, display_name, key_version, retention_hours, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+    )
+    .bind(
+      account.id,
+      account.channel,
+      account.external_id,
+      account.display_name,
+      account.key_version,
+      account.retention_hours,
+      account.created_at,
+    )
+    .run();
+}
+
+/** Store a wrapped account key version. */
+export async function insertAccountKey(db: D1Database, key: AccountKeyRow): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO account_keys (account_id, key_version, key_envelope, created_at, retire_at)
+       VALUES (?1, ?2, ?3, ?4, ?5)`,
+    )
+    .bind(key.account_id, key.key_version, key.key_envelope, key.created_at, key.retire_at)
+    .run();
+}
+
+/** One key version. */
+export async function findAccountKey(
+  db: D1Database,
+  accountId: string,
+  version: number,
+): Promise<AccountKeyRow | null> {
+  return db
+    .prepare('SELECT * FROM account_keys WHERE account_id = ?1 AND key_version = ?2')
+    .bind(accountId, version)
+    .first<AccountKeyRow>();
+}
+
+/** The active key version of an account. */
+export async function findActiveAccountKey(
+  db: D1Database,
+  account: AccountRow,
+): Promise<AccountKeyRow | null> {
+  return findAccountKey(db, account.id, account.key_version);
+}
+
+/** Point the account at a new key version. */
+export async function setAccountKeyVersion(
+  db: D1Database,
+  accountId: string,
+  version: number,
+): Promise<void> {
+  await db
+    .prepare('UPDATE accounts SET key_version = ?2 WHERE id = ?1')
+    .bind(accountId, version)
+    .run();
+}
+
+/** Store a device. */
+export async function insertDevice(db: D1Database, device: DeviceRow): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO devices (id, account_id, label, platform, token_hash, key_version, last_seq,
+                            revoked, created_at, last_seen_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+    )
+    .bind(
+      device.id,
+      device.account_id,
+      device.label,
+      device.platform,
+      device.token_hash,
+      device.key_version,
+      device.last_seq,
+      device.revoked,
+      device.created_at,
+      device.last_seen_at,
+    )
+    .run();
+}
+
+/** A device by the hash of its bearer token. */
+export async function findDeviceByTokenHash(
+  db: D1Database,
+  tokenHash: string,
+): Promise<DeviceRow | null> {
+  return db
+    .prepare('SELECT * FROM devices WHERE token_hash = ?1')
+    .bind(tokenHash)
+    .first<DeviceRow>();
+}
+
+/** One device by id. */
+export async function findDevice(db: D1Database, id: string): Promise<DeviceRow | null> {
+  return db.prepare('SELECT * FROM devices WHERE id = ?1').bind(id).first<DeviceRow>();
+}
+
+/** Every device of an account, including revoked ones so the UI can show them. */
+export async function listDevices(db: D1Database, accountId: string): Promise<DeviceRow[]> {
+  const result = await db
+    .prepare('SELECT * FROM devices WHERE account_id = ?1 ORDER BY created_at ASC')
+    .bind(accountId)
+    .all<DeviceRow>();
+  return result.results ?? [];
+}
+
+/** Mark a device revoked. Its token stops working immediately. */
+export async function revokeDevice(
+  db: D1Database,
+  accountId: string,
+  deviceId: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare('UPDATE devices SET revoked = 1 WHERE account_id = ?1 AND id = ?2')
+    .bind(accountId, deviceId)
+    .run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
+/** Record how far a device has read. */
+export async function setDeviceCursor(
+  db: D1Database,
+  deviceId: string,
+  seq: number,
+  seenAt: string,
+): Promise<void> {
+  await db
+    .prepare('UPDATE devices SET last_seq = ?2, last_seen_at = ?3 WHERE id = ?1')
+    .bind(deviceId, seq, seenAt)
+    .run();
+}
+
+/** Note that a device called in. */
+export async function touchDevice(db: D1Database, deviceId: string, seenAt: string): Promise<void> {
+  await db
+    .prepare('UPDATE devices SET last_seen_at = ?2 WHERE id = ?1')
+    .bind(deviceId, seenAt)
+    .run();
+}
+
+/** Record the key version a device now holds. */
+export async function setDeviceKeyVersion(
+  db: D1Database,
+  deviceId: string,
+  version: number,
+): Promise<void> {
+  await db
+    .prepare('UPDATE devices SET key_version = ?2 WHERE id = ?1')
+    .bind(deviceId, version)
+    .run();
+}
+
+/** Store a pairing ticket. */
+export async function insertPairing(db: D1Database, pairing: PairingRow): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO pairings (id, account_id, secret_hash, device_label, key_version, created_at,
+                             expires_at, claimed_at, claimed_device_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, NULL)`,
+    )
+    .bind(
+      pairing.id,
+      pairing.account_id,
+      pairing.secret_hash,
+      pairing.device_label,
+      pairing.key_version,
+      pairing.created_at,
+      pairing.expires_at,
+    )
+    .run();
+}
+
+/** One pairing ticket. */
+export async function findPairing(db: D1Database, id: string): Promise<PairingRow | null> {
+  return db.prepare('SELECT * FROM pairings WHERE id = ?1').bind(id).first<PairingRow>();
+}
+
+/**
+ * Claim a pairing ticket.
+ *
+ * The `claimed_at IS NULL` predicate is what makes a ticket single use: two devices racing for
+ * the same QR code produce one winner and one `changes = 0`.
+ */
+export async function claimPairing(
+  db: D1Database,
+  id: string,
+  deviceId: string,
+  deviceLabel: string,
+  claimedAt: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE pairings SET claimed_at = ?2, claimed_device_id = ?3, device_label = ?4
+        WHERE id = ?1 AND claimed_at IS NULL`,
+    )
+    .bind(id, claimedAt, deviceId, deviceLabel)
+    .run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
+/** Append a sealed event to an account's stream. Returns the sequence, or 0 for a duplicate. */
+export async function appendMessage(
+  db: D1Database,
+  message: Omit<MessageRow, 'seq'>,
+): Promise<number> {
+  const result = await db
+    .prepare(
+      `INSERT INTO messages (account_id, seq, kind, dedupe_key, provider_message_id,
+                             conversation_id, direction, key_version, envelope, received_at, expires_at)
+       SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+         FROM messages WHERE account_id = ?1
+       ON CONFLICT (account_id, dedupe_key) DO NOTHING`,
+    )
+    .bind(
+      message.account_id,
+      message.kind,
+      message.dedupe_key,
+      message.provider_message_id,
+      message.conversation_id,
+      message.direction,
+      message.key_version,
+      message.envelope,
+      message.received_at,
+      message.expires_at,
+    )
+    .run();
+
+  // A duplicate is reported by `changes = 0`, not by the seq lookup below, because a retried
+  // delivery finds the row that is already there.
+  if ((result.meta.changes ?? 0) === 0) return 0;
+
+  const row = await db
+    .prepare('SELECT seq FROM messages WHERE account_id = ?1 AND dedupe_key = ?2')
+    .bind(message.account_id, message.dedupe_key)
+    .first<{ seq: number }>();
+  return row?.seq ?? 0;
+}
+
+/** Messages after a sequence, oldest first. */
+export async function listMessages(
+  db: D1Database,
+  accountId: string,
+  afterSeq: number,
+  limit: number,
+): Promise<MessageRow[]> {
+  const result = await db
+    .prepare(
+      `SELECT * FROM messages WHERE account_id = ?1 AND seq > ?2 ORDER BY seq ASC LIMIT ?3`,
+    )
+    .bind(accountId, afterSeq, limit)
+    .all<MessageRow>();
+  return result.results ?? [];
+}
+
+/** The newest sequence an account has. */
+export async function newestSeq(db: D1Database, accountId: string): Promise<number> {
+  const row = await db
+    .prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM messages WHERE account_id = ?1')
+    .bind(accountId)
+    .first<{ seq: number }>();
+  return row?.seq ?? 0;
+}
+
+/** Delete expired messages. Returns how many rows went. */
+export async function deleteExpiredMessages(db: D1Database, now: string): Promise<number> {
+  const result = await db
+    .prepare('DELETE FROM messages WHERE expires_at <= ?1')
+    .bind(now)
+    .run();
+  return result.meta.changes ?? 0;
+}
+
+/** Delete expired pairing tickets. */
+export async function deleteExpiredPairings(db: D1Database, now: string): Promise<number> {
+  const result = await db.prepare('DELETE FROM pairings WHERE expires_at <= ?1').bind(now).run();
+  return result.meta.changes ?? 0;
+}
+
+/**
+ * Drop key versions whose messages are all gone.
+ *
+ * A version is retired only when nothing is stored under it and it is not the active version,
+ * which keeps a device that has not synced yet from losing the ability to read its backlog.
+ */
+export async function retireUnusedKeys(db: D1Database, now: string): Promise<number> {
+  const result = await db
+    .prepare(
+      `DELETE FROM account_keys
+        WHERE retire_at IS NOT NULL AND retire_at <= ?1
+          AND key_version <> (SELECT key_version FROM accounts WHERE accounts.id = account_keys.account_id)
+          AND NOT EXISTS (
+            SELECT 1 FROM messages
+             WHERE messages.account_id = account_keys.account_id
+               AND messages.key_version = account_keys.key_version
+          )`,
+    )
+    .bind(now)
+    .run();
+  return result.meta.changes ?? 0;
+}
+
+/** Mark old key versions as ready to retire once their messages expire. */
+export async function scheduleKeyRetirement(
+  db: D1Database,
+  accountId: string,
+  olderThan: number,
+  retireAt: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE account_keys SET retire_at = ?3
+        WHERE account_id = ?1 AND key_version < ?2 AND retire_at IS NULL`,
+    )
+    .bind(accountId, olderThan, retireAt)
+    .run();
+}

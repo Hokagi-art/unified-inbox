@@ -1,0 +1,224 @@
+//! Wire types for the relay API.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use unified_core::sync::DevicePlatform;
+use unified_core::{AccountId, DeviceId, SyncCursor, WebhookEvent};
+use unified_crypto::SealedEnvelope;
+
+/// A pairing ticket, created on a device that already has the account key.
+///
+/// The secret is shown once and encoded in the QR code. The relay stores only its hash.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingTicket {
+    /// Relay side id of the pairing attempt.
+    pub pairing_id: String,
+    /// Single use secret, base64url.
+    pub pairing_secret: String,
+    /// When the ticket stops working.
+    pub expires_at: DateTime<Utc>,
+    /// The exact string to encode in the QR code.
+    pub qr_payload: String,
+}
+
+/// What a new device sends to claim a pairing ticket.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingClaim {
+    /// The pairing id from the QR code.
+    pub pairing_id: String,
+    /// The secret from the QR code.
+    pub pairing_secret: String,
+    /// How the device describes itself.
+    pub device: DeviceRegistration,
+}
+
+/// How a device describes itself while pairing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceRegistration {
+    /// Label the user sees, for example "Pixel 8".
+    pub label: String,
+    /// Platform.
+    pub platform: DevicePlatform,
+}
+
+/// The account a device joined, as the relay describes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairedAccount {
+    /// The app's account id.
+    pub id: AccountId,
+    /// Which network.
+    pub channel: unified_core::ChannelId,
+    /// The provider's id for the account.
+    pub external_id: String,
+    /// Label the user sees.
+    pub display_name: String,
+    /// Active key version.
+    pub key_version: u32,
+}
+
+/// What the relay returns after creating an account and its first device.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BootstrapResult {
+    /// The new account.
+    pub account: PairedAccount,
+    /// The first device.
+    pub device_id: DeviceId,
+    /// Its bearer token. Shown once.
+    pub device_token: String,
+    /// Which account key version the sealed key is.
+    pub key_version: u32,
+    /// The account key, sealed under the device token.
+    pub sealed_key: SealedEnvelope,
+}
+
+/// What the relay returns after a successful claim.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PairingResult {
+    /// Relay issued device id.
+    pub device_id: DeviceId,
+    /// Bearer token for this device. Shown once, stored in the Android keystore.
+    pub device_token: String,
+    /// Which account key version the sealed key is.
+    pub key_version: u32,
+    /// The account key, sealed under the pairing secret.
+    pub sealed_key: SealedEnvelope,
+    /// The account this device just joined.
+    pub account: PairedAccount,
+}
+
+/// One stored message as the relay hands it out.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StoredMessage {
+    /// Per-account sequence number.
+    pub seq: u64,
+    /// When the relay stored it.
+    pub received_at: DateTime<Utc>,
+    /// Which account key version opens it.
+    pub key_version: u32,
+    /// The sealed payload.
+    pub envelope: SealedEnvelope,
+}
+
+impl StoredMessage {
+    /// Open the payload with a device key ring.
+    ///
+    /// The plaintext is the relay's normalized event, which is the serde form of
+    /// [`unified_core::WebhookEvent`], so a device gets a message, a status or a reaction out of
+    /// one call.
+    pub fn open(
+        &self,
+        keyring: &unified_crypto::DeviceKeyRing,
+    ) -> unified_core::Result<WebhookEvent> {
+        let plaintext = keyring.open(crate::client::MESSAGE_CONTEXT, &self.envelope)?;
+        Ok(serde_json::from_slice(&plaintext)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use unified_core::domain::{AccountRef, ChannelId, Direction, Message};
+    use unified_core::ids::{ConversationId, MessageId};
+
+    fn account() -> AccountRef {
+        AccountRef::new(ChannelId::WhatsApp, AccountId::new("acc"), "pn-1")
+    }
+
+    #[test]
+    fn a_message_event_uses_the_relay_wire_shape() {
+        let message = Message::inbound(account(), ConversationId::new("peer-1"), "peer-1")
+            .with_provider_id("wamid.1")
+            .with_text("hello");
+        let event = WebhookEvent::Message(message.clone());
+
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["kind"], "message");
+        assert_eq!(json["event"]["text"], "hello");
+        assert_eq!(json["event"]["direction"], "inbound");
+        assert_eq!(json["event"]["account"]["channel"], "whatsapp");
+        assert!(json["event"]["peer_name"].is_null());
+
+        let back: WebhookEvent = serde_json::from_value(json).unwrap();
+        assert_eq!(back, event);
+    }
+
+    #[test]
+    fn status_and_reaction_events_use_the_same_tag() {
+        let status = unified_core::StatusUpdate {
+            account: account(),
+            provider_message_id: "wamid.1".to_owned(),
+            status: unified_core::DeliveryStatus::Delivered,
+            at: chrono::Utc::now(),
+            error: None,
+        };
+        let json = serde_json::to_value(WebhookEvent::Status(status)).unwrap();
+        assert_eq!(json["kind"], "status");
+        assert_eq!(json["event"]["status"], "delivered");
+
+        let reaction = unified_core::Reaction {
+            account: account(),
+            conversation_id: ConversationId::new("peer-1"),
+            provider_message_id: "wamid.1".to_owned(),
+            emoji: Some("👍".to_owned()),
+            removed: false,
+            at: chrono::Utc::now(),
+        };
+        let json = serde_json::to_value(WebhookEvent::Reaction(reaction)).unwrap();
+        assert_eq!(json["kind"], "reaction");
+        assert_eq!(json["event"]["emoji"], "👍");
+        let _ = MessageId::new("unused");
+        let _ = Direction::Inbound;
+    }
+}
+
+/// A page of messages.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SyncResponse {
+    /// Messages after the cursor, oldest first.
+    pub messages: Vec<StoredMessage>,
+    /// The highest sequence in this page, or the cursor if nothing came back.
+    pub next_seq: u64,
+    /// True when more messages are waiting.
+    pub has_more: bool,
+}
+
+impl SyncResponse {
+    /// The cursor to store after this page.
+    pub fn cursor(&self, account: AccountId) -> SyncCursor {
+        SyncCursor {
+            version: SyncCursor::VERSION,
+            account_id: account,
+            seq: self.next_seq,
+            updated_at: Some(Utc::now()),
+        }
+    }
+}
+
+/// One device linked to an account, as the relay reports it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceInfo {
+    /// Relay issued id.
+    pub device_id: DeviceId,
+    /// User visible label.
+    pub label: String,
+    /// Platform.
+    pub platform: DevicePlatform,
+    /// Highest sequence this device has acknowledged.
+    pub last_seq: u64,
+    /// Last time it called the relay.
+    pub last_seen_at: Option<DateTime<Utc>>,
+    /// Revoked devices keep their local copy but receive nothing new.
+    pub revoked: bool,
+    /// Key version the device holds.
+    pub key_version: u32,
+}
+
+/// The account key sealed for one device, after a rotation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KeyEnvelope {
+    /// The new active key version.
+    pub key_version: u32,
+    /// The key, sealed under a key derived from the device's own token.
+    pub sealed_key: SealedEnvelope,
+}

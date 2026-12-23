@@ -1,0 +1,667 @@
+//! The Slint wiring: every callback, every property push, and the background sync loop.
+//!
+//! Rules this file follows:
+//!
+//! - The UI thread never blocks on the network and never holds the state lock while awaiting.
+//! - Slint properties are only written on the UI thread, so background work comes back through
+//!   `slint::invoke_from_event_loop`.
+//! - Every failure becomes a sentence in the status bar, never a panic.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use slint::{ComponentHandle, ModelRc, VecModel};
+
+use unified_core::theme::{ThemeMode, ThemeSelection};
+use unified_core::ThreadId;
+
+use crate::state::{AppError, AppState};
+use crate::vault::Credentials;
+use crate::{outbound, qr, relay, runtime, theme as theme_layer};
+use crate::{AppWindow, ChannelOption, DeviceRow};
+
+/// The screens, matching the `screen` property in `ui/app.slint`.
+const SCREEN_INBOX: i32 = 0;
+const SCREEN_THREAD: i32 = 1;
+const SCREEN_ACCOUNTS: i32 = 2;
+const SCREEN_PAIRING: i32 = 3;
+const SCREEN_SETTINGS: i32 = 4;
+const SCREEN_DEVICES: i32 = 5;
+
+fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppError> {
+    shared
+        .lock()
+        .map_err(|_| AppError::Other("the app state lock is poisoned".to_owned()))
+}
+
+/// Show a message and leave the busy flag alone.
+fn note(ui: &AppWindow, message: impl Into<String>) {
+    ui.set_status_text(message.into().into());
+}
+
+/// Show a message and clear the busy flag: the end of an operation.
+fn finish(ui: &AppWindow, message: impl Into<String>) {
+    note(ui, message);
+    ui.set_busy(false);
+}
+
+/// The account the pairing and devices screens act on: the open thread's account, else the first
+/// linked one.
+fn chosen_account(state: &AppState) -> Option<String> {
+    if let Some(thread) = &state.selected {
+        if let Some(session) = state.session_for_thread(thread) {
+            return Some(session.record.account_id.clone());
+        }
+    }
+    let mut ids: Vec<String> = state.sessions.keys().cloned().collect();
+    ids.sort();
+    ids.into_iter().next()
+}
+
+/// Push everything the screens read from the state.
+fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
+    let (threads, accounts, at_rest, selection, title, system_dark) = {
+        let state = match lock(shared) {
+            Ok(state) => state,
+            Err(error) => {
+                finish(ui, error.to_string());
+                return;
+            }
+        };
+        let title = state
+            .selected
+            .as_ref()
+            .and_then(|thread| {
+                state
+                    .threads
+                    .iter()
+                    .find(|summary| &summary.id == thread)
+                    .map(|summary| {
+                        summary
+                            .peer_name
+                            .clone()
+                            .unwrap_or_else(|| summary.peer_id.clone())
+                    })
+            })
+            .unwrap_or_default();
+        (
+            state.thread_rows(),
+            state.account_rows(),
+            state.at_rest_line(),
+            state.theme(),
+            title,
+            state.system_dark,
+        )
+    };
+
+    ui.set_threads(ModelRc::new(VecModel::from(threads)));
+    ui.set_accounts(ModelRc::new(VecModel::from(accounts)));
+    ui.set_at_rest_text(at_rest.into());
+    ui.set_thread_title(title.into());
+    ui.set_active_theme(selection.theme_id.clone().into());
+    ui.set_theme_mode(theme_layer::mode_index(selection.mode));
+
+    if let Err(error) = theme_layer::apply(ui, &selection, system_dark) {
+        finish(ui, error);
+    }
+}
+
+/// Push the messages of the open thread.
+fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
+    let messages = match lock(shared) {
+        Ok(state) => state.message_rows(),
+        Err(error) => {
+            finish(ui, error.to_string());
+            return;
+        }
+    };
+    ui.set_messages(ModelRc::new(VecModel::from(messages)));
+}
+
+/// The channel picker's entries, with each provider's documented text limit.
+fn channel_options() -> Vec<ChannelOption> {
+    vec![
+        ChannelOption {
+            id: "whatsapp".into(),
+            name: "WhatsApp".into(),
+            note: "Cloud API, business number".into(),
+            max_text: unified_channel_whatsapp::limits::MAX_TEXT_CHARS as i32,
+        },
+        ChannelOption {
+            id: "messenger".into(),
+            name: "Messenger".into(),
+            note: "Page conversations".into(),
+            max_text: unified_channel_messenger::limits::MAX_TEXT_CHARS as i32,
+        },
+        ChannelOption {
+            id: "instagram".into(),
+            name: "Instagram".into(),
+            note: "Professional account DMs".into(),
+            max_text: unified_channel_instagram::limits::MAX_TEXT_CHARS as i32,
+        },
+        ChannelOption {
+            id: "tiktok".into(),
+            name: "TikTok".into(),
+            note: "Business Messaging, access on request".into(),
+            max_text: unified_channel_tiktok::limits::MAX_TEXT_CHARS as i32,
+        },
+        ChannelOption {
+            id: "telegram".into(),
+            name: "Telegram".into(),
+            note: "Bot API".into(),
+            max_text: unified_channel_telegram::limits::MAX_TEXT_CHARS as i32,
+        },
+    ]
+}
+
+fn set_devices(ui: &AppWindow, rows: Vec<DeviceRow>) {
+    ui.set_devices(ModelRc::new(VecModel::from(rows)));
+}
+
+/// Start the app: open the state, build the window, wire the callbacks.
+pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+    let state = Arc::new(Mutex::new(AppState::boot(&data_dir)?));
+    let ui = AppWindow::new()?;
+
+    ui.set_themes(ModelRc::new(VecModel::from(theme_layer::catalog())));
+    ui.set_channels(ModelRc::new(VecModel::from(channel_options())));
+    ui.set_pairing_qr(slint::Image::default());
+    refresh(&ui, &state);
+
+    // --- navigation -----------------------------------------------------------------------
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_open_thread(move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let thread = ThreadId::new(id.to_string());
+            match lock(&shared) {
+                Ok(mut state) => {
+                    state.selected = Some(thread.clone());
+                    if let Err(error) = state.mark_selected_read() {
+                        finish(&ui, error.to_string());
+                    }
+                }
+                Err(error) => finish(&ui, error.to_string()),
+            }
+            refresh_messages(&ui, &shared);
+            refresh(&ui, &shared);
+            ui.set_screen(SCREEN_THREAD);
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_back(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Ok(mut state) = lock(&shared) {
+                state.selected = None;
+            }
+            refresh(&ui, &shared);
+            ui.set_screen(SCREEN_INBOX);
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_open_accounts(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            refresh(&ui, &shared);
+            ui.set_screen(SCREEN_ACCOUNTS);
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_open_pairing(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_pairing_payload("".into());
+            ui.set_pairing_qr(slint::Image::default());
+            ui.set_claim_payload("".into());
+            refresh(&ui, &shared);
+            ui.set_screen(SCREEN_PAIRING);
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_open_settings(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            refresh(&ui, &shared);
+            ui.set_screen(SCREEN_SETTINGS);
+        });
+    }
+
+    // --- sending --------------------------------------------------------------------------
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_send(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let text = ui.get_draft().to_string();
+            if text.trim().is_empty() {
+                return;
+            }
+            let thread = match lock(&shared) {
+                Ok(state) => state.selected.clone(),
+                Err(error) => {
+                    finish(&ui, error.to_string());
+                    return;
+                }
+            };
+            let Some(thread) = thread else {
+                finish(&ui, "Open a conversation first.");
+                return;
+            };
+            ui.set_draft("".into());
+            ui.set_busy(true);
+            note(&ui, "Sending...");
+
+            let weak = weak.clone();
+            let shared = shared.clone();
+            runtime::spawn(async move {
+                let result = outbound::send_text(shared.clone(), thread, text).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok(()) => {
+                            refresh_messages(&ui, &shared);
+                            refresh(&ui, &shared);
+                            finish(&ui, "Sent.");
+                        }
+                        Err(error) => finish(&ui, error.to_string()),
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_mark_read(move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let thread = ThreadId::new(id.to_string());
+            if let Ok(state) = lock(&shared) {
+                if let Err(error) = state.store.mark_read(&thread) {
+                    finish(&ui, error.to_string());
+                    return;
+                }
+            }
+            refresh(&ui, &shared);
+        });
+    }
+
+    // --- accounts -------------------------------------------------------------------------
+
+    {
+        let weak = ui.as_weak();
+        ui.on_select_channel(move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_form_channel(id);
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_add_account(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let channel = ui.get_form_channel().to_string();
+            let external_id = ui.get_form_external_id().trim().to_owned();
+            let display_name = ui.get_form_label().trim().to_owned();
+            let relay_url = ui.get_form_relay_url().trim().to_owned();
+            // One token field, two meanings: on the create path it is the deployment's bootstrap
+            // token, and on the attach path it is the provider token for an account that was
+            // already linked by QR.
+            let token_field = ui.get_form_token().trim().to_owned();
+            let app_secret = ui.get_form_secret().trim().to_owned();
+            let verify_token = ui.get_form_verify().trim().to_owned();
+
+            if external_id.is_empty() {
+                finish(&ui, "Fill in the account id the provider gave you.");
+                return;
+            }
+            let display_name = if display_name.is_empty() {
+                format!("{channel} {external_id}")
+            } else {
+                display_name
+            };
+
+            let credentials = Credentials {
+                channel: channel.clone(),
+                external_id: external_id.clone(),
+                display_name: display_name.clone(),
+                access_token: token_field.clone(),
+                app_secret,
+                verify_token,
+                send_url: String::new(),
+            };
+
+            // Two paths: a new account on the relay, or credentials for one this device already
+            // linked by QR.
+            let existing = lock(&shared).ok().and_then(|state| {
+                state
+                    .sessions
+                    .values()
+                    .find(|session| session.record.credentials.external_id == external_id)
+                    .map(|session| session.record.account_id.clone())
+            });
+
+            if let Some(account_id) = existing {
+                let mut credentials = credentials;
+                credentials.display_name = display_name;
+                let result = relay::attach_credentials(shared.clone(), account_id, credentials);
+                match result {
+                    Ok(()) => {
+                        refresh(&ui, &shared);
+                        finish(&ui, "Credentials saved on this device.");
+                    }
+                    Err(error) => finish(&ui, error.to_string()),
+                }
+                return;
+            }
+
+            if relay_url.is_empty() || !relay_url.starts_with("https://") {
+                finish(&ui, "The relay URL must start with https://");
+                return;
+            }
+            if token_field.is_empty() {
+                finish(&ui, "A bootstrap token is needed to create an account on the relay.");
+                return;
+            }
+
+            ui.set_busy(true);
+            note(&ui, "Creating the account...");
+            let weak = weak.clone();
+            let shared = shared.clone();
+            let label = device_label();
+            runtime::spawn(async move {
+                let result = relay::create_account(
+                    shared.clone(),
+                    relay_url,
+                    token_field,
+                    channel,
+                    external_id,
+                    display_name,
+                    label,
+                )
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok(message) => {
+                            refresh(&ui, &shared);
+                            finish(&ui, message);
+                        }
+                        Err(error) => finish(&ui, error.to_string()),
+                    }
+                });
+            });
+        });
+    }
+
+    // --- pairing --------------------------------------------------------------------------
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_start_pairing(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let account = match lock(&shared) {
+                Ok(state) => chosen_account(&state),
+                Err(error) => {
+                    finish(&ui, error.to_string());
+                    return;
+                }
+            };
+            let Some(account) = account else {
+                finish(&ui, "Link an account on this device first.");
+                return;
+            };
+            ui.set_busy(true);
+            note(&ui, "Asking the relay for a pairing code...");
+
+            let weak = weak.clone();
+            runtime::spawn(async move {
+                let result = relay::start_pairing(shared.clone(), account).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok(payload) => match qr::render(&payload) {
+                            Ok(image) => {
+                                ui.set_pairing_payload(payload.into());
+                                ui.set_pairing_qr(image);
+                                finish(&ui, "Scan this on the other device.");
+                            }
+                            Err(error) => {
+                                ui.set_pairing_payload(payload.into());
+                                finish(&ui, format!("Could not draw the code: {error}"));
+                            }
+                        },
+                        Err(error) => finish(&ui, error.to_string()),
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_claim_pairing(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let payload = ui.get_claim_payload().trim().to_owned();
+            if payload.is_empty() {
+                finish(&ui, "Paste the pairing code first.");
+                return;
+            }
+            ui.set_busy(true);
+            note(&ui, "Joining the account...");
+
+            let weak = weak.clone();
+            let shared = shared.clone();
+            let label = device_label();
+            runtime::spawn(async move {
+                let result = relay::claim_pairing(shared.clone(), payload, label).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok(message) => {
+                            refresh(&ui, &shared);
+                            finish(&ui, message);
+                        }
+                        Err(error) => finish(&ui, error.to_string()),
+                    }
+                });
+            });
+        });
+    }
+
+    // --- devices --------------------------------------------------------------------------
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_open_devices(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_screen(SCREEN_DEVICES);
+            let account = match lock(&shared) {
+                Ok(state) => chosen_account(&state),
+                Err(error) => {
+                    finish(&ui, error.to_string());
+                    return;
+                }
+            };
+            let Some(account) = account else {
+                finish(&ui, "No account is linked yet.");
+                return;
+            };
+            ui.set_busy(true);
+            note(&ui, "Loading devices...");
+
+            let weak = weak.clone();
+            let shared = shared.clone();
+            runtime::spawn(async move {
+                let result = relay::devices(shared.clone(), account).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok((devices, current)) => {
+                            let rows = match lock(&shared) {
+                                Ok(state) => state.device_rows(&current, devices),
+                                Err(error) => {
+                                    finish(&ui, error.to_string());
+                                    return;
+                                }
+                            };
+                            set_devices(&ui, rows);
+                            finish(&ui, "Revoking a device rotates the account key.");
+                        }
+                        Err(error) => finish(&ui, error.to_string()),
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_revoke_device(move |device_id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let account = match lock(&shared) {
+                Ok(state) => chosen_account(&state),
+                Err(error) => {
+                    finish(&ui, error.to_string());
+                    return;
+                }
+            };
+            let Some(account) = account else {
+                finish(&ui, "No account is linked yet.");
+                return;
+            };
+            let device_id = device_id.to_string();
+            ui.set_busy(true);
+            note(&ui, "Revoking...");
+
+            let weak = weak.clone();
+            let shared = shared.clone();
+            runtime::spawn(async move {
+                let result = relay::revoke_device(shared.clone(), account.clone(), device_id).await;
+                let after = relay::devices(shared.clone(), account).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok(version) => {
+                            if let Ok((devices, current)) = after {
+                                if let Ok(state) = lock(&shared) {
+                                    set_devices(&ui, state.device_rows(&current, devices));
+                                }
+                            }
+                            finish(&ui, format!("Revoked. Account key is now version {version}."));
+                        }
+                        Err(error) => finish(&ui, error.to_string()),
+                    }
+                });
+            });
+        });
+    }
+
+    // --- appearance -----------------------------------------------------------------------
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_select_theme(move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mode = ui.get_theme_mode();
+            let selection = match ThemeSelection::new(id.to_string(), mode_from(mode)) {
+                Ok(selection) => selection,
+                Err(error) => {
+                    finish(&ui, error.to_string());
+                    return;
+                }
+            };
+            let result = match lock(&shared) {
+                Ok(mut state) => state.set_theme(selection.clone()),
+                Err(error) => Err(error),
+            };
+            match result {
+                Ok(()) => {
+                    refresh(&ui, &shared);
+                    finish(&ui, "Theme saved.");
+                }
+                Err(error) => finish(&ui, error.to_string()),
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_set_mode(move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            let result = match lock(&shared) {
+                Ok(mut state) => state.set_mode(index),
+                Err(error) => Err(error),
+            };
+            match result {
+                Ok(()) => refresh(&ui, &shared),
+                Err(error) => finish(&ui, error.to_string()),
+            }
+        });
+    }
+
+    // --- sync -----------------------------------------------------------------------------
+
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_refresh(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_busy(true);
+            note(&ui, "Checking for new messages...");
+
+            let weak = weak.clone();
+            let shared = shared.clone();
+            runtime::spawn(async move {
+                let result = relay::sync_all(shared.clone()).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok(0) => {
+                            refresh(&ui, &shared);
+                            refresh_messages(&ui, &shared);
+                            finish(&ui, "Up to date.");
+                        }
+                        Ok(count) => {
+                            refresh(&ui, &shared);
+                            refresh_messages(&ui, &shared);
+                            finish(&ui, format!("{count} new events."));
+                        }
+                        Err(error) => finish(&ui, error.to_string()),
+                    }
+                });
+            });
+        });
+    }
+
+    ui.run()?;
+    Ok(())
+}
+
+fn mode_from(index: i32) -> ThemeMode {
+    theme_layer::mode_from_index(index)
+}
+
+/// What this device calls itself in the device list.
+fn device_label() -> String {
+    std::env::var("UNIFIED_INBOX_DEVICE_LABEL").unwrap_or_else(|_| "Android".to_owned())
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "update_id": 1,
+    "message": {
+      "message_id": 101,
+      "from": { "id": 555000111, "is_bot": false, "first_name": "Ahmed", "username": "ahmed" },
+      "chat": { "id": 555000111, "type": "private", "first_name": "Ahmed", "username": "ahmed" },
+      "date": 1766400000,
+      "text": "hi from telegram"
+    }
+  }
+]

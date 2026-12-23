@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/unified-inbox/theme.schema.json",
+  "title": "unified-inbox theme",
+  "description": "One theme file. Colours only: the type, spacing, radius, elevation and motion scales come from tokens.json and are shared by every theme.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "name", "colors"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_-]{1,48}$",
+      "description": "Must match the file name without .json. Stored in the app settings table."
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "description": { "type": "string", "maxLength": 280 },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["light", "dark"],
+      "properties": {
+        "light": { "$ref": "#/$defs/palette" },
+        "dark": { "$ref": "#/$defs/palette" }
+      }
+    }
+  },
+  "$defs": {
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "palette": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "primary",
+        "on_primary",
+        "primary_container",
+        "on_primary_container",
+        "secondary",
+        "on_secondary",
+        "surface",
+        "on_surface",
+        "surface_variant",
+        "on_surface_variant",
+        "background",
+        "on_background",
+        "outline",
+        "error",
+        "on_error",
+        "success",
+        "warning",
+        "on_warning"
+      ],
+      "properties": {
+        "primary": { "$ref": "#/$defs/color" },
+        "on_primary": { "$ref": "#/$defs/color" },
+        "primary_container": { "$ref": "#/$defs/color" },
+        "on_primary_container": { "$ref": "#/$defs/color" },
+        "secondary": { "$ref": "#/$defs/color" },
+        "on_secondary": { "$ref": "#/$defs/color" },
+        "surface": { "$ref": "#/$defs/color" },
+        "on_surface": { "$ref": "#/$defs/color" },
+        "surface_variant": { "$ref": "#/$defs/color" },
+        "on_surface_variant": { "$ref": "#/$defs/color" },
+        "background": { "$ref": "#/$defs/color" },
+        "on_background": { "$ref": "#/$defs/color" },
+        "outline": { "$ref": "#/$defs/color" },
+        "error": { "$ref": "#/$defs/color" },
+        "on_error": { "$ref": "#/$defs/color" },
+        "success": { "$ref": "#/$defs/color" },
+        "warning": { "$ref": "#/$defs/color" },
+        "on_warning": { "$ref": "#/$defs/color" }
+      }
+    }
+  }
+}

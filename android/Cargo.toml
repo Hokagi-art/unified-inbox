@@ -1,0 +1,59 @@
+# The Android app: a Slint UI over the existing core, storage and relay-client crates.
+#
+# This crate is deliberately outside the root Cargo workspace (`exclude = ["android"]` there),
+# because it pulls the Slint toolchain and an Android target, and the library crates should stay
+# buildable with a plain `cargo test --workspace`.
+[package]
+name = "unified-inbox-app"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.79"
+license = "MIT"
+authors = ["The unified-inbox authors"]
+description = "Android client for unified-inbox: Slint UI over the Rust core"
+
+[workspace]
+
+[dependencies]
+unified-core = { path = "../core", features = ["reqwest"] }
+unified-crypto = { path = "../crypto" }
+unified-storage = { path = "../storage" }
+unified-relay-client = { path = "../relay-client" }
+unified-channel-whatsapp = { path = "../channels/whatsapp" }
+unified-channel-messenger = { path = "../channels/messenger" }
+unified-channel-instagram = { path = "../channels/instagram" }
+unified-channel-tiktok = { path = "../channels/tiktok" }
+unified-channel-telegram = { path = "../channels/telegram" }
+
+async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+qrcode = "0.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+slint = "1"
+thiserror = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tracing = "0.1"
+
+[build-dependencies]
+slint-build = "1"
+
+[[bin]]
+name = "unified-inbox-app"
+path = "src/main.rs"
+
+[lib]
+name = "unified_inbox_app"
+crate-type = ["lib", "cdylib"]
+path = "src/lib.rs"
+
+# Used by `cargo apk build`, which is the shortest path to a device. The Gradle project in this
+# directory packages the same libraries for the CI job; see android/README.md.
+[package.metadata.android]
+package-name = "dev.unifiedinbox.app"
+apk-name = "unified-inbox"
+version-code = 1
+version-name = "0.1.0"
+min-sdk-version = 26
+target-sdk-version = 35
+# cargo-apk needs the activity and the library name; the manifest in app/src/main mirrors this.

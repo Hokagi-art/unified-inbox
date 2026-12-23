@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "high-contrast",
+  "name": "High contrast",
+  "description": "Pure black and white with no tinted surfaces, for glare and low vision.",
+  "colors": {
+    "light": {
+      "primary": "#000000",
+      "on_primary": "#FFFFFF",
+      "primary_container": "#FFFFFF",
+      "on_primary_container": "#000000",
+      "secondary": "#000000",
+      "on_secondary": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "on_surface": "#000000",
+      "surface_variant": "#FFFFFF",
+      "on_surface_variant": "#000000",
+      "background": "#FFFFFF",
+      "on_background": "#000000",
+      "outline": "#000000",
+      "error": "#A30000",
+      "on_error": "#FFFFFF",
+      "success": "#005C1F",
+      "warning": "#5C3A00",
+      "on_warning": "#FFFFFF"
+    },
+    "dark": {
+      "primary": "#FFFFFF",
+      "on_primary": "#000000",
+      "primary_container": "#000000",
+      "on_primary_container": "#FFFFFF",
+      "secondary": "#FFFFFF",
+      "on_secondary": "#000000",
+      "surface": "#000000",
+      "on_surface": "#FFFFFF",
+      "surface_variant": "#000000",
+      "on_surface_variant": "#FFFFFF",
+      "background": "#000000",
+      "on_background": "#FFFFFF",
+      "outline": "#FFFFFF",
+      "error": "#FF8A80",
+      "on_error": "#000000",
+      "success": "#8CFFA8",
+      "warning": "#FFD479",
+      "on_warning": "#000000"
+    }
+  }
+}

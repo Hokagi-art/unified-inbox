@@ -1,0 +1,7 @@
+{
+  "client_key": "biz-1",
+  "event": "direct_message",
+  "create_time": 1766400000,
+  "user_openid": "biz-1",
+  "content": "{\"message_id\":\"tt-msg-1\",\"conversation_id\":\"conv-1\",\"from\":\"open-sender-1\",\"to\":\"biz-1\",\"type\":\"text\",\"text\":\"hi from tiktok\",\"create_time\":1766400000}"
+}

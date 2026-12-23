@@ -1,0 +1,893 @@
+// The whole app in one window with six screens: inbox, thread, accounts, pairing, settings,
+// devices. Rust owns every decision; this file only draws and reports what the user touched.
+//
+// Two Slint rules shape the markup: a layout owns the geometry of its children, so sizes are given
+// as minimums rather than fixed widths and heights, and a two-way binding (`<=>`) is what connects
+// a form field to the property Rust reads.
+
+import { VerticalLayout, HorizontalLayout, ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme, TokenButton, ChannelChip } from "theme.slint";
+
+export struct ThreadRow {
+    id: string,
+    title: string,
+    preview: string,
+    time: string,
+    unread: int,
+    unread-text: string,
+    channel: string,
+    initial: string,
+}
+
+export struct MessageRow {
+    id: string,
+    text: string,
+    time: string,
+    outbound: bool,
+    failed: bool,
+    status: string,
+}
+
+export struct AccountRow {
+    id: string,
+    name: string,
+    channel: string,
+    handle: string,
+    key-version: int,
+}
+
+export struct DeviceRow {
+    id: string,
+    label: string,
+    platform: string,
+    last-seq: int,
+    revoked: bool,
+    current: bool,
+}
+
+export struct ThemeRow {
+    id: string,
+    name: string,
+    description: string,
+}
+
+export struct ChannelOption {
+    id: string,
+    name: string,
+    note: string,
+    max-text: int,
+}
+
+// A labelled text field. The value lives in a parent window property through a two-way binding.
+component FormField inherits Rectangle {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> secret: false;
+    in-out property <string> value <=> input.text;
+
+    background: transparent;
+    min-height: 68px;
+
+    VerticalLayout {
+        spacing: Theme.space-xs;
+        Text {
+            text: root.label;
+            color: Theme.on_surface_variant;
+            font-size: Theme.font-label;
+        }
+        Rectangle {
+            min-height: 44px;
+            border-radius: Theme.radius-sm;
+            background: Theme.surface_variant;
+            border-width: 1px;
+            border-color: Theme.outline;
+            input := LineEdit {
+                x: Theme.space-sm;
+                y: Theme.space-xs;
+                width: parent.width - 2 * Theme.space-sm;
+                height: parent.height - 2 * Theme.space-xs;
+                text: "";
+                placeholder-text: root.placeholder;
+                input-type: root.secret ? password : text;
+                font-size: Theme.font-body;
+            }
+        }
+    }
+}
+
+// A card with a heading and a paragraph, used for the notes on the settings and pairing screens.
+component Note inherits Rectangle {
+    in property <string> heading;
+    in property <string> body;
+
+    background: Theme.surface;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.outline;
+
+    VerticalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
+        padding-top: Theme.space-md;
+        padding-bottom: Theme.space-md;
+        spacing: Theme.space-xs;
+        Text {
+            text: root.heading;
+            color: Theme.on_surface;
+            font-weight: 600;
+        }
+        Text {
+            text: root.body;
+            color: Theme.on_surface_variant;
+            font-size: Theme.font-label;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "unified-inbox";
+    background: Theme.background;
+    default-font-size: Theme.font-body;
+    preferred-width: 400px;
+    preferred-height: 800px;
+
+    // 0 inbox, 1 thread, 2 accounts, 3 pairing, 4 settings, 5 devices
+    in-out property <int> screen: 0;
+    in-out property <bool> busy: false;
+    in-out property <string> status-text: "";
+    in-out property <string> thread-title: "";
+    in-out property <string> draft: "";
+
+    in-out property <[ThreadRow]> threads: [];
+    in-out property <[MessageRow]> messages: [];
+    in-out property <[AccountRow]> accounts: [];
+    in-out property <[DeviceRow]> devices: [];
+    in-out property <[ThemeRow]> themes: [];
+    in-out property <[ChannelOption]> channels: [];
+
+    in-out property <string> active-theme: "default";
+    in-out property <int> theme-mode: 0; // 0 system, 1 light, 2 dark
+    in-out property <string> at-rest-text: "";
+
+    // Add-account form
+    in-out property <string> form-channel: "telegram";
+    in-out property <string> form-external-id: "";
+    in-out property <string> form-label: "";
+    in-out property <string> form-token: "";
+    in-out property <string> form-secret: "";
+    in-out property <string> form-verify: "";
+    in-out property <string> form-relay-url: "https://";
+
+    // Pairing
+    in-out property <string> pairing-payload: "";
+    in-out property <image> pairing-qr;
+    in-out property <string> claim-payload: "";
+
+    callback open-thread(string);
+    callback back();
+    callback send();
+    callback mark-read(string);
+    callback open-accounts();
+    callback open-pairing();
+    callback open-settings();
+    callback open-devices();
+    callback add-account();
+    callback select-channel(string);
+    callback start-pairing();
+    callback claim-pairing();
+    callback revoke-device(string);
+    callback select-theme(string);
+    callback set-mode(int);
+    callback refresh();
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // ---------- Top bar ----------
+        Rectangle {
+            min-height: 56px;
+            background: Theme.surface;
+            HorizontalLayout {
+                padding-left: Theme.space-md;
+                padding-right: Theme.space-md;
+                spacing: Theme.space-sm;
+                alignment: center;
+
+                if (root.screen == 1) {
+                    TokenButton {
+                        label: "Back";
+                        clicked => { root.back(); }
+                    }
+                }
+                Text {
+                    text: root.screen == 0 ? "Inbox"
+                        : root.screen == 1 ? root.thread-title
+                        : root.screen == 2 ? "Accounts"
+                        : root.screen == 3 ? "Pair a device"
+                        : root.screen == 4 ? "Settings"
+                        : "Devices";
+                    color: Theme.on_surface;
+                    font-size: Theme.font-title;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if (root.screen == 0) {
+                    TokenButton {
+                        label: "Refresh";
+                        clicked => { root.refresh(); }
+                    }
+                    TokenButton {
+                        label: "Menu";
+                        clicked => { root.open-settings(); }
+                    }
+                }
+                if (root.screen == 2 || root.screen == 3 || root.screen == 4) {
+                    TokenButton {
+                        label: "Inbox";
+                        clicked => { root.screen = 0; root.refresh(); }
+                    }
+                }
+                if (root.screen == 2) {
+                    TokenButton {
+                        label: "Pair";
+                        clicked => { root.open-pairing(); }
+                    }
+                }
+            }
+        }
+
+        // ---------- Status strip ----------
+        if (root.status-text != "") {
+            Rectangle {
+                min-height: 34px;
+                background: Theme.primary_container;
+                Text {
+                    text: root.status-text;
+                    color: Theme.on_primary_container;
+                    font-size: Theme.font-label;
+                    vertical-alignment: center;
+                    horizontal-alignment: left;
+                    overflow: elide;
+                    x: Theme.space-md;
+                    width: parent.width - 2 * Theme.space-md;
+                    height: parent.height;
+                }
+            }
+        }
+
+        // ---------- Inbox ----------
+        if (root.screen == 0) {
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.background;
+
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 1px;
+
+                        if (root.threads.length == 0) {
+                            Note {
+                                heading: "No conversations yet";
+                                body: "Link an account under Accounts, then tap Refresh. Everything the relay holds for that account lands here.";
+                            }
+                        }
+
+                        for row in root.threads : Rectangle {
+                            min-height: 76px;
+                            background: Theme.surface;
+
+                            HorizontalLayout {
+                                padding-left: Theme.space-md;
+                                padding-right: Theme.space-md;
+                                spacing: Theme.space-md;
+                                alignment: center;
+
+                                Rectangle {
+                                    min-width: 44px;
+                                    max-width: 44px;
+                                    min-height: 44px;
+                                    max-height: 44px;
+                                    border-radius: Theme.radius-pill;
+                                    background: Theme.primary_container;
+                                    Text {
+                                        text: row.initial;
+                                        color: Theme.on_primary_container;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        width: parent.width;
+                                        height: parent.height;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    alignment: center;
+                                    Text {
+                                        text: row.title;
+                                        color: Theme.on_surface;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: row.preview;
+                                        color: Theme.on_surface_variant;
+                                        font-size: Theme.font-label;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    spacing: Theme.space-xs;
+                                    alignment: center;
+                                    Text {
+                                        text: row.time;
+                                        color: Theme.on_surface_variant;
+                                        font-size: Theme.font-label;
+                                        horizontal-alignment: right;
+                                    }
+                                    if (row.unread > 0) {
+                                        Rectangle {
+                                            min-height: 20px;
+                                            min-width: 20px;
+                                            border-radius: Theme.radius-pill;
+                                            background: Theme.primary;
+                                            Text {
+                                                text: row.unread-text;
+                                                color: Theme.on_primary;
+                                                font-size: Theme.font-label;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                                width: parent.width;
+                                                height: parent.height;
+                                            }
+                                        }
+                                    }
+                                    ChannelChip {
+                                        label: row.channel;
+                                    }
+                                }
+                            }
+
+                            TouchArea {
+                                clicked => { root.open-thread(row.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- One conversation ----------
+        if (root.screen == 1) {
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.background;
+
+                ScrollView {
+                    VerticalLayout {
+                        spacing: Theme.space-sm;
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        padding-top: Theme.space-md;
+                        padding-bottom: Theme.space-md;
+
+                        if (root.messages.length == 0) {
+                            Note {
+                                heading: "Nothing here yet";
+                                body: "Messages appear after the next sync. Go back and tap Refresh if this conversation just opened.";
+                            }
+                        }
+
+                        for row in root.messages : Rectangle {
+                            background: row.failed
+                                ? Theme.error
+                                : (row.outbound ? Theme.primary_container : Theme.surface);
+                            border-radius: Theme.radius-md;
+                            border-width: 1px;
+                            border-color: Theme.outline;
+
+                            VerticalLayout {
+                                padding-left: Theme.space-md;
+                                padding-right: Theme.space-md;
+                                padding-top: Theme.space-sm;
+                                padding-bottom: Theme.space-sm;
+                                spacing: Theme.space-xs;
+
+                                Text {
+                                    text: row.text;
+                                    color: row.failed
+                                        ? Theme.on_error
+                                        : (row.outbound ? Theme.on_primary_container : Theme.on_surface);
+                                    wrap: word-wrap;
+                                    horizontal-alignment: row.outbound ? right : left;
+                                }
+                                Text {
+                                    text: row.failed ? row.time + " - not sent" : row.time;
+                                    color: row.failed ? Theme.on_error : Theme.on_surface_variant;
+                                    font-size: Theme.font-label;
+                                    horizontal-alignment: row.outbound ? right : left;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Draft row
+            Rectangle {
+                min-height: 64px;
+                background: Theme.surface;
+                HorizontalLayout {
+                    padding-left: Theme.space-md;
+                    padding-right: Theme.space-md;
+                    padding-top: Theme.space-sm;
+                    padding-bottom: Theme.space-sm;
+                    spacing: Theme.space-sm;
+                    alignment: center;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        min-height: 44px;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.surface_variant;
+                        border-width: 1px;
+                        border-color: Theme.outline;
+                        LineEdit {
+                            x: Theme.space-sm;
+                            y: Theme.space-xs;
+                            width: parent.width - 2 * Theme.space-sm;
+                            height: parent.height - 2 * Theme.space-xs;
+                            text <=> root.draft;
+                            placeholder-text: "Message";
+                            font-size: Theme.font-body;
+                        }
+                    }
+
+                    TokenButton {
+                        label: "Send";
+                        filled: true;
+                        clicked => { root.send(); }
+                    }
+                }
+            }
+        }
+
+        // ---------- Accounts ----------
+        if (root.screen == 2) {
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.background;
+
+                ScrollView {
+                    VerticalLayout {
+                        spacing: Theme.space-sm;
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        padding-top: Theme.space-md;
+                        padding-bottom: Theme.space-md;
+
+                        Text {
+                            text: "Linked accounts";
+                            color: Theme.on_surface;
+                            font-size: Theme.font-title;
+                            font-weight: 600;
+                        }
+
+                        if (root.accounts.length == 0) {
+                            Note {
+                                heading: "Nothing linked";
+                                body: "Create the first account on this device with the relay URL and the deployment's bootstrap token, or join an account another device already created.";
+                            }
+                        }
+
+                        for account in root.accounts : Rectangle {
+                            background: Theme.surface;
+                            border-radius: Theme.radius-md;
+                            border-width: 1px;
+                            border-color: Theme.outline;
+
+                            VerticalLayout {
+                                padding-left: Theme.space-md;
+                                padding-right: Theme.space-md;
+                                padding-top: Theme.space-sm;
+                                padding-bottom: Theme.space-sm;
+                                spacing: Theme.space-xs;
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-sm;
+                                    alignment: center;
+                                    Text {
+                                        text: account.name;
+                                        color: Theme.on_surface;
+                                        font-weight: 600;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    ChannelChip {
+                                        label: account.channel;
+                                    }
+                                }
+                                Text {
+                                    text: account.handle;
+                                    color: Theme.on_surface_variant;
+                                    font-size: Theme.font-label;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "Add or update an account";
+                            color: Theme.on_surface;
+                            font-size: Theme.font-title;
+                            font-weight: 600;
+                        }
+
+                        Text {
+                            text: "Channel";
+                            color: Theme.on_surface_variant;
+                            font-size: Theme.font-label;
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-xs;
+                            alignment: center;
+                            for option in root.channels : Rectangle {
+                                min-height: 40px;
+                                min-width: 72px;
+                                border-radius: Theme.radius-pill;
+                                background: root.form-channel == option.id
+                                    ? Theme.primary
+                                    : Theme.surface_variant;
+                                border-width: 1px;
+                                border-color: Theme.outline;
+                                Text {
+                                    text: option.name;
+                                    color: root.form-channel == option.id
+                                        ? Theme.on_primary
+                                        : Theme.on_surface;
+                                    font-size: Theme.font-label;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    width: parent.width;
+                                    height: parent.height;
+                                }
+                                TouchArea {
+                                    clicked => { root.select-channel(option.id); }
+                                }
+                            }
+                        }
+
+                        FormField {
+                            label: "Provider account id";
+                            placeholder: "phone number id, Page id, bot id...";
+                            value <=> root.form-external-id;
+                        }
+                        FormField {
+                            label: "Name on this device";
+                            placeholder: "Work WhatsApp";
+                            value <=> root.form-label;
+                        }
+                        FormField {
+                            label: "Relay URL";
+                            placeholder: "https://relay.example.workers.dev";
+                            value <=> root.form-relay-url;
+                        }
+                        FormField {
+                            label: "Bootstrap token or provider token";
+                            placeholder: "stored sealed in the vault";
+                            secret: true;
+                            value <=> root.form-token;
+                        }
+                        FormField {
+                            label: "App secret (Meta channels)";
+                            placeholder: "only used to verify webhooks";
+                            secret: true;
+                            value <=> root.form-secret;
+                        }
+                        FormField {
+                            label: "Webhook verify token";
+                            placeholder: "the string you gave the provider";
+                            value <=> root.form-verify;
+                        }
+
+                        TokenButton {
+                            label: "Save account";
+                            filled: true;
+                            clicked => { root.add-account(); }
+                        }
+
+                        Note {
+                            heading: "Where the tokens live";
+                            body: "Provider tokens stay on the device, sealed in the app vault. The relay only holds the account key it needs to seal incoming events, so sending goes straight from here to the provider.";
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Pairing ----------
+        if (root.screen == 3) {
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.background;
+
+                ScrollView {
+                    VerticalLayout {
+                        spacing: Theme.space-sm;
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        padding-top: Theme.space-md;
+                        padding-bottom: Theme.space-md;
+
+                        Text {
+                            text: "Add this account to another device";
+                            color: Theme.on_surface;
+                            font-size: Theme.font-title;
+                            font-weight: 600;
+                        }
+
+                        TokenButton {
+                            label: "Show a pairing code";
+                            filled: true;
+                            clicked => { root.start-pairing(); }
+                        }
+
+                        if (root.pairing-payload != "") {
+                            Rectangle {
+                                min-height: 260px;
+                                background: Theme.surface;
+                                border-radius: Theme.radius-md;
+                                border-width: 1px;
+                                border-color: Theme.outline;
+                                VerticalLayout {
+                                    padding-left: Theme.space-md;
+                                    padding-right: Theme.space-md;
+                                    padding-top: Theme.space-md;
+                                    padding-bottom: Theme.space-md;
+                                    spacing: Theme.space-sm;
+                                    Image {
+                                        source: root.pairing-qr;
+                                        min-width: 200px;
+                                        min-height: 200px;
+                                        image-fit: contain;
+                                    }
+                                    Text {
+                                        text: root.pairing-payload;
+                                        color: Theme.on_surface_variant;
+                                        font-size: Theme.font-label;
+                                        wrap: anywhere;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        Note {
+                            heading: "What the code carries";
+                            body: "The pairing code carries the account key sealed under a single use secret. It never carries provider tokens: the other device reads the same messages, and you add its own provider token there before it can send.";
+                        }
+
+                        Text {
+                            text: "Join an account from another device";
+                            color: Theme.on_surface;
+                            font-size: Theme.font-title;
+                            font-weight: 600;
+                        }
+
+                        FormField {
+                            label: "Pairing code";
+                            placeholder: "unified-inbox://pair?...";
+                            value <=> root.claim-payload;
+                        }
+
+                        TokenButton {
+                            label: "Join";
+                            filled: true;
+                            clicked => { root.claim-pairing(); }
+                        }
+
+                        TokenButton {
+                            label: "Manage devices";
+                            clicked => { root.open-devices(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Settings ----------
+        if (root.screen == 4) {
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.background;
+
+                ScrollView {
+                    VerticalLayout {
+                        spacing: Theme.space-sm;
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        padding-top: Theme.space-md;
+                        padding-bottom: Theme.space-md;
+
+                        Text {
+                            text: "Appearance";
+                            color: Theme.on_surface;
+                            font-size: Theme.font-title;
+                            font-weight: 600;
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-xs;
+                            alignment: center;
+                            TokenButton {
+                                label: "System";
+                                filled: root.theme-mode == 0;
+                                clicked => { root.set-mode(0); }
+                            }
+                            TokenButton {
+                                label: "Light";
+                                filled: root.theme-mode == 1;
+                                clicked => { root.set-mode(1); }
+                            }
+                            TokenButton {
+                                label: "Dark";
+                                filled: root.theme-mode == 2;
+                                clicked => { root.set-mode(2); }
+                            }
+                        }
+
+                        for preset in root.themes : Rectangle {
+                            min-height: 56px;
+                            background: preset.id == root.active-theme
+                                ? Theme.primary_container
+                                : Theme.surface;
+                            border-radius: Theme.radius-md;
+                            border-width: 1px;
+                            border-color: Theme.outline;
+
+                            HorizontalLayout {
+                                padding-left: Theme.space-md;
+                                padding-right: Theme.space-md;
+                                spacing: Theme.space-sm;
+                                alignment: center;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: preset.name;
+                                        color: preset.id == root.active-theme
+                                            ? Theme.on_primary_container
+                                            : Theme.on_surface;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: preset.description;
+                                        color: Theme.on_surface_variant;
+                                        font-size: Theme.font-label;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                Text {
+                                    text: preset.id == root.active-theme ? "In use" : "Use";
+                                    color: preset.id == root.active-theme
+                                        ? Theme.on_primary_container
+                                        : Theme.primary;
+                                    font-size: Theme.font-label;
+                                }
+                            }
+
+                            TouchArea {
+                                clicked => { root.select-theme(preset.id); }
+                            }
+                        }
+
+                        Text {
+                            text: "This device";
+                            color: Theme.on_surface;
+                            font-size: Theme.font-title;
+                            font-weight: 600;
+                        }
+
+                        Note {
+                            heading: "Storage";
+                            body: root.at-rest-text;
+                        }
+
+                        Note {
+                            heading: "Design tokens";
+                            body: "Every colour, radius and type size on this screen comes from design/tokens.json and design/themes. Editing those files and restarting is the whole theming story; nothing is hard-coded in the UI.";
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Devices ----------
+        if (root.screen == 5) {
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.background;
+
+                ScrollView {
+                    VerticalLayout {
+                        spacing: Theme.space-sm;
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        padding-top: Theme.space-md;
+                        padding-bottom: Theme.space-md;
+
+                        Text {
+                            text: "Linked devices";
+                            color: Theme.on_surface;
+                            font-size: Theme.font-title;
+                            font-weight: 600;
+                        }
+
+                        if (root.devices.length == 0) {
+                            Note {
+                                heading: "No device list yet";
+                                body: "Open this screen from an account that has finished pairing. The list comes from the relay, so it needs a working connection.";
+                            }
+                        }
+
+                        for device in root.devices : Rectangle {
+                            min-height: 64px;
+                            background: Theme.surface;
+                            border-radius: Theme.radius-md;
+                            border-width: 1px;
+                            border-color: Theme.outline;
+
+                            HorizontalLayout {
+                                padding-left: Theme.space-md;
+                                padding-right: Theme.space-md;
+                                spacing: Theme.space-sm;
+                                alignment: center;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: device.label;
+                                        color: Theme.on_surface;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: device.current
+                                            ? "This device - " + device.platform
+                                            : device.revoked ? "Revoked" : device.platform;
+                                        color: device.revoked
+                                            ? Theme.error
+                                            : Theme.on_surface_variant;
+                                        font-size: Theme.font-label;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                if (!device.current && !device.revoked) {
+                                    TokenButton {
+                                        label: "Revoke";
+                                        danger: true;
+                                        filled: true;
+                                        clicked => { root.revoke-device(device.id); }
+                                    }
+                                }
+                            }
+                        }
+
+                        Note {
+                            heading: "Revoking rotates the key";
+                            body: "Revoking a device makes the relay stop handing it new events and rotates the account key. This device picks up the new version immediately; the revoked one keeps what it already downloaded and gets nothing more.";
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

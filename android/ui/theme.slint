@@ -1,0 +1,116 @@
+// Design tokens for the UI.
+//
+// Nothing in the screens hard-codes a colour: every value comes from this global, which Rust fills
+// from design/tokens.json and design/themes/<id>.json at startup, and again whenever the user picks
+// a theme or the system switches between light and dark.
+
+export global Theme {
+    in-out property <bool> dark: false;
+
+    // Colour roles, matching design/tokens.json.
+    in-out property <color> primary: #0b6b53;
+    in-out property <color> on_primary: #ffffff;
+    in-out property <color> primary_container: #cdede2;
+    in-out property <color> on_primary_container: #04261c;
+    in-out property <color> secondary: #3f5d55;
+    in-out property <color> on_secondary: #ffffff;
+    in-out property <color> surface: #ffffff;
+    in-out property <color> on_surface: #121a18;
+    in-out property <color> surface_variant: #e7efec;
+    in-out property <color> on_surface_variant: #3d4a47;
+    in-out property <color> background: #f7faf9;
+    in-out property <color> on_background: #121a18;
+    in-out property <color> outline: #6c7b77;
+    in-out property <color> error: #b3261e;
+    in-out property <color> on_error: #ffffff;
+    in-out property <color> success: #1b6b3a;
+    in-out property <color> warning: #8a5a00;
+    in-out property <color> on_warning: #ffffff;
+
+    // Shape and spacing scales, matching design/tokens.json.
+    in-out property <length> radius-sm: 8px;
+    in-out property <length> radius-md: 12px;
+    in-out property <length> radius-lg: 20px;
+    in-out property <length> radius-pill: 999px;
+    in-out property <length> space-xs: 4px;
+    in-out property <length> space-sm: 8px;
+    in-out property <length> space-md: 12px;
+    in-out property <length> space-lg: 16px;
+    in-out property <length> space-xl: 24px;
+
+    // Type ramp.
+    in-out property <length> font-display: 32px;
+    in-out property <length> font-headline: 24px;
+    in-out property <length> font-title: 18px;
+    in-out property <length> font-body: 15px;
+    in-out property <length> font-label: 13px;
+}
+
+// A text button that follows the tokens instead of the platform's default look.
+//
+// Sizes are given as minimums, not fixed widths and heights, because every instance sits inside a
+// layout and a layout owns the geometry of its children.
+export component TokenButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> filled: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    min-height: 44px;
+    min-width: 88px;
+    border-radius: Theme.radius-md;
+    background: !root.enabled
+        ? Theme.surface_variant
+        : (root.filled ? (root.danger ? Theme.error : Theme.primary) : Theme.surface_variant);
+    border-width: root.filled ? 0px : 1px;
+    border-color: Theme.outline;
+    opacity: root.enabled ? 1.0 : 0.55;
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
+        Text {
+            text: root.label;
+            color: root.filled
+                ? (root.danger ? Theme.on_error : Theme.on_primary)
+                : Theme.on_surface;
+            font-size: Theme.font-label;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+// A small coloured chip for the channel name.
+export component ChannelChip inherits Rectangle {
+    in property <string> label;
+
+    min-height: 22px;
+    min-width: 64px;
+    border-radius: Theme.radius-pill;
+    background: Theme.primary_container;
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        Text {
+            text: root.label;
+            color: Theme.on_primary_container;
+            font-size: Theme.font-label;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

@@ -1,0 +1,37 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Node / worker
+node_modules/
+relay/dist/
+relay/.wrangler/
+relay/.dev.vars
+npm-debug.log*
+
+# Android
+android/.gradle/
+android/.cxx/
+android/local.properties
+android/app/src/main/jniLibs/
+android/app/build/
+android/build/
+*.jks
+*.keystore
+
+# Local secrets and state
+.env
+.env.*
+!.env.example
+.dev.vars
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

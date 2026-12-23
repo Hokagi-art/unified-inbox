@@ -1,93 +1,138 @@
 # unified-inbox
 
+[العربية](README.ar.md) | English
 
+An open source unified inbox for messaging accounts you own. One Android app, a Rust core,
+and a small Cloudflare Worker relay. Five channels from day one: WhatsApp Cloud API,
+Facebook Messenger, Instagram, TikTok Business Messaging, and Telegram.
 
-## Getting started
+The project is MIT licensed and built so a new channel is a new crate plus one registration
+line. Nothing in `core` knows about Meta, TikTok, or Telegram.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+**Status: milestone 2.** Milestone 1 (core, channel adapters, crypto, storage, relay, docs) is
+compiled and tested on a real toolchain: 148 Rust tests pass, `clippy -D warnings` is clean, and the
+relay passes 31 tests after `npm run build`. Milestone 2, the Android app, is written in Rust with
+Slint and has **not been built**: there is no Android SDK, NDK or Gradle in the environment it was
+written in. See [Verification status](#verification-status).
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Read this first: it is not end to end encrypted
 
-## Add your files
+A unified inbox that talks to Meta and TikTok cannot be end to end encrypted. This project
+does not pretend otherwise:
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+- WhatsApp Cloud API, Messenger, Instagram, and TikTok deliver message content to the relay
+  in plaintext inside TLS, because that is how their webhooks work. Meta and TikTok can read
+  every message before the relay ever sees it.
+- The relay encrypts message bodies before writing them to storage, but it holds the account
+  key in memory while doing that. Whoever controls the relay can read the messages.
+- Telegram user accounts over TDLib are the exception in spirit: TDLib talks to Telegram
+  directly from the device, and the relay never receives those messages unless you route
+  them there.
+
+`docs/security-model.md` states the full set of limits, including what an attacker with the
+relay's master secret can do.
+
+## Channels
+
+| Channel | API | Accounts | Notes |
+| --- | --- | --- | --- |
+| WhatsApp | Cloud API (Graph) | Per phone number ID | 24 hour customer service window; templates outside it |
+| Messenger | Graph API, Page conversations | Per Page | Needs `pages_messaging` and app review |
+| Instagram | Graph API, professional account | Per IG user ID | Needs an Instagram professional account linked to a Page |
+| TikTok | Business Messaging API | Per business account | Access is request only; outbound is capped (10 messages per 48 hours per conversation) |
+| Telegram | Bot API and TDLib | Bot: per bot. User: unlimited | The only channel where multiple personal accounts are genuinely unlimited |
+
+Channel limits are real and documented per channel in `docs/channels/`.
+
+## Architecture
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/the-unified-inbox-authors/unified-inbox.git
-git branch -M main
-git push -uf origin main
+ Android app (Rust + Slint UI)
+   |
+   |  rust core: domain, inbox, channel adapters, crypto, storage
+   v
+ device SQLite (SQLCipher ready)
+   ^                    |
+   |  encrypted pull    |  outbound send goes device -> provider directly
+   |                    v
+ Cloudflare Worker relay  <---  webhooks  ---  Meta / TikTok / Telegram
+   |
+   +-- D1: accounts, devices, pairing, encrypted message rows with TTL
 ```
 
-## Integrate with your tools
+- **Outbound** messages leave the device and go straight to the provider with the account's
+  own token. Provider tokens never reach the relay.
+- **Inbound** webhooks land on the relay, get normalized, sealed with the account key, and
+  stored with a bounded TTL. Devices pull with a sync cursor and keep the full local copy.
+- **Pairing**: the first device creates the account key. A new device scans a QR code that
+  carries a single use pairing secret, claims it, and receives the account key sealed under
+  that secret.
+- **Revocation** rotates the account key. The revoked device keeps what it already has
+  locally (it has the old key) and receives nothing new.
 
-* [Set up project integrations](https://gitlab.com/the-unified-inbox-authors/unified-inbox/-/settings/integrations)
+## Repository layout
 
-## Collaborate with your team
+```
+core/                 domain types, Channel trait, inbox model, sync cursor, quota
+crypto/               XChaCha20-Poly1305 envelopes, HKDF key derivation, key rotation
+storage/              SQLite schema, migrations, repositories, encrypted-at-rest plan
+channels/whatsapp/    Graph API client, webhook structs, signature verification
+channels/messenger/   Graph API Page conversations
+channels/instagram/   Graph API professional account messaging
+channels/tiktok/      Business Messaging API (endpoint must be confirmed, see docs)
+channels/telegram/    Bot API adapter and TDLib bindings for user accounts
+relay-client/         typed client for the relay (pairing, sync, key rotation)
+relay/                Cloudflare Worker: webhooks, pairing, encrypted store, TTL cleanup
+docs/                 architecture, security model, per channel runbooks, roadmap
+android/              the Android app: a Slint UI over the same crates (own Cargo project)
+```
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## Quick start
 
-## Test and Deploy
+Rust workspace:
 
-Use the built-in continuous integration in GitLab.
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+Android app (needs the Android SDK, NDK 27, JDK 17 and cargo-ndk; none of it is exercised here):
 
-***
+```sh
+cargo check --manifest-path android/Cargo.toml      # desktop check, also compiles the .slint files
+cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs \
+  build --release --manifest-path android/Cargo.toml
+cd android && gradle :app:assembleDebug
+```
 
-# Editing this README
+Relay:
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+```sh
+cd relay
+npm install
+npm run build        # tsc
+npm test             # node --test against real SQLite
+cp .dev.vars.example .dev.vars   # fill in your own secrets, never commit it
+npx wrangler d1 migrations apply unified-inbox --local
+npx wrangler dev
+```
 
-## Suggestions for a good README
+`docs/local-development.md` covers the local relay loop, including how to post a signed
+webhook without a Meta app.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## Verification status
 
-## Name
-Choose a self-explaining name for your project.
+Honest accounting of what has actually been run:
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+| Part | State |
+| --- | --- |
+| `relay/` TypeScript | Typechecked with `tsc`, unit tested with `node --test` against a real SQLite database through a small D1 shim |
+| `relay/migrations/0001_init.sql` | Applied to SQLite and exercised by the tests |
+| Rust workspace | Compiled and tested on rustc 1.100.1: 148 tests pass, `cargo fmt --check` and `clippy --all-targets -D warnings` clean |
+| Android app | **Written, not built.** No Android SDK, NDK or Gradle was available, so no APK exists and the Rust in `android/` has never been compiled |
+| Real provider calls | None. No Meta, TikTok, or Telegram credentials were used, and no live endpoint was called |
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+MIT, see [LICENSE](LICENSE).

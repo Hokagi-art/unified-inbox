@@ -1,0 +1,324 @@
+//! Everything that talks to the relay: sync, pairing, the device list and revocation.
+//!
+//! Each function takes the shared state and does its own locking, so no lock is ever held across
+//! an `await`. The UI thread takes the same lock on every refresh.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use unified_core::sync::DevicePlatform;
+use unified_core::transport::{HttpTransport, ReqwestTransport};
+use unified_core::DeviceId;
+use unified_crypto::{unwrap_account_key, unwrap_from_device_token, PairingSecret};
+use unified_relay_client::{
+    parse_qr_payload, DeviceInfo, DeviceRegistration, PairingClaim, RelayClient,
+};
+
+use crate::state::{AppError, AppState};
+use crate::vault::{Credentials, SessionRecord};
+
+/// How many stored events one pull asks for.
+pub const SYNC_PAGE: u32 = 100;
+
+/// How long a pairing QR code stays valid.
+pub const PAIRING_TTL_SECONDS: u32 = 300;
+
+fn transport() -> Arc<dyn HttpTransport> {
+    Arc::new(ReqwestTransport::new())
+}
+
+fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppError> {
+    shared
+        .lock()
+        .map_err(|_| AppError::Other("the app state lock is poisoned".to_owned()))
+}
+
+fn client_for(record: &SessionRecord) -> Result<RelayClient, AppError> {
+    Ok(
+        RelayClient::new(record.relay_url.clone(), transport())?
+            .with_device_token(record.device_token.clone()),
+    )
+}
+
+fn session_record(
+    result_account: &unified_relay_client::PairedAccount,
+    relay_url: String,
+    device_id: String,
+    device_token: String,
+    key_version: u32,
+    sealed_key: unified_crypto::SealedEnvelope,
+) -> SessionRecord {
+    SessionRecord {
+        account_id: result_account.id.as_str().to_owned(),
+        relay_url,
+        device_token,
+        device_id,
+        key_version,
+        sealed_key,
+        credentials: Credentials {
+            channel: result_account.channel.as_str().to_owned(),
+            external_id: result_account.external_id.clone(),
+            display_name: result_account.display_name.clone(),
+            ..Credentials::default()
+        },
+    }
+}
+
+/// Pull new events for one account and apply them locally. Returns how many changed state.
+pub async fn sync_account(
+    shared: Arc<Mutex<AppState>>,
+    account_id: String,
+) -> Result<usize, AppError> {
+    let (client, keyring, cursor, account) = {
+        let state = lock(&shared)?;
+        let session = state
+            .sessions
+            .get(&account_id)
+            .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+        (
+            client_for(&session.record)?,
+            session.keyring.clone(),
+            state.store.cursor(&session.account.account_id)?,
+            session.account.account_id.clone(),
+        )
+    };
+
+    let response = client.pull(&account, &cursor, SYNC_PAGE).await?;
+
+    let mut applied = 0usize;
+    if !response.messages.is_empty() {
+        let mut state = lock(&shared)?;
+        for stored in &response.messages {
+            // A message sealed with a key version this device does not hold is a rotation it has
+            // not caught up with. Skip it instead of failing the whole page; the next sync after
+            // `keys` succeeds will pick it up.
+            match stored.open(&keyring) {
+                Ok(event) => {
+                    if state.apply_event(&event)? {
+                        applied += 1;
+                    }
+                }
+                Err(error) => {
+                    eprintln!("skipping a message this device cannot open: {error}");
+                }
+            }
+        }
+        state.store.store_cursor(&response.cursor(account.clone()))?;
+        state.reload()?;
+    }
+
+    if response.next_seq > cursor.seq {
+        client.acknowledge(&account, response.next_seq).await?;
+    }
+    Ok(applied)
+}
+
+/// Sync every linked account once.
+pub async fn sync_all(shared: Arc<Mutex<AppState>>) -> Result<usize, AppError> {
+    let accounts: Vec<String> = {
+        let state = lock(&shared)?;
+        let mut ids: Vec<String> = state.sessions.keys().cloned().collect();
+        ids.sort();
+        ids
+    };
+    let mut applied = 0usize;
+    for account in accounts {
+        match sync_account(shared.clone(), account.clone()).await {
+            Ok(count) => applied += count,
+            Err(error) => eprintln!("sync failed for {account}: {error}"),
+        }
+    }
+    Ok(applied)
+}
+
+/// Ask the relay for a pairing ticket and return the QR payload to show on screen.
+pub async fn start_pairing(
+    shared: Arc<Mutex<AppState>>,
+    account_id: String,
+) -> Result<String, AppError> {
+    let (client, account) = {
+        let state = lock(&shared)?;
+        let session = state
+            .sessions
+            .get(&account_id)
+            .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+        (
+            client_for(&session.record)?,
+            session.account.account_id.clone(),
+        )
+    };
+    let ticket = client.create_pairing(&account, PAIRING_TTL_SECONDS).await?;
+    Ok(ticket.qr_payload)
+}
+
+/// Claim a pairing payload produced by another device.
+///
+/// The account key arrives sealed under the pairing secret, so it is unwrapped here and stored
+/// again under this device's own relay token.
+pub async fn claim_pairing(
+    shared: Arc<Mutex<AppState>>,
+    payload: String,
+    label: String,
+) -> Result<String, AppError> {
+    let parsed = parse_qr_payload(&payload)?;
+    let client = RelayClient::new(parsed.relay_url.clone(), transport())?;
+    let result = client
+        .claim_pairing(&PairingClaim {
+            pairing_id: parsed.pairing_id.clone(),
+            pairing_secret: parsed.pairing_secret.clone(),
+            device: DeviceRegistration {
+                label: label.clone(),
+                platform: DevicePlatform::Android,
+            },
+        })
+        .await?;
+
+    let secret = PairingSecret::from_base64(&parsed.pairing_secret)?;
+    let (_key, version) =
+        unwrap_account_key(&secret, &parsed.pairing_id, &label, &result.sealed_key)?;
+
+    let record = session_record(
+        &result.account,
+        parsed.relay_url,
+        result.device_id.as_str().to_owned(),
+        result.device_token.clone(),
+        version,
+        result.sealed_key.clone(),
+    );
+
+    let mut state = lock(&shared)?;
+    state.put_session(record)?;
+    state.reload()?;
+    Ok(format!(
+        "Linked {} ({}). Paste its provider token on the accounts screen to send from this device.",
+        result.account.display_name,
+        result.account.channel.display_name()
+    ))
+}
+
+/// Create a new account on the relay and become its first device.
+#[allow(clippy::too_many_arguments)]
+pub async fn create_account(
+    shared: Arc<Mutex<AppState>>,
+    relay_url: String,
+    bootstrap_token: String,
+    channel: String,
+    external_id: String,
+    display_name: String,
+    label: String,
+) -> Result<String, AppError> {
+    let client = RelayClient::new(relay_url.clone(), transport())?;
+    let result = client
+        .bootstrap_account(
+            &bootstrap_token,
+            &channel,
+            &external_id,
+            &display_name,
+            &label,
+            "android",
+        )
+        .await?;
+
+    let record = session_record(
+        &result.account,
+        relay_url,
+        result.device_id.as_str().to_owned(),
+        result.device_token.clone(),
+        result.key_version,
+        result.sealed_key.clone(),
+    );
+
+    let mut state = lock(&shared)?;
+    state.put_session(record)?;
+    state.reload()?;
+    Ok(format!("Added {display_name}"))
+}
+
+/// Attach provider credentials to an account that is already linked.
+///
+/// Pairing carries the account key, never the provider token: the relay must not see provider
+/// tokens, so each device keeps its own copy.
+pub fn attach_credentials(
+    shared: Arc<Mutex<AppState>>,
+    account_id: String,
+    credentials: Credentials,
+) -> Result<(), AppError> {
+    let mut state = lock(&shared)?;
+    let session = state
+        .sessions
+        .get(&account_id)
+        .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+    let mut record = session.record.clone();
+    record.credentials.access_token = credentials.access_token;
+    record.credentials.app_secret = credentials.app_secret;
+    record.credentials.verify_token = credentials.verify_token;
+    record.credentials.send_url = credentials.send_url;
+    if !credentials.display_name.is_empty() {
+        record.credentials.display_name = credentials.display_name;
+    }
+    state.put_session(record)?;
+    Ok(())
+}
+
+/// The devices linked to an account, plus this device's own id.
+pub async fn devices(
+    shared: Arc<Mutex<AppState>>,
+    account_id: String,
+) -> Result<(Vec<DeviceInfo>, String), AppError> {
+    let (client, account, current) = {
+        let state = lock(&shared)?;
+        let session = state
+            .sessions
+            .get(&account_id)
+            .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+        (
+            client_for(&session.record)?,
+            session.account.account_id.clone(),
+            session.record.device_id.clone(),
+        )
+    };
+    let devices = client.devices(&account).await?;
+    Ok((devices, current))
+}
+
+/// Revoke a device and adopt the rotated account key.
+pub async fn revoke_device(
+    shared: Arc<Mutex<AppState>>,
+    account_id: String,
+    device_id: String,
+) -> Result<u32, AppError> {
+    let (client, account, token, current_device) = {
+        let state = lock(&shared)?;
+        let session = state
+            .sessions
+            .get(&account_id)
+            .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+        (
+            client_for(&session.record)?,
+            session.account.account_id.clone(),
+            session.record.device_token.clone(),
+            session.record.device_id.clone(),
+        )
+    };
+
+    let envelope = client
+        .revoke_device(&account, &DeviceId::new(device_id))
+        .await?;
+    let (key, version) = unwrap_from_device_token(
+        &token,
+        account.as_str(),
+        &current_device,
+        &envelope.sealed_key,
+    )?;
+
+    let mut state = lock(&shared)?;
+    let session = state
+        .sessions
+        .get_mut(&account_id)
+        .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+    session.keyring.insert(version, key)?;
+    session.record.key_version = version;
+    session.record.sealed_key = envelope.sealed_key.clone();
+    let record = session.record.clone();
+    state.put_session(record)?;
+    Ok(version)
+}

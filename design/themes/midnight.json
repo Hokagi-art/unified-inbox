@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "midnight",
+  "name": "Midnight",
+  "description": "Indigo, built for long evening sessions. The dark palette is the intended default.",
+  "colors": {
+    "light": {
+      "primary": "#3730A3",
+      "on_primary": "#FFFFFF",
+      "primary_container": "#E1DFFF",
+      "on_primary_container": "#16124A",
+      "secondary": "#5A5486",
+      "on_secondary": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "on_surface": "#1B1B2F",
+      "surface_variant": "#E8E7F5",
+      "on_surface_variant": "#3A3A55",
+      "background": "#F8F8FD",
+      "on_background": "#1B1B2F",
+      "outline": "#6B6A85",
+      "error": "#B3261E",
+      "on_error": "#FFFFFF",
+      "success": "#1B6B3A",
+      "warning": "#7A5200",
+      "on_warning": "#FFFFFF"
+    },
+    "dark": {
+      "primary": "#B3AEFF",
+      "on_primary": "#1A1650",
+      "primary_container": "#2A2570",
+      "on_primary_container": "#E1DFFF",
+      "secondary": "#C9C5F0",
+      "on_secondary": "#211D45",
+      "surface": "#0B0B14",
+      "on_surface": "#ECEBFF",
+      "surface_variant": "#1A1A2B",
+      "on_surface_variant": "#BEBDE0",
+      "background": "#06060C",
+      "on_background": "#ECEBFF",
+      "outline": "#8C8BAA",
+      "error": "#FFB4AB",
+      "on_error": "#690005",
+      "success": "#8FD8A8",
+      "warning": "#F2C77B",
+      "on_warning": "#2B1B00"
+    }
+  }
+}

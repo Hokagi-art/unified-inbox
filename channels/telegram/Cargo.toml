@@ -1,0 +1,25 @@
+[package]
+name = "unified-channel-telegram"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Telegram Bot API and TDLib adapters for unified-inbox"
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unified-core.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[features]
+default = []
+# TDLib user accounts: links the native tdjson library, which the caller must provide.
+# Telegram user accounts are the one channel where multiple accounts are genuinely
+# unlimited, so this is the interesting path, but it cannot be built without the library.
+tdlib = []

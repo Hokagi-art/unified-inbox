@@ -1,0 +1,35 @@
+# Cloudflare Worker configuration for the relay.
+#
+# Nothing secret belongs in this file. Secrets are set with:
+#   npx wrangler secret put MASTER_KEY
+#   npx wrangler secret put BOOTSTRAP_TOKEN
+#   npx wrangler secret put META_APP_SECRET
+#   npx wrangler secret put META_VERIFY_TOKEN
+#   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+#   npx wrangler secret put TIKTOK_APP_SECRET
+#
+# For local development put the same names in .dev.vars, which is gitignored.
+
+name = "unified-inbox-relay"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "unified-inbox"
+# Replace with the id `wrangler d1 create unified-inbox` prints.
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Encrypted rows are deleted by the scheduled handler. Every 15 minutes is enough for a
+# TTL measured in hours.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+MESSAGE_TTL_HOURS = "72"
+PAIRING_TTL_SECONDS = "300"

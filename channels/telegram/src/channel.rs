@@ -1,0 +1,304 @@
+//! The [`Channel`] implementation for the Telegram Bot API.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use chrono::Utc;
+
+use unified_core::channel::{
+    Channel, ChannelCapabilities, OutboundBody, SendReceipt, SendRequest, WebhookOutcome,
+    WebhookRequest,
+};
+use unified_core::domain::{AccountRef, ChannelId, DeliveryStatus};
+use unified_core::transport::HttpTransport;
+use unified_core::webhook::verify_secret_token;
+use unified_core::{Error, Result};
+
+use crate::api::{self, BotConfig};
+use crate::limits;
+use crate::webhook::{self, Update};
+
+/// Header Telegram sends the webhook `secret_token` in.
+pub const SECRET_TOKEN_HEADER: &str = "x-telegram-bot-api-secret-token";
+
+/// One bot: the app's account plus its credentials.
+#[derive(Clone, Debug)]
+pub struct AccountBinding {
+    /// The account.
+    pub account: AccountRef,
+    /// Bot credentials.
+    pub config: BotConfig,
+}
+
+/// Telegram Bot API adapter.
+#[derive(Clone, Debug)]
+pub struct TelegramBotChannel {
+    bindings: Vec<AccountBinding>,
+    transport: Arc<dyn HttpTransport>,
+}
+
+impl TelegramBotChannel {
+    /// Build an adapter over the given bots.
+    pub fn new(bindings: Vec<AccountBinding>, transport: Arc<dyn HttpTransport>) -> Self {
+        Self {
+            bindings,
+            transport,
+        }
+    }
+
+    /// Build an adapter for a single bot.
+    pub fn single(
+        account: AccountRef,
+        config: BotConfig,
+        transport: Arc<dyn HttpTransport>,
+    ) -> Self {
+        Self::new(vec![AccountBinding { account, config }], transport)
+    }
+
+    /// The configured bots.
+    pub fn bindings(&self) -> &[AccountBinding] {
+        &self.bindings
+    }
+
+    fn binding_for_account(&self, account: &AccountRef) -> Option<&AccountBinding> {
+        self.bindings
+            .iter()
+            .find(|binding| binding.account.account_id == account.account_id)
+    }
+}
+
+#[async_trait]
+impl Channel for TelegramBotChannel {
+    fn id(&self) -> ChannelId {
+        ChannelId::Telegram
+    }
+
+    fn capabilities(&self) -> ChannelCapabilities {
+        ChannelCapabilities {
+            supports_webhooks: true,
+            supports_outbound: true,
+            supports_media: true,
+            supports_read_receipts: false,
+            max_accounts: None,
+            max_text_chars: Some(limits::MAX_TEXT_CHARS),
+            outbound_window: None,
+            requires_app_review: false,
+            notes: "Telegram bots: no approval needed, no read receipts, and the Bot API never \
+                    echoes the bot's own messages, so bot threads are inbound only. For a real \
+                    user account use the TDLib adapter.",
+        }
+    }
+
+    fn verify_webhook(&self, request: &WebhookRequest) -> Result<WebhookOutcome> {
+        let provided = request.header(SECRET_TOKEN_HEADER);
+        let authorized = self
+            .bindings
+            .iter()
+            .any(|binding| verify_secret_token(&binding.config.secret_token, provided).is_ok());
+        if !authorized {
+            return Err(Error::SignatureMismatch);
+        }
+
+        let update: Update = request.json()?;
+        let events = webhook::events(&[update], &self.bindings)?;
+        if events.is_empty() {
+            return Ok(WebhookOutcome::Ignored {
+                reason: "update carries nothing this build models".to_owned(),
+            });
+        }
+        Ok(WebhookOutcome::Events(events))
+    }
+
+    async fn send(&self, request: SendRequest) -> Result<SendReceipt> {
+        let binding = self
+            .binding_for_account(&request.account)
+            .ok_or_else(|| Error::Auth(format!("no credentials for {}", request.account)))?;
+
+        let payload = match &request.body {
+            OutboundBody::Text(text) => api::text_payload(&request.peer_id, text),
+            OutboundBody::Media {
+                attachment,
+                caption,
+            } => {
+                let file_id = attachment.provider_id.as_deref().ok_or_else(|| {
+                    Error::InvalidPayload(
+                        "Telegram sends media that is already on Telegram, by file id".to_owned(),
+                    )
+                })?;
+                api::document_payload(&request.peer_id, file_id, caption.as_deref())
+            }
+        };
+
+        let response = self
+            .transport
+            .post_json(&binding.config.send_message_url(), None, &payload)
+            .await?;
+
+        if response.get("ok").and_then(|ok| ok.as_bool()) == Some(false) {
+            let description = response
+                .get("description")
+                .and_then(|value| value.as_str())
+                .unwrap_or("Telegram refused the message");
+            return Err(Error::Transport(description.to_owned()));
+        }
+
+        let provider_message_id = response
+            .get("result")
+            .and_then(|result| result.get("message_id"))
+            .and_then(|id| id.as_i64())
+            .map(|id| id.to_string())
+            .ok_or_else(|| {
+                Error::InvalidPayload("Telegram response had no result.message_id".to_owned())
+            })?;
+
+        Ok(SendReceipt {
+            provider_message_id,
+            sent_at: Utc::now(),
+            status: DeliveryStatus::Sent,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    use serde_json::{json, Value};
+    use unified_core::ids::{AccountId, ConversationId};
+    use unified_core::AccountRef;
+
+    #[derive(Debug)]
+    struct FakeTransport {
+        posts: Mutex<Vec<(String, Option<String>, Value)>>,
+        response: Value,
+    }
+
+    impl FakeTransport {
+        fn new(response: Value) -> Self {
+            Self {
+                posts: Mutex::new(Vec::new()),
+                response,
+            }
+        }
+    }
+
+    #[async_trait]
+    impl HttpTransport for FakeTransport {
+        async fn post_json(&self, url: &str, bearer: Option<&str>, body: &Value) -> Result<Value> {
+            self.posts.lock().unwrap().push((
+                url.to_owned(),
+                bearer.map(str::to_owned),
+                body.clone(),
+            ));
+            Ok(self.response.clone())
+        }
+
+        async fn get_json(&self, _url: &str, _bearer: Option<&str>) -> Result<Value> {
+            Ok(self.response.clone())
+        }
+    }
+
+    fn account() -> AccountRef {
+        AccountRef::new(ChannelId::Telegram, AccountId::new("acc"), "bot-1")
+    }
+
+    fn channel(transport: Arc<FakeTransport>) -> TelegramBotChannel {
+        TelegramBotChannel::single(
+            account(),
+            BotConfig::new("123:abc", "hook-secret").with_bot_user_id(999),
+            transport,
+        )
+    }
+
+    fn update_body() -> &'static str {
+        // The Bot API posts a single update object in webhook mode.
+        r#"{
+          "update_id": 1,
+          "message": {
+            "message_id": 101,
+            "from": { "id": 555000111, "is_bot": false, "first_name": "Ahmed" },
+            "chat": { "id": 555000111, "type": "private", "first_name": "Ahmed" },
+            "date": 1766400000,
+            "text": "hi from telegram"
+          }
+        }"#
+    }
+
+    #[test]
+    fn the_secret_token_header_is_required() {
+        let transport = Arc::new(FakeTransport::new(json!({})));
+        let channel = channel(transport);
+
+        let unsigned = WebhookRequest::new("POST", "/v1/webhooks/telegram")
+            .with_body(update_body().as_bytes().to_vec());
+        assert!(matches!(
+            channel.verify_webhook(&unsigned),
+            Err(Error::SignatureMismatch)
+        ));
+
+        let wrong = WebhookRequest::new("POST", "/v1/webhooks/telegram")
+            .with_header(SECRET_TOKEN_HEADER, "nope")
+            .with_body(update_body().as_bytes().to_vec());
+        assert!(matches!(
+            channel.verify_webhook(&wrong),
+            Err(Error::SignatureMismatch)
+        ));
+
+        let good = WebhookRequest::new("POST", "/v1/webhooks/telegram")
+            .with_header(SECRET_TOKEN_HEADER, "hook-secret")
+            .with_body(update_body().as_bytes().to_vec());
+        assert!(matches!(
+            channel.verify_webhook(&good).unwrap(),
+            WebhookOutcome::Events(events) if events.len() == 1
+        ));
+    }
+
+    #[tokio::test]
+    async fn send_posts_to_the_bot_endpoint() {
+        let transport = Arc::new(FakeTransport::new(json!({
+            "ok": true,
+            "result": { "message_id": 202, "chat": { "id": 555000111 } }
+        })));
+        let receipt = channel(transport.clone())
+            .send(SendRequest {
+                account: account(),
+                conversation_id: ConversationId::new("555000111"),
+                peer_id: "555000111".to_owned(),
+                body: OutboundBody::Text("hello".to_owned()),
+                client_ref: None,
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(receipt.provider_message_id, "202");
+        let posts = transport.posts.lock().unwrap();
+        assert!(posts[0].0.ends_with("/sendMessage"));
+        assert_eq!(posts[0].2["chat_id"], "555000111");
+    }
+
+    #[tokio::test]
+    async fn a_refused_send_is_an_error() {
+        let transport = Arc::new(FakeTransport::new(json!({
+            "ok": false,
+            "description": "Forbidden: bot was blocked by the user"
+        })));
+        let result = channel(transport)
+            .send(SendRequest {
+                account: account(),
+                conversation_id: ConversationId::new("1"),
+                peer_id: "1".to_owned(),
+                body: OutboundBody::Text("hello".to_owned()),
+                client_ref: None,
+            })
+            .await;
+        assert!(matches!(result, Err(Error::Transport(_))));
+    }
+
+    #[tokio::test]
+    async fn mark_read_is_not_supported_by_the_bot_api() {
+        let transport = Arc::new(FakeTransport::new(json!({})));
+        let result = channel(transport).mark_read(&account(), "1").await;
+        assert!(matches!(result, Err(Error::Unsupported(_))));
+    }
+}

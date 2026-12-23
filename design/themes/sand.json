@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "sand",
+  "name": "Sand",
+  "description": "Warm paper tones with a brown accent.",
+  "colors": {
+    "light": {
+      "primary": "#7A4A12",
+      "on_primary": "#FFFFFF",
+      "primary_container": "#F4E0C4",
+      "on_primary_container": "#2A1B08",
+      "secondary": "#5E4A32",
+      "on_secondary": "#FFFFFF",
+      "surface": "#FFFDF8",
+      "on_surface": "#241C12",
+      "surface_variant": "#F0E5D4",
+      "on_surface_variant": "#4A3B28",
+      "background": "#FBF6EC",
+      "on_background": "#241C12",
+      "outline": "#7C6A52",
+      "error": "#A3231C",
+      "on_error": "#FFFFFF",
+      "success": "#3F5D22",
+      "warning": "#7A4A00",
+      "on_warning": "#FFFFFF"
+    },
+    "dark": {
+      "primary": "#E8B473",
+      "on_primary": "#2A1B08",
+      "primary_container": "#4A3418",
+      "on_primary_container": "#F4E0C4",
+      "secondary": "#D4BFA1",
+      "on_secondary": "#2A1B08",
+      "surface": "#14100A",
+      "on_surface": "#F5EBDC",
+      "surface_variant": "#241C12",
+      "on_surface_variant": "#CDBBA1",
+      "background": "#0D0A06",
+      "on_background": "#F5EBDC",
+      "outline": "#9C8A70",
+      "error": "#FFB4AB",
+      "on_error": "#690005",
+      "success": "#B8D79A",
+      "warning": "#F2C77B",
+      "on_warning": "#2B1B00"
+    }
+  }
+}

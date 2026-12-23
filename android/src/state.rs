@@ -1,0 +1,335 @@
+//! Everything the UI reads from, and the only place that talks to `unified-storage`.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use chrono::Utc;
+
+use unified_core::theme::{ThemeMode, ThemeSelection};
+use unified_core::{
+    AccountId, AccountRef, ChannelId, Direction, ThreadId, ThreadSummary, WebhookEvent,
+};
+use unified_crypto::{unwrap_from_device_token, DeviceKeyRing};
+use unified_storage::{AccountRecord, AtRestSummary, Store};
+
+use crate::format;
+use crate::vault::{SessionRecord, Vault};
+use crate::{AccountRow, DeviceRow, MessageRow, ThreadRow};
+
+/// Anything that can go wrong in the app layer.
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    /// A core, crypto or channel error.
+    #[error(transparent)]
+    Core(#[from] unified_core::Error),
+    /// A filesystem error.
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    /// A JSON error.
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    /// Anything the UI should show as a sentence.
+    #[error("{0}")]
+    Other(String),
+}
+
+/// One linked account, ready to use.
+#[derive(Clone, Debug)]
+pub struct Session {
+    /// What the vault remembers.
+    pub record: SessionRecord,
+    /// The account reference the core wants.
+    pub account: AccountRef,
+    /// The account keys this device holds.
+    pub keyring: DeviceKeyRing,
+}
+
+/// The app state: the local database, the vault and the derived view data.
+pub struct AppState {
+    /// The device database.
+    pub store: Store,
+    /// The sealed secret store.
+    pub vault: Vault,
+    /// Linked accounts by account id.
+    pub sessions: HashMap<String, Session>,
+    /// Threads, newest first.
+    pub threads: Vec<ThreadSummary>,
+    /// The open thread.
+    pub selected: Option<ThreadId>,
+    /// What the platform says about light and dark. Android reports it; on desktop it is false.
+    pub system_dark: bool,
+    /// Where the database and vault live.
+    pub data_dir: PathBuf,
+}
+
+impl std::fmt::Debug for AppState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppState")
+            .field("sessions", &self.sessions.len())
+            .field("threads", &self.threads.len())
+            .finish()
+    }
+}
+
+impl AppState {
+    /// Open the database and vault, and register every linked account with the store.
+    pub fn boot(data_dir: impl AsRef<Path>) -> Result<Self, AppError> {
+        let data_dir = data_dir.as_ref().to_path_buf();
+        let store = Store::open(data_dir.join("inbox.sqlite"))?;
+        let vault = Vault::open(&data_dir)?;
+
+        let mut sessions = HashMap::new();
+        for record in vault.data().sessions.clone() {
+            match Self::session_from_record(&store, record) {
+                Ok(session) => {
+                    sessions.insert(session.record.account_id.clone(), session);
+                }
+                Err(error) => {
+                    // One unreadable session must not stop the app from opening the others.
+                    eprintln!("skipping a session that could not be opened: {error}");
+                }
+            }
+        }
+
+        let mut state = Self {
+            store,
+            vault,
+            sessions,
+            threads: Vec::new(),
+            selected: None,
+            system_dark: false,
+            data_dir,
+        };
+        state.reload()?;
+        Ok(state)
+    }
+
+    fn session_from_record(store: &Store, record: SessionRecord) -> Result<Session, AppError> {
+        let channel: ChannelId = record.credentials.channel.parse()?;
+        let account = AccountRef::new(
+            channel,
+            AccountId::new(record.account_id.clone()),
+            record.credentials.external_id.clone(),
+        );
+
+        store.register_account(&AccountRecord {
+            id: account.account_id.clone(),
+            channel,
+            external_id: record.credentials.external_id.clone(),
+            display_name: record.credentials.display_name.clone(),
+            key_version: record.key_version,
+            created_at: Utc::now(),
+        })?;
+
+        let (key, version) = unwrap_from_device_token(
+            &record.device_token,
+            &record.account_id,
+            &record.device_id,
+            &record.sealed_key,
+        )?;
+
+        Ok(Session {
+            record,
+            account,
+            keyring: DeviceKeyRing::with_active_version(key, version),
+        })
+    }
+
+    /// Add or replace a session and persist it.
+    pub fn put_session(&mut self, record: SessionRecord) -> Result<(), AppError> {
+        let session = Self::session_from_record(&self.store, record.clone())?;
+        self.vault.put_session(record.clone());
+        self.vault.save()?;
+        self.sessions.insert(record.account_id.clone(), session);
+        Ok(())
+    }
+
+    /// Reload the thread list from the database.
+    pub fn reload(&mut self) -> Result<(), AppError> {
+        self.threads = self.store.threads(None)?;
+        Ok(())
+    }
+
+    /// The theme choice stored in the vault.
+    pub fn theme(&self) -> ThemeSelection {
+        self.vault.data().theme.clone()
+    }
+
+    /// Persist a theme choice.
+    pub fn set_theme(&mut self, selection: ThemeSelection) -> Result<(), AppError> {
+        self.vault.data_mut().theme = selection;
+        self.vault.save()?;
+        Ok(())
+    }
+
+    /// Apply one event from the relay to the local database.
+    pub fn apply_event(&mut self, event: &WebhookEvent) -> Result<bool, AppError> {
+        let changed = match event {
+            WebhookEvent::Message(message) => self.store.apply_message(message)?,
+            WebhookEvent::Status(update) => self.store.apply_status(update)?,
+            WebhookEvent::Reaction(reaction) => self.store.apply_reaction(reaction)?,
+            WebhookEvent::Unknown { .. } => false,
+        };
+        Ok(changed)
+    }
+
+    /// The inbox list.
+    pub fn thread_rows(&self) -> Vec<ThreadRow> {
+        let now = Utc::now();
+        self.threads
+            .iter()
+            .filter(|thread| !thread.archived)
+            .map(|thread| {
+                let channel = self
+                    .sessions
+                    .get(thread.account.account_id.as_str())
+                    .map(|session| session.account.channel.as_str())
+                    .unwrap_or("unknown");
+                let title = thread
+                    .peer_name
+                    .clone()
+                    .unwrap_or_else(|| thread.peer_id.clone());
+                let unread = thread.unread.min(i32::MAX as u32) as i32;
+                ThreadRow {
+                    id: thread.id.as_str().into(),
+                    title: title.clone().into(),
+                    preview: format::preview(thread.last_text.as_deref()).into(),
+                    time: format::short_time(thread.last_message_at, now).into(),
+                    unread,
+                    // Slint has no implicit int to string conversion, so the badge text is built here.
+                    unread_text: if unread > 99 {
+                        "99+".to_owned()
+                    } else {
+                        unread.to_string()
+                    }
+                    .into(),
+                    channel: channel.into(),
+                    initial: format::initial(&title).into(),
+                }
+            })
+            .collect()
+    }
+
+    /// The messages of the open thread, oldest first.
+    pub fn message_rows(&self) -> Vec<MessageRow> {
+        let Some(thread) = &self.selected else {
+            return Vec::new();
+        };
+        match self.store.thread_messages(thread, 300) {
+            Ok(messages) => messages
+                .into_iter()
+                .map(|message| MessageRow {
+                    id: message.id.as_str().into(),
+                    text: message.text.clone().unwrap_or_default().into(),
+                    time: format::message_time(message.sent_at).into(),
+                    outbound: message.direction == Direction::Outbound,
+                    failed: matches!(message.status, Some(unified_core::DeliveryStatus::Failed)),
+                    status: message
+                        .status
+                        .map(|status| format!("{status:?}").to_lowercase())
+                        .unwrap_or_default()
+                        .into(),
+                })
+                .collect(),
+            Err(error) => {
+                eprintln!("cannot load messages: {error}");
+                Vec::new()
+            }
+        }
+    }
+
+    /// The linked accounts.
+    pub fn account_rows(&self) -> Vec<AccountRow> {
+        let mut rows: Vec<AccountRow> = self
+            .sessions
+            .values()
+            .map(|session| AccountRow {
+                id: session.record.account_id.clone().into(),
+                name: session.record.credentials.display_name.clone().into(),
+                channel: session.account.channel.as_str().into(),
+                handle: session.record.credentials.external_id.clone().into(),
+                key_version: session.record.key_version.min(i32::MAX as u32) as i32,
+            })
+            .collect();
+        rows.sort_by(|left, right| left.name.cmp(&right.name));
+        rows
+    }
+
+    /// The devices of one account, for the devices screen.
+    pub fn device_rows(
+        &self,
+        current_device: &str,
+        devices: Vec<unified_relay_client::DeviceInfo>,
+    ) -> Vec<DeviceRow> {
+        devices
+            .into_iter()
+            .map(|device| DeviceRow {
+                id: device.device_id.as_str().into(),
+                label: device.label.into(),
+                platform: format!("{:?}", device.platform).to_lowercase().into(),
+                last_seq: device.last_seq.min(i32::MAX as u64) as i32,
+                revoked: device.revoked,
+                current: device.device_id.as_str() == current_device,
+            })
+            .collect()
+    }
+
+    /// The settings screen's storage line.
+    pub fn at_rest_line(&self) -> String {
+        let stats = self.store.stats().unwrap_or_default();
+        let at_rest = AtRestSummary::current(false);
+        let file_size = std::fs::metadata(self.data_dir.join("inbox.sqlite"))
+            .map(|metadata| metadata.len())
+            .unwrap_or(0);
+        format!(
+            "{} accounts, {} threads, {} messages, {} on disk. {at_rest}. Provider tokens are sealed in the vault, not in the database.",
+            stats.accounts,
+            stats.threads,
+            stats.messages,
+            format::bytes(file_size)
+        )
+    }
+
+    /// The session that owns a thread.
+    pub fn session_for_thread(&self, thread: &ThreadId) -> Option<&Session> {
+        let summary = self.threads.iter().find(|summary| &summary.id == thread)?;
+        self.sessions.get(summary.account.account_id.as_str())
+    }
+
+    /// Mark the open thread read.
+    pub fn mark_selected_read(&mut self) -> Result<(), AppError> {
+        if let Some(thread) = self.selected.clone() {
+            self.store.mark_read(&thread)?;
+            self.reload()?;
+        }
+        Ok(())
+    }
+
+    /// The mode the settings screen shows.
+    pub fn mode_index(&self) -> i32 {
+        crate::theme::mode_index(self.theme().mode)
+    }
+
+    /// Read the mode back from the settings screen.
+    pub fn set_mode(&mut self, index: i32) -> Result<(), AppError> {
+        let mut selection = self.theme();
+        selection.mode = crate::theme::mode_from_index(index);
+        self.set_theme(selection)
+    }
+
+    /// Switch preset.
+    pub fn set_theme_id(&mut self, theme_id: &str) -> Result<(), AppError> {
+        let selection = ThemeSelection::new(theme_id, self.theme().mode)?;
+        self.set_theme(selection)
+    }
+
+    /// The current preset id.
+    pub fn theme_id(&self) -> String {
+        self.theme().theme_id
+    }
+
+    /// The mode as an enum, for the theme applier.
+    pub fn theme_mode(&self) -> ThemeMode {
+        self.theme().mode
+    }
+}

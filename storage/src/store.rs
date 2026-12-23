@@ -1,0 +1,1181 @@
+//! The device store: accounts, threads, messages, cursors and the outbox.
+
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use rusqlite::{params, Connection, OptionalExtension, Row};
+
+use unified_core::domain::Attachment;
+use unified_core::{
+    AccountId, AccountRef, ChannelId, DeliveryStatus, Direction, Error, Inbox, Message,
+    MessageKind, Reaction, Result, StatusUpdate, SyncCursor, ThreadId, ThreadSummary,
+};
+
+use crate::at_rest::BodyCipher;
+use crate::db::{map_sql, Database};
+
+/// One configured account as stored on the device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountRecord {
+    /// The app's own id.
+    pub id: AccountId,
+    /// The network.
+    pub channel: ChannelId,
+    /// The provider's id for this account.
+    pub external_id: String,
+    /// Label the user sees.
+    pub display_name: String,
+    /// Which account key version is active.
+    pub key_version: u32,
+    /// When it was added.
+    pub created_at: DateTime<Utc>,
+}
+
+impl AccountRecord {
+    /// The account reference used by messages and channels.
+    pub fn as_account_ref(&self) -> AccountRef {
+        AccountRef::new(self.channel, self.id.clone(), self.external_id.clone())
+    }
+}
+
+/// One queued outbound message.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OutboundRecord {
+    /// Local id.
+    pub id: String,
+    /// Which account sends it.
+    pub account: AccountRef,
+    /// The thread it belongs to.
+    pub thread_id: ThreadId,
+    /// The recipient as the provider names it.
+    pub peer_id: String,
+    /// Serialized [`unified_core::OutboundBody`].
+    pub body_json: Vec<u8>,
+    /// Caller reference, echoed back when the send settles.
+    pub client_ref: Option<String>,
+    /// When it was queued.
+    pub created_at: DateTime<Utc>,
+    /// How many times sending has been attempted.
+    pub attempts: u32,
+}
+
+/// Counts for the settings screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StoreStats {
+    /// Configured accounts.
+    pub accounts: u64,
+    /// Threads.
+    pub threads: u64,
+    /// Stored messages.
+    pub messages: u64,
+    /// Outbound messages still waiting to be sent.
+    pub pending_outbound: u64,
+    /// Schema version of the file.
+    pub schema_version: u32,
+}
+
+/// The device database.
+pub struct Store {
+    db: Database,
+}
+
+impl std::fmt::Debug for Store {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Store").field("db", &self.db).finish()
+    }
+}
+
+impl Store {
+    /// An empty in-memory store, already migrated.
+    pub fn open_in_memory() -> Result<Self> {
+        let mut db = Database::open_in_memory()?;
+        db.migrate()?;
+        Ok(Self { db })
+    }
+
+    /// Open a file, migrating it if needed.
+    pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self> {
+        let mut db = Database::open(path)?;
+        db.migrate()?;
+        Ok(Self { db })
+    }
+
+    /// Open an SQLCipher encrypted file, migrating it if needed.
+    pub fn open_encrypted(path: impl AsRef<std::path::Path>, hex_key: &str) -> Result<Self> {
+        let mut db = Database::open_encrypted(path, hex_key)?;
+        db.migrate()?;
+        Ok(Self { db })
+    }
+
+    /// Seal message bodies with `cipher` in addition to the file level protection.
+    pub fn with_cipher(mut self, cipher: Arc<dyn BodyCipher>) -> Self {
+        self.db = self.db.with_cipher(cipher);
+        self
+    }
+
+    /// The connection, for a caller that needs a query this store does not expose.
+    pub fn connection(&self) -> &Connection {
+        self.db.connection()
+    }
+
+    /// Register or update an account.
+    pub fn register_account(&self, account: &AccountRecord) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "INSERT INTO accounts (id, channel, external_id, display_name, key_version, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (id) DO UPDATE SET
+                     channel = excluded.channel,
+                     external_id = excluded.external_id,
+                     display_name = excluded.display_name,
+                     key_version = excluded.key_version",
+                params![
+                    account.id.as_str(),
+                    account.channel.as_str(),
+                    account.external_id,
+                    account.display_name,
+                    account.key_version,
+                    enc_time(account.created_at),
+                ],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Every account, oldest first.
+    pub fn accounts(&self) -> Result<Vec<AccountRecord>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, channel, external_id, display_name, key_version, created_at
+                 FROM accounts ORDER BY created_at ASC",
+            )
+            .map_err(map_sql)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, u32>(4)?,
+                    row.get::<_, String>(5)?,
+                ))
+            })
+            .map_err(map_sql)?;
+
+        let mut accounts = Vec::new();
+        for row in rows {
+            let (id, channel, external_id, display_name, key_version, created_at) =
+                row.map_err(map_sql)?;
+            accounts.push(AccountRecord {
+                id: AccountId::new(id),
+                channel: channel.parse()?,
+                external_id,
+                display_name,
+                key_version,
+                created_at: dec_time(&created_at)?,
+            });
+        }
+        Ok(accounts)
+    }
+
+    /// One account.
+    pub fn account(&self, id: &AccountId) -> Result<Option<AccountRecord>> {
+        Ok(self
+            .accounts()?
+            .into_iter()
+            .find(|account| &account.id == id))
+    }
+
+    /// Record a key rotation.
+    pub fn set_account_key_version(&self, id: &AccountId, version: u32) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "UPDATE accounts SET key_version = ?2 WHERE id = ?1",
+                params![id.as_str(), version],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Remove an account and everything under it.
+    pub fn remove_account(&self, id: &AccountId) -> Result<usize> {
+        self.db
+            .connection()
+            .execute("DELETE FROM accounts WHERE id = ?1", params![id.as_str()])
+            .map_err(map_sql)
+    }
+
+    /// Store a message. Returns `false` when it is already stored.
+    pub fn apply_message(&self, message: &Message) -> Result<bool> {
+        let stored = self.account(&message.account.account_id)?.ok_or_else(|| {
+            Error::Storage(format!(
+                "account {} is not registered",
+                message.account.account_id
+            ))
+        })?;
+        let account = stored.as_account_ref();
+
+        let thread_id = ThreadId::for_account_peer(&account, &message.peer_id);
+        let (payload, encrypted, key_version) = self.encode_payload(message)?;
+        let tx = self
+            .db
+            .connection()
+            .unchecked_transaction()
+            .map_err(map_sql)?;
+
+        // The foreign key needs the thread row before the message row.
+        tx.execute(
+            "INSERT OR IGNORE INTO threads
+                (id, account_id, peer_id, peer_name, last_message_at, last_text, last_direction,
+                 unread, pinned, archived)
+             VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, 0, 0, 0)",
+            params![
+                thread_id.as_str(),
+                account.account_id.as_str(),
+                message.peer_id,
+                message.peer_name,
+                enc_time(message.sent_at),
+            ],
+        )
+        .map_err(map_sql)?;
+
+        tx.execute(
+            "INSERT OR IGNORE INTO messages
+                (id, thread_id, account_id, provider_id, conversation_id, peer_id, direction,
+                 kind, payload, encrypted, key_version, sent_at, received_at, status)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                message.id.as_str(),
+                thread_id.as_str(),
+                account.account_id.as_str(),
+                message.provider_id,
+                message.conversation_id.as_str(),
+                message.peer_id,
+                enc_direction(message.direction),
+                enc_kind(message.kind),
+                payload,
+                encrypted as i64,
+                key_version,
+                enc_time(message.sent_at),
+                enc_time(Utc::now()),
+                message.status.map(enc_status),
+            ],
+        )
+        .map_err(map_sql)?;
+
+        if tx.changes() == 0 {
+            tx.commit().map_err(map_sql)?;
+            return Ok(false);
+        }
+
+        tx.execute(
+            "UPDATE threads SET
+                 peer_name = COALESCE(?2, peer_name),
+                 unread = unread + ?3,
+                 last_text = CASE WHEN ?4 >= last_message_at THEN ?5 ELSE last_text END,
+                 last_direction = CASE WHEN ?4 >= last_message_at THEN ?6 ELSE last_direction END,
+                 last_message_at = CASE WHEN ?4 >= last_message_at THEN ?4 ELSE last_message_at END
+             WHERE id = ?1",
+            params![
+                thread_id.as_str(),
+                message.peer_name,
+                if message.direction == Direction::Inbound {
+                    1
+                } else {
+                    0
+                },
+                enc_time(message.sent_at),
+                preview(message),
+                enc_direction(message.direction),
+            ],
+        )
+        .map_err(map_sql)?;
+
+        tx.commit().map_err(map_sql)?;
+        Ok(true)
+    }
+
+    /// Apply a delivery status callback. Returns whether a message matched.
+    pub fn apply_status(&self, update: &StatusUpdate) -> Result<bool> {
+        let changed = self
+            .db
+            .connection()
+            .execute(
+                "UPDATE messages SET status = ?3 WHERE account_id = ?1 AND provider_id = ?2",
+                params![
+                    update.account.account_id.as_str(),
+                    update.provider_message_id,
+                    enc_status(update.status),
+                ],
+            )
+            .map_err(map_sql)?;
+        Ok(changed > 0)
+    }
+
+    /// Merge a reaction into the target message's raw payload.
+    ///
+    /// Reactions live inside the sealed message payload, so they are covered by the same key
+    /// and the same at-rest protection as the message itself.
+    pub fn apply_reaction(&self, reaction: &Reaction) -> Result<bool> {
+        let found = self.find_message_by_provider_id(
+            &reaction.account.account_id,
+            &reaction.provider_message_id,
+        )?;
+        let Some(mut message) = found else {
+            return Ok(false);
+        };
+
+        let mut raw = match message.raw.take() {
+            Some(serde_json::Value::Object(map)) => serde_json::Value::Object(map),
+            _ => serde_json::json!({}),
+        };
+        let entry = serde_json::json!({
+            "emoji": reaction.emoji,
+            "removed": reaction.removed,
+            "at": enc_time(reaction.at),
+        });
+        if let Some(object) = raw.as_object_mut() {
+            let list = object
+                .entry("reactions".to_owned())
+                .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+            if let Some(array) = list.as_array_mut() {
+                array.push(entry);
+            }
+        }
+        message.raw = Some(raw);
+        self.rewrite_payload(&message)?;
+        Ok(true)
+    }
+
+    /// Find a message by the provider's id.
+    pub fn find_message_by_provider_id(
+        &self,
+        account: &AccountId,
+        provider_id: &str,
+    ) -> Result<Option<Message>> {
+        let conn = self.db.connection();
+        let raw = conn
+            .query_row(
+                &format!("{MESSAGE_SELECT} WHERE m.account_id = ?1 AND m.provider_id = ?2"),
+                params![account.as_str(), provider_id],
+                raw_from_row,
+            )
+            .optional()
+            .map_err(map_sql)?;
+        match raw {
+            Some(raw) => Ok(Some(self.decode_payload(raw)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// One message by local id.
+    pub fn message(&self, id: &unified_core::MessageId) -> Result<Option<Message>> {
+        let conn = self.db.connection();
+        let raw = conn
+            .query_row(
+                &format!("{MESSAGE_SELECT} WHERE m.id = ?1"),
+                params![id.as_str()],
+                raw_from_row,
+            )
+            .optional()
+            .map_err(map_sql)?;
+        match raw {
+            Some(raw) => Ok(Some(self.decode_payload(raw)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// The newest messages in a thread, oldest first.
+    pub fn thread_messages(&self, thread: &ThreadId, limit: usize) -> Result<Vec<Message>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{MESSAGE_SELECT} WHERE m.thread_id = ?1 ORDER BY m.sent_at DESC LIMIT ?2"
+            ))
+            .map_err(map_sql)?;
+        let rows = stmt
+            .query_map(params![thread.as_str(), limit as i64], raw_from_row)
+            .map_err(map_sql)?;
+
+        let mut messages = Vec::new();
+        for row in rows {
+            messages.push(self.decode_payload(row.map_err(map_sql)?)?);
+        }
+        messages.reverse();
+        Ok(messages)
+    }
+
+    /// Thread summaries, newest first.
+    pub fn threads(&self, account: Option<&AccountId>) -> Result<Vec<ThreadSummary>> {
+        let conn = self.db.connection();
+        let sql = "SELECT t.id, t.peer_id, t.peer_name, t.last_message_at, t.last_text,
+                          t.last_direction, t.unread, t.pinned, t.archived,
+                          a.id AS account_id, a.channel AS channel, a.external_id AS external_id
+                   FROM threads t JOIN accounts a ON a.id = t.account_id
+                   WHERE (?1 IS NULL OR t.account_id = ?1)
+                   ORDER BY t.pinned DESC, t.last_message_at DESC";
+        let mut stmt = conn.prepare(sql).map_err(map_sql)?;
+        let rows = stmt
+            .query_map(params![account.map(|id| id.as_str())], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                    row.get::<_, u32>(6)?,
+                    row.get::<_, i64>(7)?,
+                    row.get::<_, i64>(8)?,
+                    row.get::<_, String>(9)?,
+                    row.get::<_, String>(10)?,
+                    row.get::<_, String>(11)?,
+                ))
+            })
+            .map_err(map_sql)?;
+
+        let mut threads = Vec::new();
+        for row in rows {
+            let (
+                id,
+                peer_id,
+                peer_name,
+                last_message_at,
+                last_text,
+                last_direction,
+                unread,
+                pinned,
+                archived,
+                account_id,
+                channel,
+                external_id,
+            ) = row.map_err(map_sql)?;
+            threads.push(ThreadSummary {
+                id: ThreadId::new(id),
+                account: AccountRef::new(channel.parse()?, AccountId::new(account_id), external_id),
+                peer_id,
+                peer_name,
+                last_message_at: dec_time(&last_message_at)?,
+                last_text,
+                last_direction: match last_direction.as_deref() {
+                    Some(value) => Some(dec_direction(value)?),
+                    None => None,
+                },
+                unread,
+                pinned: pinned != 0,
+                archived: archived != 0,
+            });
+        }
+        Ok(threads)
+    }
+
+    /// One thread summary.
+    pub fn thread(&self, id: &ThreadId) -> Result<Option<ThreadSummary>> {
+        Ok(self
+            .threads(None)?
+            .into_iter()
+            .find(|summary| &summary.id == id))
+    }
+
+    /// Load a thread list into an [`Inbox`] view.
+    pub fn inbox(&self, account: Option<&AccountId>) -> Result<Inbox> {
+        Ok(Inbox::from_summaries(self.threads(account)?))
+    }
+
+    /// Clear the unread count on a thread.
+    pub fn mark_read(&self, id: &ThreadId) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "UPDATE threads SET unread = 0 WHERE id = ?1",
+                params![id.as_str()],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Pin or unpin a thread.
+    pub fn set_pinned(&self, id: &ThreadId, pinned: bool) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "UPDATE threads SET pinned = ?2 WHERE id = ?1",
+                params![id.as_str(), pinned as i64],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Archive or unarchive a thread.
+    pub fn set_archived(&self, id: &ThreadId, archived: bool) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "UPDATE threads SET archived = ?2 WHERE id = ?1",
+                params![id.as_str(), archived as i64],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// The sync cursor for an account on this device.
+    pub fn cursor(&self, account: &AccountId) -> Result<SyncCursor> {
+        let conn = self.db.connection();
+        let row: Option<(i64, Option<String>)> = conn
+            .query_row(
+                "SELECT seq, updated_at FROM cursors WHERE account_id = ?1",
+                params![account.as_str()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(map_sql)?;
+
+        let mut cursor = SyncCursor::initial(account.clone());
+        if let Some((seq, updated_at)) = row {
+            cursor.seq = seq.max(0) as u64;
+            cursor.updated_at = match updated_at {
+                Some(value) => Some(dec_time(&value)?),
+                None => None,
+            };
+        }
+        Ok(cursor)
+    }
+
+    /// Write a cursor.
+    pub fn store_cursor(&self, cursor: &SyncCursor) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "INSERT INTO cursors (account_id, seq, updated_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (account_id) DO UPDATE SET seq = excluded.seq, updated_at = excluded.updated_at",
+                params![
+                    cursor.account_id.as_str(),
+                    cursor.seq as i64,
+                    cursor.updated_at.map(enc_time),
+                ],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Queue an outbound message for sending.
+    pub fn enqueue_outbound(
+        &self,
+        account: &AccountRef,
+        thread: &ThreadId,
+        peer_id: &str,
+        body_json: Vec<u8>,
+        client_ref: Option<&str>,
+    ) -> Result<String> {
+        let id = outbox_id();
+        let now = enc_time(Utc::now());
+        let (payload, encrypted, key_version) = self.seal(&body_json)?;
+        self.db
+            .connection()
+            .execute(
+                "INSERT INTO outbox (id, account_id, thread_id, peer_id, payload, encrypted,
+                                     key_version, client_ref, state, attempts, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', 0, ?9, ?9)",
+                params![
+                    id,
+                    account.account_id.as_str(),
+                    thread.as_str(),
+                    peer_id,
+                    payload,
+                    encrypted as i64,
+                    key_version,
+                    client_ref,
+                    now,
+                ],
+            )
+            .map_err(map_sql)?;
+        Ok(id)
+    }
+
+    /// Outbound messages waiting to be sent, oldest first.
+    pub fn pending_outbound(&self, limit: usize) -> Result<Vec<OutboundRecord>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare(
+                "SELECT o.id, o.thread_id, o.peer_id, o.payload, o.encrypted, o.key_version,
+                        o.client_ref, o.created_at, o.attempts,
+                        a.id AS account_id, a.channel AS channel, a.external_id AS external_id
+                 FROM outbox o JOIN accounts a ON a.id = o.account_id
+                 WHERE o.state = 'pending' ORDER BY o.created_at ASC LIMIT ?1",
+            )
+            .map_err(map_sql)?;
+        let rows = stmt
+            .query_map(params![limit as i64], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Vec<u8>>(3)?,
+                    row.get::<_, i64>(4)?,
+                    row.get::<_, Option<u32>>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                    row.get::<_, String>(7)?,
+                    row.get::<_, u32>(8)?,
+                    row.get::<_, String>(9)?,
+                    row.get::<_, String>(10)?,
+                    row.get::<_, String>(11)?,
+                ))
+            })
+            .map_err(map_sql)?;
+
+        let mut records = Vec::new();
+        for row in rows {
+            let (
+                id,
+                thread_id,
+                peer_id,
+                payload,
+                encrypted,
+                key_version,
+                client_ref,
+                created_at,
+                attempts,
+                account_id,
+                channel,
+                external_id,
+            ) = row.map_err(map_sql)?;
+            let body_json = if encrypted != 0 {
+                let cipher = self.db.cipher().ok_or_else(|| {
+                    Error::Storage("outbox row is sealed but no cipher is configured".to_owned())
+                })?;
+                cipher.open(&payload, key_version.unwrap_or_default())?
+            } else {
+                payload
+            };
+            records.push(OutboundRecord {
+                id,
+                account: AccountRef::new(channel.parse()?, AccountId::new(account_id), external_id),
+                thread_id: ThreadId::new(thread_id),
+                peer_id,
+                body_json,
+                client_ref,
+                created_at: dec_time(&created_at)?,
+                attempts,
+            });
+        }
+        Ok(records)
+    }
+
+    /// Mark an outbound message as sent.
+    pub fn mark_outbound_sent(&self, id: &str) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "UPDATE outbox SET state = 'sent', updated_at = ?2 WHERE id = ?1",
+                params![id, enc_time(Utc::now())],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Record a failed send attempt and put it back in the queue.
+    pub fn mark_outbound_failed(&self, id: &str, error: &str) -> Result<()> {
+        self.db
+            .connection()
+            .execute(
+                "UPDATE outbox SET state = 'pending', attempts = attempts + 1, last_error = ?2,
+                                   updated_at = ?3
+                 WHERE id = ?1",
+                params![id, error, enc_time(Utc::now())],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// Delete messages older than `cutoff`. Returns how many rows went away.
+    pub fn purge_older_than(&self, cutoff: DateTime<Utc>) -> Result<usize> {
+        let deleted = self
+            .db
+            .connection()
+            .execute(
+                "DELETE FROM messages WHERE sent_at < ?1",
+                params![enc_time(cutoff)],
+            )
+            .map_err(map_sql)?;
+        self.db
+            .connection()
+            .execute(
+                "DELETE FROM threads WHERE id NOT IN (SELECT DISTINCT thread_id FROM messages)",
+                [],
+            )
+            .map_err(map_sql)?;
+        Ok(deleted)
+    }
+
+    /// Counts for the settings screen.
+    pub fn stats(&self) -> Result<StoreStats> {
+        let conn = self.db.connection();
+        let count = |sql: &str| -> Result<u64> {
+            conn.query_row(sql, [], |row| row.get::<_, i64>(0))
+                .map(|value| value.max(0) as u64)
+                .map_err(map_sql)
+        };
+        Ok(StoreStats {
+            accounts: count("SELECT count(*) FROM accounts")?,
+            threads: count("SELECT count(*) FROM threads")?,
+            messages: count("SELECT count(*) FROM messages")?,
+            pending_outbound: count("SELECT count(*) FROM outbox WHERE state = 'pending'")?,
+            schema_version: self.db.schema_version()?,
+        })
+    }
+
+    /// Every attachment recorded for a message.
+    pub fn attachments(&self, message: &unified_core::MessageId) -> Result<Vec<Attachment>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare(
+                "SELECT kind, mime_type, file_name, size_bytes, provider_id, url
+                 FROM attachments WHERE message_id = ?1 ORDER BY position ASC",
+            )
+            .map_err(map_sql)?;
+        let rows = stmt
+            .query_map(params![message.as_str()], |row| {
+                Ok(Attachment {
+                    kind: dec_attachment_kind(&row.get::<_, String>(0)?),
+                    mime_type: row.get(1)?,
+                    file_name: row.get(2)?,
+                    size_bytes: row.get::<_, Option<i64>>(3)?.map(|size| size as u64),
+                    provider_id: row.get(4)?,
+                    url: row.get(5)?,
+                })
+            })
+            .map_err(map_sql)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(map_sql)
+    }
+
+    fn seal(&self, plaintext: &[u8]) -> Result<(Vec<u8>, bool, Option<u32>)> {
+        match self.db.cipher() {
+            Some(cipher) => {
+                let (ciphertext, version) = cipher.seal(plaintext)?;
+                Ok((ciphertext, true, Some(version)))
+            }
+            None => Ok((plaintext.to_vec(), false, None)),
+        }
+    }
+
+    fn encode_payload(&self, message: &Message) -> Result<(Vec<u8>, bool, Option<u32>)> {
+        let json = serde_json::to_vec(message)?;
+        self.seal(&json)
+    }
+
+    fn decode_payload(&self, raw: RawMessage) -> Result<Message> {
+        let bytes = if raw.encrypted {
+            let cipher = self.db.cipher().ok_or_else(|| {
+                Error::Storage("message is sealed but no cipher is configured".to_owned())
+            })?;
+            cipher.open(&raw.payload, raw.key_version.unwrap_or_default())?
+        } else {
+            raw.payload
+        };
+        Ok(serde_json::from_slice(&bytes)?)
+    }
+
+    fn rewrite_payload(&self, message: &Message) -> Result<()> {
+        let (payload, encrypted, key_version) = self.encode_payload(message)?;
+        self.db
+            .connection()
+            .execute(
+                "UPDATE messages SET payload = ?2, encrypted = ?3, key_version = ?4 WHERE id = ?1",
+                params![message.id.as_str(), payload, encrypted as i64, key_version],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+}
+
+const MESSAGE_SELECT: &str = "SELECT m.id, m.provider_id, m.conversation_id, m.peer_id,
+        m.direction, m.kind, m.payload, m.encrypted, m.key_version, m.sent_at, m.status,
+        m.account_id, a.channel AS channel, a.external_id AS external_id
+   FROM messages m JOIN accounts a ON a.id = m.account_id";
+
+#[allow(dead_code)] // row shape mirrors the SQL columns
+struct RawMessage {
+    id: String,
+    provider_id: String,
+    conversation_id: String,
+    peer_id: String,
+    direction: String,
+    kind: String,
+    payload: Vec<u8>,
+    encrypted: bool,
+    key_version: Option<u32>,
+    sent_at: String,
+    status: Option<String>,
+    account_id: String,
+    channel: String,
+    external_id: String,
+}
+
+fn raw_from_row(row: &Row<'_>) -> rusqlite::Result<RawMessage> {
+    Ok(RawMessage {
+        id: row.get("id")?,
+        provider_id: row
+            .get::<_, Option<String>>("provider_id")?
+            .unwrap_or_default(),
+        conversation_id: row.get("conversation_id")?,
+        peer_id: row.get("peer_id")?,
+        direction: row.get("direction")?,
+        kind: row.get("kind")?,
+        payload: row.get("payload")?,
+        encrypted: row.get::<_, i64>("encrypted")? != 0,
+        key_version: row.get("key_version")?,
+        sent_at: row.get("sent_at")?,
+        status: row.get("status")?,
+        account_id: row.get("account_id")?,
+        channel: row.get("channel")?,
+        external_id: row.get("external_id")?,
+    })
+}
+
+fn enc_time(value: DateTime<Utc>) -> String {
+    value.to_rfc3339()
+}
+
+fn dec_time(value: &str) -> Result<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(value)
+        .map(|parsed| parsed.with_timezone(&Utc))
+        .map_err(|error| Error::Storage(format!("bad timestamp {value:?}: {error}")))
+}
+
+fn enc_direction(direction: Direction) -> &'static str {
+    match direction {
+        Direction::Inbound => "inbound",
+        Direction::Outbound => "outbound",
+    }
+}
+
+fn dec_direction(value: &str) -> Result<Direction> {
+    match value {
+        "inbound" => Ok(Direction::Inbound),
+        "outbound" => Ok(Direction::Outbound),
+        other => Err(Error::Storage(format!("unknown direction {other:?}"))),
+    }
+}
+
+fn enc_kind(kind: MessageKind) -> &'static str {
+    match kind {
+        MessageKind::Text => "text",
+        MessageKind::Media => "media",
+        MessageKind::Reaction => "reaction",
+        MessageKind::System => "system",
+        MessageKind::Unsupported => "unsupported",
+    }
+}
+
+fn enc_status(status: DeliveryStatus) -> &'static str {
+    match status {
+        DeliveryStatus::Queued => "queued",
+        DeliveryStatus::Sent => "sent",
+        DeliveryStatus::Delivered => "delivered",
+        DeliveryStatus::Read => "read",
+        DeliveryStatus::Failed => "failed",
+    }
+}
+
+fn dec_attachment_kind(value: &str) -> unified_core::AttachmentKind {
+    match value {
+        "image" => unified_core::AttachmentKind::Image,
+        "video" => unified_core::AttachmentKind::Video,
+        "audio" => unified_core::AttachmentKind::Audio,
+        "voice" => unified_core::AttachmentKind::Voice,
+        "document" => unified_core::AttachmentKind::Document,
+        "sticker" => unified_core::AttachmentKind::Sticker,
+        "location" => unified_core::AttachmentKind::Location,
+        "contact" => unified_core::AttachmentKind::Contact,
+        _ => unified_core::AttachmentKind::Unknown,
+    }
+}
+
+fn preview(message: &Message) -> Option<String> {
+    match (&message.text, message.kind) {
+        (Some(text), _) => Some(text.chars().take(160).collect()),
+        (None, MessageKind::Media) => Some("[media]".to_owned()),
+        (None, _) => None,
+    }
+}
+
+fn outbox_id() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    format!("ob-{nanos:x}-{}", std::process::id())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+    use unified_core::domain::{AttachmentKind, ChannelId};
+    use unified_core::{ConversationId, MessageId, OutboundBody};
+
+    /// A body cipher that is obviously not real crypto, for testing the storage path only.
+    #[derive(Debug)]
+    struct XorCipher {
+        version: u32,
+    }
+
+    impl BodyCipher for XorCipher {
+        fn seal(&self, plaintext: &[u8]) -> Result<(Vec<u8>, u32)> {
+            Ok((
+                plaintext.iter().map(|byte| byte ^ 0x5a).collect(),
+                self.version,
+            ))
+        }
+
+        fn open(&self, ciphertext: &[u8], _key_version: u32) -> Result<Vec<u8>> {
+            Ok(ciphertext.iter().map(|byte| byte ^ 0x5a).collect())
+        }
+    }
+
+    fn at(second: u32) -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, 23, 12, 0, second).unwrap()
+    }
+
+    fn store() -> Store {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .register_account(&AccountRecord {
+                id: AccountId::new("acc"),
+                channel: ChannelId::Telegram,
+                external_id: "bot-1".to_owned(),
+                display_name: "Telegram".to_owned(),
+                key_version: 1,
+                created_at: at(0),
+            })
+            .unwrap();
+        store
+    }
+
+    fn account() -> AccountRef {
+        AccountRef::new(ChannelId::Telegram, AccountId::new("acc"), "bot-1")
+    }
+
+    fn inbound(text: &str, second: u32) -> Message {
+        Message::inbound(account(), ConversationId::new("chat-1"), "peer-1")
+            .with_text(text)
+            .with_provider_id(format!("tg-{second}"))
+            .at(at(second))
+    }
+
+    #[test]
+    fn schema_migrates_to_the_latest_version() {
+        let store = Store::open_in_memory().unwrap();
+        assert_eq!(
+            store.stats().unwrap().schema_version,
+            crate::latest_version()
+        );
+    }
+
+    #[test]
+    fn messages_are_stored_once_and_counted() {
+        let store = store();
+        let message = inbound("hello", 1);
+        assert!(store.apply_message(&message).unwrap());
+        assert!(!store.apply_message(&message).unwrap());
+
+        let stats = store.stats().unwrap();
+        assert_eq!(stats.messages, 1);
+        assert_eq!(stats.threads, 1);
+
+        let threads = store.threads(None).unwrap();
+        assert_eq!(threads.len(), 1);
+        assert_eq!(threads[0].unread, 1);
+        assert_eq!(threads[0].last_text.as_deref(), Some("hello"));
+
+        let loaded = store.thread_messages(&threads[0].id, 10).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].text.as_deref(), Some("hello"));
+        assert_eq!(loaded[0].account.external_id, "bot-1");
+    }
+
+    #[test]
+    fn outbound_messages_do_not_bump_unread() {
+        let store = store();
+        store.apply_message(&inbound("in", 1)).unwrap();
+        let reply = Message::outbound(account(), ConversationId::new("chat-1"), "peer-1")
+            .with_text("out")
+            .with_provider_id("tg-out")
+            .at(at(2));
+        store.apply_message(&reply).unwrap();
+
+        let thread = store.threads(None).unwrap().remove(0);
+        assert_eq!(thread.unread, 1);
+        assert_eq!(thread.last_text.as_deref(), Some("out"));
+
+        store.mark_read(&thread.id).unwrap();
+        assert_eq!(store.threads(None).unwrap()[0].unread, 0);
+    }
+
+    #[test]
+    fn unregistered_accounts_are_refused() {
+        let store = Store::open_in_memory().unwrap();
+        let err = store.apply_message(&inbound("hi", 1)).unwrap_err();
+        assert!(matches!(err, Error::Storage(_)));
+    }
+
+    #[test]
+    fn sealed_bodies_are_not_readable_in_the_file() {
+        let store = Store::open_in_memory()
+            .unwrap()
+            .with_cipher(Arc::new(XorCipher { version: 3 }));
+        store
+            .register_account(&AccountRecord {
+                id: AccountId::new("acc"),
+                channel: ChannelId::Telegram,
+                external_id: "bot-1".to_owned(),
+                display_name: "Telegram".to_owned(),
+                key_version: 3,
+                created_at: at(0),
+            })
+            .unwrap();
+        store
+            .apply_message(&inbound("very secret text", 1))
+            .unwrap();
+
+        let (encrypted, payload): (i64, Vec<u8>) = store
+            .connection()
+            .query_row(
+                "SELECT encrypted, payload FROM messages LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(encrypted, 1);
+        assert!(!String::from_utf8_lossy(&payload).contains("very secret"));
+
+        let loaded = store
+            .thread_messages(&store.threads(None).unwrap()[0].id, 10)
+            .unwrap();
+        assert_eq!(loaded[0].text.as_deref(), Some("very secret text"));
+    }
+
+    #[test]
+    fn status_and_reactions_land_on_the_right_message() {
+        let store = store();
+        store.apply_message(&inbound("hello", 1)).unwrap();
+
+        let update = StatusUpdate {
+            account: account(),
+            provider_message_id: "tg-1".to_owned(),
+            status: DeliveryStatus::Delivered,
+            at: at(5),
+            error: None,
+        };
+        assert!(store.apply_status(&update).unwrap());
+        assert!(!store
+            .apply_status(&StatusUpdate {
+                provider_message_id: "missing".to_owned(),
+                ..update
+            })
+            .unwrap());
+
+        let reaction = Reaction {
+            account: account(),
+            conversation_id: ConversationId::new("chat-1"),
+            provider_message_id: "tg-1".to_owned(),
+            emoji: Some("👍".to_owned()),
+            removed: false,
+            at: at(6),
+        };
+        assert!(store.apply_reaction(&reaction).unwrap());
+        let message = store
+            .find_message_by_provider_id(&AccountId::new("acc"), "tg-1")
+            .unwrap()
+            .unwrap();
+        let reactions = message.raw.unwrap()["reactions"].clone();
+        assert_eq!(reactions.as_array().unwrap().len(), 1);
+        assert_eq!(reactions[0]["emoji"], "👍");
+    }
+
+    #[test]
+    fn cursor_round_trips_through_the_database() {
+        let store = store();
+        let account_id = AccountId::new("acc");
+        let mut cursor = store.cursor(&account_id).unwrap();
+        assert_eq!(cursor.seq, 0);
+        cursor.advance(12, at(1)).unwrap();
+        store.store_cursor(&cursor).unwrap();
+        assert_eq!(store.cursor(&account_id).unwrap().seq, 12);
+    }
+
+    #[test]
+    fn outbox_queues_and_settles() {
+        let store = store();
+        let thread = ThreadId::for_account_peer(&account(), "peer-1");
+        let body = serde_json::to_vec(&OutboundBody::Text("queued".to_owned())).unwrap();
+        let id = store
+            .enqueue_outbound(&account(), &thread, "peer-1", body, Some("ref-1"))
+            .unwrap();
+
+        let pending = store.pending_outbound(10).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].client_ref.as_deref(), Some("ref-1"));
+        assert_eq!(pending[0].attempts, 0);
+        let decoded: OutboundBody = serde_json::from_slice(&pending[0].body_json).unwrap();
+        assert_eq!(decoded.text(), Some("queued"));
+
+        store.mark_outbound_failed(&id, "network down").unwrap();
+        assert_eq!(store.pending_outbound(10).unwrap()[0].attempts, 1);
+
+        store.mark_outbound_sent(&id).unwrap();
+        assert!(store.pending_outbound(10).unwrap().is_empty());
+        assert_eq!(store.stats().unwrap().pending_outbound, 0);
+    }
+
+    #[test]
+    fn purge_drops_old_messages_and_empty_threads() {
+        let store = store();
+        store.apply_message(&inbound("old", 1)).unwrap();
+        let deleted = store.purge_older_than(at(2)).unwrap();
+        assert_eq!(deleted, 1);
+        assert_eq!(store.stats().unwrap().messages, 0);
+        assert_eq!(store.stats().unwrap().threads, 0);
+    }
+
+    #[test]
+    fn attachments_can_be_recorded() {
+        let store = store();
+        let message = Message::inbound(account(), ConversationId::new("chat-1"), "peer-1")
+            .with_attachment(
+                Attachment::new(AttachmentKind::Image)
+                    .with_mime_type("image/jpeg")
+                    .with_size(2048),
+            )
+            .at(at(1));
+        store.apply_message(&message).unwrap();
+        store
+            .connection()
+            .execute(
+                "INSERT INTO attachments (message_id, position, kind, mime_type, size_bytes)
+                 VALUES (?1, 0, 'image', 'image/jpeg', 2048)",
+                params![message.id.as_str()],
+            )
+            .unwrap();
+        let attachments = store.attachments(&message.id).unwrap();
+        assert_eq!(attachments.len(), 1);
+        assert_eq!(attachments[0].mime_type.as_deref(), Some("image/jpeg"));
+        assert_eq!(attachments[0].size_bytes, Some(2048));
+    }
+
+    #[test]
+    fn unknown_ids_return_none() {
+        let store = store();
+        assert!(store.message(&MessageId::new("nope")).unwrap().is_none());
+        assert!(store
+            .find_message_by_provider_id(&AccountId::new("acc"), "nope")
+            .unwrap()
+            .is_none());
+        assert!(store.thread(&ThreadId::new("nope")).unwrap().is_none());
+    }
+}

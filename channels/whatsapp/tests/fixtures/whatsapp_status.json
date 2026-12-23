@@ -1,0 +1,40 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "201000000000",
+              "phone_number_id": "123456123456"
+            },
+            "statuses": [
+              {
+                "id": "wamid.OUT1",
+                "status": "delivered",
+                "timestamp": "1766400200",
+                "recipient_id": "201000000000"
+              }
+            ],
+            "messages": [
+              {
+                "from": "201000000000",
+                "id": "wamid.IN1",
+                "timestamp": "1766400300",
+                "type": "reaction",
+                "reaction": {
+                  "message_id": "wamid.IN1",
+                  "emoji": "👍"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

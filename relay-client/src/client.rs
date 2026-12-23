@@ -1,0 +1,393 @@
+//! The relay HTTP client.
+
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+
+use unified_core::transport::HttpTransport;
+use unified_core::{AccountId, DeviceId, Error, Result, SyncCursor};
+
+use crate::pairing::qr_payload;
+use crate::types::{
+    BootstrapResult, DeviceInfo, KeyEnvelope, PairingClaim, PairingResult, PairingTicket,
+    SyncResponse,
+};
+
+/// Associated data context for messages the relay seals.
+///
+/// The relay uses the same string, and both sides derive the same subkey from the account key
+/// with HKDF-SHA256 over this string. Changing it invalidates every stored message.
+pub const MESSAGE_CONTEXT: &str = "relay-message-v1";
+
+/// Default page size when pulling.
+pub const DEFAULT_PAGE_SIZE: u32 = 100;
+
+/// A client for one relay deployment, acting as one device.
+#[derive(Clone, Debug)]
+pub struct RelayClient {
+    base_url: String,
+    device_token: Option<String>,
+    transport: Arc<dyn HttpTransport>,
+}
+
+impl RelayClient {
+    /// Point a client at a relay.
+    ///
+    /// The base URL must be HTTPS, except for localhost during development, because the device
+    /// token and the sealed account key travel on every call.
+    pub fn new(base_url: impl Into<String>, transport: Arc<dyn HttpTransport>) -> Result<Self> {
+        let base_url = base_url.into();
+        let trimmed = base_url.trim_end_matches('/').to_owned();
+        if !trimmed.starts_with("https://") && !trimmed.starts_with("http://localhost") {
+            return Err(Error::InvalidPayload(
+                "relay url must be https (http is allowed only for localhost)".to_owned(),
+            ));
+        }
+        Ok(Self {
+            base_url: trimmed,
+            device_token: None,
+            transport,
+        })
+    }
+
+    /// Authenticate as a paired device.
+    pub fn with_device_token(mut self, token: impl Into<String>) -> Self {
+        self.device_token = Some(token.into());
+        self
+    }
+
+    /// The base URL this client talks to.
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    fn bearer(&self) -> Option<&str> {
+        self.device_token.as_deref()
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base_url)
+    }
+
+    /// Ask the relay to start a pairing. Requires an authenticated device.
+    ///
+    /// The relay returns the id, the secret and the expiry; the QR payload is assembled here
+    /// because only the client knows the relay URL the other device should use.
+    pub async fn create_pairing(
+        &self,
+        account: &AccountId,
+        ttl_seconds: u32,
+    ) -> Result<PairingTicket> {
+        let response = self
+            .transport
+            .post_json(
+                &self.url(&format!("/v1/accounts/{}/pairing", account.as_str())),
+                self.bearer(),
+                &json!({ "ttl_seconds": ttl_seconds }),
+            )
+            .await?;
+
+        let pairing_id = string_field(&response, "pairing_id")?;
+        let pairing_secret = string_field(&response, "pairing_secret")?;
+        let expires_at = string_field(&response, "expires_at")?;
+        let expires_at = chrono::DateTime::parse_from_rfc3339(&expires_at)
+            .map_err(|error| Error::InvalidPayload(format!("bad expires_at: {error}")))?
+            .with_timezone(&chrono::Utc);
+
+        let mut ticket = PairingTicket {
+            pairing_id,
+            pairing_secret,
+            expires_at,
+            qr_payload: String::new(),
+        };
+        ticket.qr_payload = qr_payload(&self.base_url, account, &ticket);
+        Ok(ticket)
+    }
+
+    /// Create an account and its first device.
+    ///
+    /// This is the only call that uses the deployment's bootstrap token instead of a device token,
+    /// and it is what makes a fresh install usable: after it, the device has a token and the
+    /// account key, and every later device pairs with a QR code.
+    pub async fn bootstrap_account(
+        &self,
+        bootstrap_token: &str,
+        channel: &str,
+        external_id: &str,
+        display_name: &str,
+        device_label: &str,
+        platform: &str,
+    ) -> Result<BootstrapResult> {
+        let response = self
+            .transport
+            .post_json(
+                &self.url("/v1/accounts"),
+                Some(bootstrap_token),
+                &json!({
+                    "channel": channel,
+                    "external_id": external_id,
+                    "display_name": display_name,
+                    "device": { "label": device_label, "platform": platform },
+                }),
+            )
+            .await?;
+        serde_json::from_value(response)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected bootstrap response: {error}")))
+    }
+
+    /// Claim a pairing ticket from a new device. No token needed: the secret is the credential.
+    pub async fn claim_pairing(&self, claim: &PairingClaim) -> Result<PairingResult> {
+        let response = self
+            .transport
+            .post_json(&self.url("/v1/pairing/claim"), None, &json!(claim))
+            .await?;
+        serde_json::from_value(response)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected claim response: {error}")))
+    }
+
+    /// Pull everything after `cursor`.
+    pub async fn pull(
+        &self,
+        account: &AccountId,
+        cursor: &SyncCursor,
+        limit: u32,
+    ) -> Result<SyncResponse> {
+        let encoded = cursor.encode()?;
+        let url = format!(
+            "{}/v1/accounts/{}/messages?cursor={}&limit={}",
+            self.base_url,
+            account.as_str(),
+            url_encode(&encoded),
+            limit.max(1)
+        );
+        let response = self.transport.get_json(&url, self.bearer()).await?;
+        serde_json::from_value(response)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected sync response: {error}")))
+    }
+
+    /// Tell the relay how far this device has read.
+    pub async fn acknowledge(&self, account: &AccountId, seq: u64) -> Result<()> {
+        self.transport
+            .post_json(
+                &self.url(&format!("/v1/accounts/{}/cursor", account.as_str())),
+                self.bearer(),
+                &json!({ "seq": seq }),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// The devices linked to an account.
+    pub async fn devices(&self, account: &AccountId) -> Result<Vec<DeviceInfo>> {
+        let response = self
+            .transport
+            .get_json(
+                &self.url(&format!("/v1/accounts/{}/devices", account.as_str())),
+                self.bearer(),
+            )
+            .await?;
+        let devices = response
+            .get("devices")
+            .cloned()
+            .ok_or_else(|| Error::InvalidPayload("devices response had no devices".to_owned()))?;
+        serde_json::from_value(devices)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected device list: {error}")))
+    }
+
+    /// Revoke a device. The relay rotates the account key and returns it sealed for this device.
+    pub async fn revoke_device(
+        &self,
+        account: &AccountId,
+        device: &DeviceId,
+    ) -> Result<KeyEnvelope> {
+        let response = self
+            .transport
+            .post_json(
+                &self.url(&format!(
+                    "/v1/accounts/{}/devices/{}/revoke",
+                    account.as_str(),
+                    device.as_str()
+                )),
+                self.bearer(),
+                &json!({}),
+            )
+            .await?;
+        serde_json::from_value(response)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected revoke response: {error}")))
+    }
+
+    /// Fetch the current account key, sealed for this device.
+    ///
+    /// A device calls this after it sees a message sealed with a version it does not hold.
+    pub async fn keys(&self, account: &AccountId) -> Result<KeyEnvelope> {
+        let response = self
+            .transport
+            .get_json(
+                &self.url(&format!("/v1/accounts/{}/keys", account.as_str())),
+                self.bearer(),
+            )
+            .await?;
+        serde_json::from_value(response)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected key response: {error}")))
+    }
+
+    /// Liveness probe. No token needed.
+    pub async fn health(&self) -> Result<Value> {
+        self.transport.get_json(&self.url("/v1/health"), None).await
+    }
+}
+
+fn string_field(value: &Value, field: &str) -> Result<String> {
+    value
+        .get(field)
+        .and_then(|field| field.as_str())
+        .map(str::to_owned)
+        .ok_or_else(|| Error::InvalidPayload(format!("response had no {field}")))
+}
+
+fn url_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    use async_trait::async_trait;
+
+    use serde_json::Value;
+
+    #[derive(Debug)]
+    struct FakeTransport {
+        calls: Mutex<Vec<(String, Option<String>, Value)>>,
+        response: Value,
+    }
+
+    impl FakeTransport {
+        fn new(response: Value) -> Self {
+            Self {
+                calls: Mutex::new(Vec::new()),
+                response,
+            }
+        }
+    }
+
+    #[async_trait]
+    impl HttpTransport for FakeTransport {
+        async fn post_json(&self, url: &str, bearer: Option<&str>, body: &Value) -> Result<Value> {
+            self.calls.lock().unwrap().push((
+                format!("POST {url}"),
+                bearer.map(str::to_owned),
+                body.clone(),
+            ));
+            Ok(self.response.clone())
+        }
+
+        async fn get_json(&self, url: &str, bearer: Option<&str>) -> Result<Value> {
+            self.calls.lock().unwrap().push((
+                format!("GET {url}"),
+                bearer.map(str::to_owned),
+                Value::Null,
+            ));
+            Ok(self.response.clone())
+        }
+    }
+
+    fn client(transport: Arc<FakeTransport>) -> RelayClient {
+        RelayClient::new("https://relay.example.workers.dev", transport)
+            .unwrap()
+            .with_device_token("device-token")
+    }
+
+    #[test]
+    fn plain_http_is_refused() {
+        let transport = Arc::new(FakeTransport::new(json!({})));
+        assert!(RelayClient::new("http://relay.example.com", transport).is_err());
+        assert!(RelayClient::new(
+            "http://localhost:8787",
+            Arc::new(FakeTransport::new(json!({})))
+        )
+        .is_ok());
+    }
+
+    #[tokio::test]
+    async fn pairing_tickets_get_a_qr_payload() {
+        let transport = Arc::new(FakeTransport::new(json!({
+            "pairing_id": "pair-1",
+            "pairing_secret": "secret-1",
+            "expires_at": "2026-12-23T13:00:00Z"
+        })));
+        let account = AccountId::new("acc-1");
+        let ticket = client(transport.clone())
+            .create_pairing(&account, 300)
+            .await
+            .unwrap();
+
+        assert_eq!(ticket.pairing_id, "pair-1");
+        assert!(ticket.qr_payload.starts_with("unified-inbox://pair?"));
+        assert!(ticket.qr_payload.contains("account=acc-1"));
+        let calls = transport.calls.lock().unwrap();
+        assert_eq!(
+            calls[0].0,
+            "POST https://relay.example.workers.dev/v1/accounts/acc-1/pairing"
+        );
+        assert_eq!(calls[0].1.as_deref(), Some("device-token"));
+        assert_eq!(calls[0].2["ttl_seconds"], 300);
+    }
+
+    #[tokio::test]
+    async fn pull_encodes_the_cursor() {
+        let transport = Arc::new(FakeTransport::new(json!({
+            "messages": [],
+            "next_seq": 0,
+            "has_more": false
+        })));
+        let account = AccountId::new("acc-1");
+        let cursor = SyncCursor::initial(account.clone());
+        let response = client(transport.clone())
+            .pull(&account, &cursor, 50)
+            .await
+            .unwrap();
+
+        assert_eq!(response.next_seq, 0);
+        let calls = transport.calls.lock().unwrap();
+        assert!(calls[0].0.starts_with(
+            "GET https://relay.example.workers.dev/v1/accounts/acc-1/messages?cursor="
+        ));
+        assert!(calls[0].0.ends_with("&limit=50"));
+    }
+
+    #[tokio::test]
+    async fn acknowledge_posts_the_sequence() {
+        let transport = Arc::new(FakeTransport::new(json!({ "ok": true })));
+        client(transport.clone())
+            .acknowledge(&AccountId::new("acc-1"), 42)
+            .await
+            .unwrap();
+        let calls = transport.calls.lock().unwrap();
+        assert_eq!(
+            calls[0].0,
+            "POST https://relay.example.workers.dev/v1/accounts/acc-1/cursor"
+        );
+        assert_eq!(calls[0].2["seq"], 42);
+    }
+
+    #[tokio::test]
+    async fn missing_fields_are_errors() {
+        let transport = Arc::new(FakeTransport::new(json!({})));
+        let result = client(transport)
+            .create_pairing(&AccountId::new("acc-1"), 60)
+            .await;
+        assert!(matches!(result, Err(Error::InvalidPayload(_))));
+    }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "unified-storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "SQLite schema, migrations and repositories for the unified-inbox device database"
+
+[dependencies]
+chrono.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+unified-core.workspace = true
+unified-crypto = { workspace = true, optional = true }
+
+[features]
+default = ["crypto"]
+crypto = ["dep:unified-crypto"]
+# Builds SQLite with SQLCipher so the whole file can be encrypted with a key held by the
+# Android keystore. Needs a C toolchain and OpenSSL, which is why it is not the default.
+sqlcipher = ["rusqlite/bundled-sqlcipher-vendored-openssl"]

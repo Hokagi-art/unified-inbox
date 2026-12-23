@@ -1,0 +1,154 @@
+# Relay API
+
+Base URL: your Worker, for example `https://unified-inbox-relay.<account>.workers.dev`. Every route
+is under `/v1`. Errors are JSON: `{ "error": "<code>", "message": "<detail or null>" }`.
+
+Device authenticated routes need `Authorization: Bearer <device token>`.
+
+## Routes
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/v1/health` | none | liveness |
+| GET | `/v1/webhooks/:channel` | verify token | Meta handshake, echoes `hub.challenge` |
+| POST | `/v1/webhooks/:channel` | signature | provider delivery |
+| POST | `/v1/accounts` | `x-bootstrap-token` | create an account and its first device |
+| POST | `/v1/accounts/:id/pairing` | device | create a pairing ticket |
+| POST | `/v1/pairing/claim` | pairing secret | claim a ticket, receive the account key |
+| GET | `/v1/accounts/:id/messages?cursor=&limit=` | device | pull events after a cursor |
+| POST | `/v1/accounts/:id/cursor` | device | acknowledge a sequence |
+| GET | `/v1/accounts/:id/devices` | device | list linked devices |
+| POST | `/v1/accounts/:id/devices/:deviceId/revoke` | device | revoke and rotate the key |
+| GET | `/v1/accounts/:id/keys` | device | fetch the active key, sealed for the caller |
+
+`channel` is one of `whatsapp`, `messenger`, `instagram`, `tiktok`, `telegram`.
+
+## Error codes
+
+`missing_token`, `bad_token`, `unknown_device`, `device_revoked`, `wrong_account`,
+`bad_signature`, `bad_secret_token`, `bad_verify_token`, `bad_bootstrap_token`, `bad_body`,
+`bad_channel`, `account_exists`, `account_missing`, `unknown_pairing`, `pairing_expired`,
+`pairing_already_claimed`, `bad_pairing_secret`, `cannot_revoke_self`, `unknown_device`,
+`method_not_allowed`, `not_found`, `internal_error`.
+
+## Bootstrap
+
+```http
+POST /v1/accounts
+x-bootstrap-token: <BOOTSTRAP_TOKEN>
+content-type: application/json
+
+{ "channel": "whatsapp", "external_id": "123456123456", "display_name": "Business line",
+  "device": { "label": "Pixel 8", "platform": "android" } }
+```
+
+```json
+{ "account": { "id": "…", "channel": "whatsapp", "external_id": "123456123456",
+               "display_name": "Business line", "key_version": 1,
+               "retention_hours": 72, "created_at": "…" },
+  "device_id": "…", "device_token": "…", "key_version": 1,
+  "sealed_key": { "v": 1, "alg": "aes256_gcm", "key_version": 1, "nonce": "…", "ciphertext": "…" } }
+```
+
+`sealed_key` opens with `HKDF-SHA256(ikm = device token, salt = account id,
+info = "unified-inbox/device-key-wrap/v1")` and associated data `device-key:<account>:<device>`.
+
+## Pairing
+
+Create (device token):
+
+```http
+POST /v1/accounts/<account>/pairing
+{ "ttl_seconds": 300 }
+```
+
+```json
+{ "pairing_id": "…", "pairing_secret": "…", "expires_at": "2026-12-23T13:05:00.000Z" }
+```
+
+The client builds the QR payload: `unified-inbox://pair?v=1&relay=<url>&account=<id>&pid=<pairing_id>&secret=<secret>`.
+
+Claim (no token, the secret is the credential):
+
+```http
+POST /v1/pairing/claim
+{ "pairing_id": "…", "pairing_secret": "…",
+  "device": { "label": "Pixel 8", "platform": "android" } }
+```
+
+```json
+{ "device_id": "…", "device_token": "…", "key_version": 1, "sealed_key": { … } }
+```
+
+`sealed_key` opens with `HKDF-SHA256(ikm = pairing secret, salt = pairing id,
+info = "unified-inbox/pairing-wrap/v1")` and associated data `pairing:<pairing id>:<device label>`.
+
+## Sync
+
+```http
+GET /v1/accounts/<account>/messages?cursor=<opaque>&limit=100
+```
+
+```json
+{ "messages": [ { "seq": 1, "received_at": "…", "key_version": 1, "envelope": { … } } ],
+  "next_seq": 1, "has_more": false }
+```
+
+```http
+POST /v1/accounts/<account>/cursor
+{ "seq": 1, "key_version": 1 }
+```
+
+## Devices and keys
+
+```http
+GET /v1/accounts/<account>/devices
+{ "devices": [ { "device_id": "…", "label": "Pixel 8", "platform": "android",
+                 "last_seq": 3, "last_seen_at": "…", "revoked": false, "key_version": 1 } ] }
+
+POST /v1/accounts/<account>/devices/<device>/revoke
+{ "key_version": 2, "sealed_key": { … } }
+
+GET /v1/accounts/<account>/keys
+{ "key_version": 2, "sealed_key": { … } }
+```
+
+Both sealed keys open with `HKDF-SHA256(ikm = the caller's device token, salt = account id,
+info = "unified-inbox/device-key-wrap/v1")`.
+
+## The event JSON contract
+
+The relay seals one of three shapes, exactly as `unified_core::channel::WebhookEvent` serializes:
+
+```json
+{ "kind": "message",  "event": { "id": "…", "provider_id": "…", "account": { "channel": "whatsapp",
+  "account_id": "…", "external_id": "…" }, "conversation_id": "…", "peer_id": "…",
+  "peer_name": null, "direction": "inbound", "kind": "text", "text": "hello",
+  "attachments": [], "sent_at": "2026-12-23T10:00:00.000Z", "status": null, "raw": { } } }
+
+{ "kind": "status",   "event": { "account": { … }, "provider_message_id": "…",
+  "status": "delivered", "at": "…", "error": null } }
+
+{ "kind": "reaction", "event": { "account": { … }, "conversation_id": "…",
+  "provider_message_id": "…", "emoji": "👍", "removed": false, "at": "…" } }
+```
+
+Rules both sides follow:
+
+- field names are the Rust names, `snake_case`;
+- `Option` fields are present with `null`, never omitted;
+- timestamps are RFC 3339;
+- enums use the `snake_case` variant names (`inbound`, `text`, `delivered`, …);
+- attachments always carry all six fields, with `null` where the provider had nothing.
+
+The Worker test asserts this shape for a WhatsApp text message, and the Rust `Message` type derives
+the same serde representation. Changing one without the other breaks devices, so both have a test.
+
+## Interop status
+
+The envelope byte layout is implemented twice: `crypto/src/envelope.rs` and `relay/src/envelope.ts`.
+Both have tests for their own output, and the TypeScript side has a test that pins the header bytes
+and the associated data. **A cross-language vector has not been produced yet**, because the Rust
+crate could not be compiled in the environment where this milestone was written. The first task for
+whoever builds it is to add one: seal a fixed payload with a fixed key and nonce in Rust, then open
+the same bytes in TypeScript and the reverse. Until that passes, treat envelope interop as unproven.
