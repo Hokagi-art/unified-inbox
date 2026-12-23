@@ -1523,6 +1523,7 @@ dependencies = [
  "thiserror 1.0.69",
  "unified-core",
  "unified-crypto",
+ "uuid",
 ]
 
 [[package]]
