@@ -115,10 +115,12 @@ Still open in this milestone:
   `threads.account_id` (indexed) answers the account filter; folders need one new migration with a
   `folders` table and a `thread_folders` join table keyed on `(folder_id, thread_id)`, both cascading
   on delete. No cap in the data model, and none is wanted in the interface.
-  The pill counts are conversation counts, not unread counts, and stay that way.
-  That migration is **not written yet**: whether folders are local to a device or synced through the
-  encrypted relay payload is still an open question for the user, and the answer decides the schema
-  and the payload, so nothing is built until it is answered.
+  Every count the person sees counts conversations, never messages: the header, the pills and any
+  unread total use the same unit, so two numbers on one screen can be compared. The second number on
+  a pill is dropped when it is zero or when it would only repeat the first.
+  The migration is **not written yet**, but it is no longer waiting on a question: the user answered
+  that folders sync across devices, through the encrypted relay payload, so the schema and the
+  payload both follow from that and the next step is the migration itself.
 - **Media stays on the devices.** Attachment bytes are never uploaded to the relay. The consequence
   is shown in the interface rather than hidden: a newly paired device does not have older media, and
   the bubble says so instead of appearing empty.
@@ -197,3 +199,52 @@ auto-reply requirements above have a shape he has agreed to.
   the messages.
 - Unofficial WhatsApp or Instagram libraries. The account ban risk is not worth it.
 - A hosted service. This is a repo a person runs for their own accounts.
+
+## Decisions taken on 23 December 2026
+
+Recorded here because each one changes code that is being written now, and because the user made
+them and they are not open again.
+
+- **Navigation is a setting, header is the default.** The header layout in the mockup is the default
+  and stays fixed in the layout. Bottom navigation, tabs and a drawer are the other three, chosen in
+  Settings. Settings row: التنقل — هيدر، سفلي، تبويبات، درج — الافتراضي هيدر.
+- **Settings opens from the account avatar.** A small circular avatar at the trailing edge of the
+  header, inside the safe-area padding, opens Settings, which holds the accounts. There is no
+  refresh button anywhere: sync is automatic and a manual refresh is pull-to-refresh on the list.
+- **Two bundled Arabic faces, and the pair is the default.** Noto Naskh for text and Noto Kufi for
+  display, both shipped in the APK rather than taken from the phone, because a device's Arabic face
+  is whatever the manufacturer shipped. The font is a setting in the same group as the language and
+  applies immediately: the face pair plus the existing scale.
+- **The platform badge is the network's mark.** Five shapes drawn for this app, on the avatar's
+  corner, in the network's colour, with a hairline ring in the dark theme where a mark's own black
+  would vanish into the surface. Two letters appear in the meta column only when the badge setting
+  is off; never both.
+- **Pull-to-refresh is approved.** A pull at the top of the conversation list syncs and shows its
+  own state. Not written yet: the gesture has to be proven on a device that it does not eat the
+  list's scrolling, and no device can run the app yet.
+- **Counts are conversations.** One unit everywhere, including the header.
+- **Folders are the user's own.** No fixed Unread folder and no cap; All is the first pill and the
+  account filter is separate.
+- **WhatsApp is Cloud API only.** No linked-device client on a personal number, ever. The adapter is
+  configured per account from the vault; `docs/whatsapp-cloud-api.md` records what going live needs.
+- **Notifications need a thin Java/Kotlin layer.** FirebaseMessagingService and WorkManager cannot be
+  reached from NativeActivity plus Rust, so a small service layer is needed and it stays out of the
+  UI. The default notification carries no message text and no sender name.
+- **After the inbox:** manual mark-as-unread, then a do-not-disturb window in Settings.
+
+## What a v2 document needs
+
+The status document that went to the user on 23 December was read as a review, so the next version
+is structured for that use:
+
+1. **Changelog** since the last document, one line per change, newest first.
+2. **Known issues**, each with what the person sees and what it costs them.
+3. **Pending decisions**, each with the question in one sentence and the default that applies if
+   nobody answers.
+4. **Acceptance criterion per part-two item**: the sentence that turns "designed" into "working".
+   For example, insets: every screen draws inside the status bar and the navigation bar with the
+   keyboard open. Key recovery: a fresh device restores from the recovery phrase and reads the same
+   conversations.
+5. **One metric for the release**, stated as a number rather than an adjective. Current candidate:
+   a message sent from a real phone on a real network appears on a second device, and the reply
+   reaches the person, with zero manual steps in between.
