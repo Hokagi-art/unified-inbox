@@ -7,6 +7,15 @@ use unified_core::sync::DevicePlatform;
 use unified_core::{AccountId, DeviceId, SyncCursor, WebhookEvent};
 use unified_crypto::SealedEnvelope;
 
+/// What the relay answers to an outbound push.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutboundAck {
+    /// Where the message landed in the account's stream. Zero means the relay already had it.
+    pub seq: u64,
+    /// True when this push was a duplicate of one the relay already stored.
+    pub duplicate: bool,
+}
+
 /// An outbound message a device already sent, pushed so the other devices see it.
 ///
 /// The envelope is sealed on the device, with the same account key and context as an inbound
@@ -141,6 +150,38 @@ impl StoredMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_pushed_outbound_envelope_opens_as_a_message_event() {
+        // The exact shape the relay stores when a device pushes an outbound message: the sealed
+        // plaintext is the normalized event, tagged the same way an inbound one is.
+        let plaintext = serde_json::json!({
+            "kind": "message",
+            "event": {
+                "id": "m-1",
+                "provider_id": "wamid.out.1",
+                "account": { "channel": "whatsapp", "account_id": "acc", "external_id": "pn-1" },
+                "conversation_id": "201000000000",
+                "peer_id": "201000000000",
+                "peer_name": null,
+                "direction": "outbound",
+                "kind": "text",
+                "text": "sent from the phone",
+                "attachments": [],
+                "sent_at": "2026-12-23T18:00:00Z",
+                "status": "sent",
+                "raw": null
+            }
+        });
+        let event: WebhookEvent = serde_json::from_value(plaintext).unwrap();
+        match event {
+            WebhookEvent::Message(message) => {
+                assert_eq!(message.provider_id, "wamid.out.1");
+                assert_eq!(message.direction, Direction::Outbound);
+                assert_eq!(message.text.as_deref(), Some("sent from the phone"));
+            }
+            other => panic!("expected a message event, got {other:?}"),
+        }
+    }
     use unified_core::domain::{AccountRef, ChannelId, Direction, Message};
     use unified_core::ids::{ConversationId, MessageId};
 

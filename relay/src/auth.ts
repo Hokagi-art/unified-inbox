@@ -52,7 +52,7 @@ export async function authenticate(request: Request, env: Env): Promise<AuthCont
   // recording when the stored one is old enough to say something new.
   const staleBefore = new Date(Date.now() - SEEN_GRACE_MS).toISOString();
   if (!device.last_seen_at || device.last_seen_at < staleBefore) {
-    await touchDevice(env.DB, device.id, new Date().toISOString());
+    await touchDevice(env.DB, device.id, new Date().toISOString(), staleBefore);
   }
   return { device, account };
 }

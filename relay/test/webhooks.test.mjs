@@ -173,6 +173,97 @@ test('an outbound push is stored once and readable by another device', async () 
   assert.equal(JSON.parse(new TextDecoder().decode(opened)).event.text, 'sent from the phone');
 });
 
+test('an outbound push is deduped against the provider echo of the same message', async () => {
+  const env = makeEnv();
+  const bootstrap = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-1' });
+  const key = await accountKeyOf(bootstrap);
+  const envelope = await sealEvent(key, 1, RELAY_MESSAGE_CONTEXT, { kind: 'message', event: {} });
+  const push = {
+    client_ref: 'ob-echo',
+    provider_message_id: 'wamid.echo.1',
+    conversation_id: '201000000000',
+    kind: 'message',
+    sent_at: '2026-12-23T18:00:00Z',
+    key_version: 1,
+    envelope,
+  };
+  const pushed = await callJson(env, `/v1/accounts/${bootstrap.account.id}/messages`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify(push),
+  });
+  assert.equal(pushed.body.seq, 1);
+
+  // The provider then echoes the same message back through the webhook, under its own key.
+  const echo = await postWebhook(
+    env,
+    'whatsapp',
+    whatsappPayload({ phoneNumberId: 'pn-1', text: 'sent from the phone', id: 'wamid.echo.1' }),
+  );
+  assert.equal(echo.status, 200);
+  assert.deepEqual(echo.body, { accepted: 0, duplicates: 1, unresolved: 0, skipped: 0 });
+  assert.equal(rows(env, 'SELECT * FROM messages').length, 1);
+});
+
+test('an outbound push with a bad timestamp or envelope is refused', async () => {
+  const env = makeEnv();
+  const bootstrap = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-1' });
+  const key = await accountKeyOf(bootstrap);
+  const envelope = await sealEvent(key, 1, RELAY_MESSAGE_CONTEXT, { kind: 'message', event: {} });
+  const base = {
+    client_ref: 'ob-bad',
+    provider_message_id: 'wamid.bad.1',
+    conversation_id: '201000000000',
+    kind: 'message',
+    sent_at: 'not a date',
+    key_version: 1,
+    envelope,
+  };
+  const post = (body) =>
+    callJson(env, `/v1/accounts/${bootstrap.account.id}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+      body: JSON.stringify(body),
+    });
+
+  const badTime = await post(base);
+  assert.equal(badTime.status, 400);
+  assert.equal(badTime.body.error, 'bad_sent_at');
+
+  const badEnvelope = await post({ ...base, sent_at: '2026-12-23T18:00:00Z', envelope: { v: 9 } });
+  assert.equal(badEnvelope.status, 400);
+  assert.equal(badEnvelope.body.error, 'bad_envelope');
+
+  const badKind = await post({ ...base, sent_at: '2026-12-23T18:00:00Z', kind: 'status' });
+  assert.equal(badKind.status, 400);
+  assert.equal(badKind.body.error, 'bad_kind');
+
+  assert.equal(rows(env, 'SELECT * FROM messages').length, 0);
+});
+
+test('a pushed outbound row is stored with the kind the inbound path uses', async () => {
+  const env = makeEnv();
+  const bootstrap = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-1' });
+  const key = await accountKeyOf(bootstrap);
+  const envelope = await sealEvent(key, 1, RELAY_MESSAGE_CONTEXT, { kind: 'message', event: {} });
+  const pushed = await callJson(env, `/v1/accounts/${bootstrap.account.id}/messages`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({
+      client_ref: 'ob-kind',
+      provider_message_id: 'wamid.kind.1',
+      conversation_id: '201000000000',
+      sent_at: '2026-12-23T18:00:00Z',
+      key_version: 1,
+      envelope,
+    }),
+  });
+  assert.equal(pushed.status, 200);
+  const stored = rows(env, 'SELECT * FROM messages');
+  assert.equal(stored[0].kind, 'message');
+  assert.equal(stored[0].direction, 'outbound');
+});
+
 test('an outbound push with a key version the account does not have is refused', async () => {
   const env = makeEnv();
   const bootstrap = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-1' });

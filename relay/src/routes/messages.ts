@@ -8,7 +8,7 @@
 
 import { fromBase64Url } from '../bytes.js';
 import { messageTtlHours, type Env } from '../env.js';
-import { parseEnvelope } from '../envelope.js';
+import { parseEnvelope, type SealedEnvelope } from '../envelope.js';
 import { errorResponse, jsonResponse, readBody } from '../http.js';
 import { asNumber, asRecord, pickString } from '../json.js';
 import { authenticate, isAuthorized } from '../auth.js';
@@ -20,6 +20,17 @@ import {
   setDeviceCursor,
   setDeviceKeyVersion,
 } from '../store.js';
+
+/** Longest identifier the relay will store from a request body. */
+const MAX_IDENTIFIER = 256;
+
+/** A required string field, length bounded so one body cannot fill the database with one value. */
+function boundedString(record: Record<string, unknown>, key: string): string | null {
+  const value = pickString(record, key);
+  if (value === null) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= MAX_IDENTIFIER ? trimmed : null;
+}
 
 /** Largest page the relay will return in one response. */
 export const MAX_PAGE_SIZE = 500;
@@ -99,12 +110,6 @@ export async function acknowledgeRoute(
 }
 
 /**
- * Read the sequence out of an opaque cursor.
- *
- * The cursor is the Rust client's base64url JSON, but the relay only needs the number, so
- * anything unparsable falls back to the stored device cursor instead of failing a sync.
- */
-/**
  * Push an outbound message that this device already sent to the provider.
  *
  * The device seals the event with the account key before it uploads, so the relay stores an
@@ -128,19 +133,30 @@ export async function pushOutboundRoute(
   const payload = asRecord(body?.json);
   if (!payload) return errorResponse(400, 'bad_body', 'expected a JSON object');
 
-  const clientRef = pickString(payload, 'client_ref');
-  const providerMessageId = pickString(payload, 'provider_message_id');
-  const conversationId = pickString(payload, 'conversation_id');
-  const kind = pickString(payload, 'kind') ?? 'text';
-  const sentAt = pickString(payload, 'sent_at');
-  const keyVersion = asNumber(payload.key_version);
-  if (!clientRef || !providerMessageId || !conversationId || !sentAt) {
+  const clientRef = boundedString(payload, 'client_ref');
+  const providerMessageId = boundedString(payload, 'provider_message_id');
+  const conversationId = boundedString(payload, 'conversation_id');
+  const sentAtRaw = boundedString(payload, 'sent_at');
+  if (!clientRef || !providerMessageId || !conversationId || !sentAtRaw) {
     return errorResponse(
       400,
       'bad_body',
-      'client_ref, provider_message_id, conversation_id and sent_at are required',
+      'client_ref, provider_message_id, conversation_id and sent_at are required, as strings of at most 256 characters',
     );
   }
+  // A non-ISO timestamp makes Date.parse return NaN, and toISOString on that throws, which would
+  // surface as a 500 after the request was already authenticated.
+  const sentAt = Date.parse(sentAtRaw);
+  if (!Number.isFinite(sentAt)) {
+    return errorResponse(400, 'bad_sent_at', 'sent_at must be an ISO 8601 timestamp');
+  }
+  // The kind names the stored event, and the inbound path stores 'message' for a message. Any
+  // other value here would make a pushed row look like something else to every reader.
+  const kind = pickString(payload, 'kind') ?? 'message';
+  if (kind !== 'message') {
+    return errorResponse(400, 'bad_kind', 'only message events can be pushed');
+  }
+  const keyVersion = asNumber(payload.key_version);
   if (keyVersion === null || keyVersion < 1) {
     return errorResponse(400, 'bad_key_version', 'key_version must be a positive integer');
   }
@@ -149,32 +165,47 @@ export async function pushOutboundRoute(
     return errorResponse(400, 'unknown_key_version', 'the account has no such key version');
   }
 
+  const rawEnvelope = asRecord(payload.envelope);
+  if (!rawEnvelope) {
+    return errorResponse(400, 'bad_envelope', 'envelope must be an object');
+  }
   let envelope;
   try {
-    envelope = parseEnvelope(asRecord(payload.envelope) as never);
+    envelope = parseEnvelope(rawEnvelope as unknown as SealedEnvelope);
   } catch (error) {
     return errorResponse(400, 'bad_envelope', String(error));
   }
 
-  const now = new Date().toISOString();
+  const now = Date.now();
   const ttlHours = messageTtlHours(env);
+  // Expiry runs from whichever is later: a device that was offline for longer than the TTL must
+  // not upload a message that is already expired.
+  const expiresAt = new Date(Math.max(sentAt, now) + ttlHours * 3600 * 1000).toISOString();
   const seq = await appendMessage(env.DB, {
     account_id: accountId,
     kind,
-    // The prefix keeps a client reference from ever colliding with a provider message id.
-    dedupe_key: `out:${clientRef}`,
+    // The same key the inbound echo of this message produces, so the echo is a duplicate rather
+    // than a second row for one message. A retried push carries the same provider id, so it is
+    // still idempotent without a separate client reference key.
+    dedupe_key: `msg:${providerMessageId}`,
     provider_message_id: providerMessageId,
     conversation_id: conversationId,
     direction: 'outbound',
     key_version: Math.trunc(keyVersion),
     envelope: JSON.stringify(envelope),
-    received_at: now,
-    expires_at: new Date(Date.parse(sentAt) + ttlHours * 3600 * 1000).toISOString(),
+    received_at: new Date(now).toISOString(),
+    expires_at: expiresAt,
   });
 
-  return jsonResponse({ seq, duplicate: seq === 0 });
+  return jsonResponse({ seq, duplicate: seq === 0, client_ref: clientRef });
 }
 
+/**
+ * Read the sequence out of an opaque cursor.
+ *
+ * The cursor is the Rust client's base64url JSON, but the relay only needs the number, so
+ * anything unparsable falls back to the stored device cursor instead of failing a sync.
+ */
 export function decodeCursor(
   cursor: string | null,
 ): { seq: number; accountId: string | null } | null {

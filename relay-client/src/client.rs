@@ -9,8 +9,8 @@ use unified_core::{AccountId, DeviceId, Error, Result, SyncCursor};
 
 use crate::pairing::qr_payload;
 use crate::types::{
-    BootstrapResult, DeviceInfo, KeyEnvelope, OutboundPush, PairingClaim, PairingResult,
-    PairingTicket, SyncResponse,
+    BootstrapResult, DeviceInfo, KeyEnvelope, OutboundAck, OutboundPush, PairingClaim,
+    PairingResult, PairingTicket, SyncResponse,
 };
 
 /// Associated data context for messages the relay seals.
@@ -193,7 +193,11 @@ impl RelayClient {
     ///
     /// The other devices see it on their next pull, which is what makes a reply show up on a
     /// second phone even when the provider never echoes the message back.
-    pub async fn push_outbound(&self, account: &AccountId, outbound: &OutboundPush) -> Result<u64> {
+    pub async fn push_outbound(
+        &self,
+        account: &AccountId,
+        outbound: &OutboundPush,
+    ) -> Result<OutboundAck> {
         let response = self
             .transport
             .post_json(
@@ -202,10 +206,19 @@ impl RelayClient {
                 &serde_json::to_value(outbound)?,
             )
             .await?;
-        Ok(response
+        // A missing seq is not a success: the relay always answers with one, so anything else
+        // means the push did not land and the caller must not treat it as stored.
+        let seq = response
             .get("seq")
             .and_then(serde_json::Value::as_u64)
-            .unwrap_or(0))
+            .ok_or_else(|| {
+                Error::InvalidPayload("the relay did not return a sequence for the push".to_owned())
+            })?;
+        let duplicate = response
+            .get("duplicate")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        Ok(OutboundAck { seq, duplicate })
     }
 
     /// The devices linked to an account.
@@ -412,6 +425,69 @@ mod tests {
         );
         assert_eq!(calls[0].2["seq"], 42);
         assert_eq!(calls[0].2["key_version"], 3);
+    }
+
+    fn outbound_push() -> OutboundPush {
+        OutboundPush {
+            client_ref: "ob-1".to_owned(),
+            provider_message_id: "wamid.out.1".to_owned(),
+            conversation_id: "chat-1".to_owned(),
+            kind: "message".to_owned(),
+            sent_at: chrono::Utc::now(),
+            key_version: 2,
+            envelope: serde_json::from_value(json!({
+                "v": 1,
+                "alg": "aes256_gcm",
+                "key_version": 2,
+                "nonce": "AAAAAAAAAAAAAAAA",
+                "ciphertext": "AAAAAAAAAAAAAAAAAAAAAA",
+            }))
+            .unwrap(),
+        }
+    }
+
+    #[tokio::test]
+    async fn push_outbound_posts_the_whole_body() {
+        let transport = Arc::new(FakeTransport::new(json!({ "seq": 7, "duplicate": false })));
+        let ack = client(transport.clone())
+            .push_outbound(&AccountId::new("acc-1"), &outbound_push())
+            .await
+            .unwrap();
+        assert_eq!(ack.seq, 7);
+        assert!(!ack.duplicate);
+        let calls = transport.calls.lock().unwrap();
+        assert_eq!(
+            calls[0].0,
+            "POST https://relay.example.workers.dev/v1/accounts/acc-1/messages"
+        );
+        let body = &calls[0].2;
+        assert_eq!(body["client_ref"], "ob-1");
+        assert_eq!(body["provider_message_id"], "wamid.out.1");
+        assert_eq!(body["conversation_id"], "chat-1");
+        assert_eq!(body["kind"], "message");
+        assert_eq!(body["key_version"], 2);
+        assert_eq!(body["envelope"]["alg"], "aes256_gcm");
+    }
+
+    #[tokio::test]
+    async fn push_outbound_keeps_the_duplicate_flag() {
+        let transport = Arc::new(FakeTransport::new(json!({ "seq": 0, "duplicate": true })));
+        let ack = client(transport)
+            .push_outbound(&AccountId::new("acc-1"), &outbound_push())
+            .await
+            .unwrap();
+        assert_eq!(ack.seq, 0);
+        assert!(ack.duplicate);
+    }
+
+    #[tokio::test]
+    async fn push_outbound_without_a_sequence_is_an_error() {
+        let transport = Arc::new(FakeTransport::new(json!({ "ok": true })));
+        let error = client(transport)
+            .push_outbound(&AccountId::new("acc-1"), &outbound_push())
+            .await
+            .unwrap_err();
+        assert!(matches!(error, Error::InvalidPayload(_)));
     }
 
     #[tokio::test]

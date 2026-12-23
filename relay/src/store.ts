@@ -240,11 +240,23 @@ export async function setDeviceCursor(
     .run();
 }
 
-/** Note that a device called in. */
-export async function touchDevice(db: D1Database, deviceId: string, seenAt: string): Promise<void> {
+/**
+ * Note that a device called in.
+ *
+ * The predicate makes the write itself conditional, so a caller that forgets to check first still
+ * cannot spend a D1 write on every poll.
+ */
+export async function touchDevice(
+  db: D1Database,
+  deviceId: string,
+  seenAt: string,
+  staleBefore: string,
+): Promise<void> {
   await db
-    .prepare('UPDATE devices SET last_seen_at = ?2 WHERE id = ?1')
-    .bind(deviceId, seenAt)
+    .prepare(
+      'UPDATE devices SET last_seen_at = ?2 WHERE id = ?1 AND (last_seen_at IS NULL OR last_seen_at < ?3)',
+    )
+    .bind(deviceId, seenAt, staleBefore)
     .run();
 }
 
