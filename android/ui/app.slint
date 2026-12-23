@@ -724,6 +724,10 @@ export component AppWindow inherits Window {
                     font-size: Theme.font-label;
                     color: Theme.on_surface;
                     single-line: true;
+                    // The text starts beside the magnifier and runs away from it, in the language's
+                    // own direction. It does not follow what is being typed: a Latin product code
+                    // in an Arabic screen must not flip the field while the person types.
+                    horizontal-alignment: root.rtl ? right : left;
                     edited => { root.search-changed(self.text); }
                 }
             }

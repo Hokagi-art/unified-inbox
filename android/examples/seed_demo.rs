@@ -144,6 +144,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(theme) = std::env::var("SEED_THEME") {
         store.set_meta("ui.theme", &theme)?;
     }
+    if let Ok(language) = std::env::var("SEED_LANG") {
+        store.set_meta("ui.language", &language)?;
+    }
 
     println!("seeded {} conversations and 4 folders in {dir}", threads.len());
     Ok(())
