@@ -5,7 +5,11 @@
 # anything reachable from NativeActivity must survive shrinking.
 -keep class com.slint.** { *; }
 -keep class android.app.NativeActivity { *; }
--keepclasseswithmembers,allownative class * {
+# Native methods are looked up by name over JNI, so they must keep both their names and their
+# classes. `-keepclasseswithmembernames` is the directive R8 accepts here; the earlier
+# `-keepclasseswithmembers,allownative` was not a valid modifier and R8 stopped with
+# "Expected [!]interface|@interface|class|enum" at this line.
+-keepclasseswithmembernames,includedescriptorclasses class * {
     native <methods>;
 }
 -dontwarn org.slf4j.**
