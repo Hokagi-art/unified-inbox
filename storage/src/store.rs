@@ -1073,6 +1073,9 @@ pub struct UiSettings {
     pub font: String,
     /// Text size multiplier, 0.85 to 1.2.
     pub font_scale: f64,
+    /// Interface language: `ar` is Modern Standard Arabic and the default, `ar-EG` is Egyptian,
+    /// `en` is English.
+    pub language: String,
 }
 
 impl Default for UiSettings {
@@ -1084,9 +1087,13 @@ impl Default for UiSettings {
             shape: "round".to_owned(),
             font: "Roboto".to_owned(),
             font_scale: 1.0,
+            language: "ar".to_owned(),
         }
     }
 }
+
+/// The interface languages: Modern Standard Arabic (the default), Egyptian Arabic, English.
+pub const LANGUAGES: [&str; 3] = ["ar", "ar-EG", "en"];
 
 /// The accents, in the order the picker shows them.
 pub const ACCENTS: [&str; 8] = [
@@ -1095,7 +1102,7 @@ pub const ACCENTS: [&str; 8] = [
 
 impl UiSettings {
     /// The stored key and string form of each setting.
-    pub fn pairs(&self) -> [(&'static str, String); 6] {
+    pub fn pairs(&self) -> [(&'static str, String); 7] {
         [
             ("ui.theme", self.theme.clone()),
             ("ui.accent", self.accent.clone()),
@@ -1103,6 +1110,7 @@ impl UiSettings {
             ("ui.shape", self.shape.clone()),
             ("ui.font", self.font.clone()),
             ("ui.font_scale", self.font_scale.to_string()),
+            ("ui.language", self.language.clone()),
         ]
     }
 
@@ -1133,6 +1141,11 @@ impl UiSettings {
         if let Some(value) = lookup("ui.font")? {
             if !value.trim().is_empty() {
                 settings.font = value;
+            }
+        }
+        if let Some(value) = lookup("ui.language")? {
+            if LANGUAGES.contains(&value.as_str()) {
+                settings.language = value;
             }
         }
         if let Some(value) = lookup("ui.font_scale")? {
@@ -1167,6 +1180,9 @@ impl UiSettings {
         }
         if !(0.85..=1.2).contains(&self.font_scale) {
             return Err(bad("ui.font_scale", self.font_scale.to_string()));
+        }
+        if !LANGUAGES.contains(&self.language.as_str()) {
+            return Err(bad("ui.language", self.language.clone()));
         }
         Ok(())
     }
@@ -1532,6 +1548,10 @@ mod ui_settings_tests {
         assert_eq!(settings.shape, "round");
         assert_eq!(settings.font, "Roboto");
         assert_eq!(settings.font_scale, 1.0);
+        assert_eq!(
+            settings.language, "ar",
+            "Modern Standard Arabic is the default"
+        );
         assert_eq!(settings.accent_index(), 0);
         assert!(!settings.is_sharp());
     }
@@ -1562,6 +1582,10 @@ mod ui_settings_tests {
         assert_eq!(
             store.meta("ui.font").expect("meta").as_deref(),
             Some("Roboto")
+        );
+        assert_eq!(
+            store.meta("ui.language").expect("meta").as_deref(),
+            Some("ar")
         );
     }
 
@@ -1599,5 +1623,19 @@ mod ui_settings_tests {
             ..UiSettings::default()
         };
         assert!(store.save_ui_settings(&shape).is_err());
+
+        let language = UiSettings {
+            language: "fr".to_owned(),
+            ..UiSettings::default()
+        };
+        assert!(store.save_ui_settings(&language).is_err());
+
+        // Egyptian Arabic is a real choice, not the default.
+        let egyptian = UiSettings {
+            language: "ar-EG".to_owned(),
+            ..UiSettings::default()
+        };
+        assert!(store.save_ui_settings(&egyptian).is_ok());
+        assert_eq!(store.ui_settings().expect("read").language, "ar-EG");
     }
 }

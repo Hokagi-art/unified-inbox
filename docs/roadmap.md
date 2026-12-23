@@ -41,6 +41,20 @@ Still open in this milestone:
 - Media: the adapters parse attachments, the UI shows text only.
 - A first real build: `cargo ndk` + Gradle, then an emulator run.
 
+## Decisions that shape later milestones
+
+- **Interface language.** Modern Standard Arabic is the default. Egyptian Arabic is a selectable
+  option, and English is there for the interface strings too. It is a language choice in the same
+  settings group as the theme, not a text-size or style option. The interface is not Arabic yet, so
+  nothing is translated; the setting and the default are recorded so the strings are written once,
+  against MSA, when the translation starts. Egyptian is never the default.
+- **Contact merging is out.** No contacts or contact_identities tables, no merged-thread model, and
+  no suggestion that two conversations from different networks are the same person. One account and
+  one conversation per thread, always. This is a decision, not a deferral: it does not come back.
+- **Media stays on the devices.** Attachment bytes are never uploaded to the relay. The consequence
+  is shown in the interface rather than hidden: a newly paired device does not have older media, and
+  the bubble says so instead of appearing empty.
+
 ## Milestone 3: notifications and reach
 
 - Push: Web Push from the Worker, or FCM through a thin endpoint. A push carries only an account id and
