@@ -1076,6 +1076,10 @@ pub struct UiSettings {
     /// Interface language: `ar` is Modern Standard Arabic and the default, `ar-EG` is Egyptian,
     /// `en` is English.
     pub language: String,
+    /// Show the platform badge on the avatar corner in the conversation list. On by default: this
+    /// app aggregates several networks, so where a conversation came from is the first thing a row
+    /// has to say.
+    pub platform_badge: bool,
 }
 
 impl Default for UiSettings {
@@ -1088,6 +1092,7 @@ impl Default for UiSettings {
             font: "Roboto".to_owned(),
             font_scale: 1.0,
             language: "ar".to_owned(),
+            platform_badge: true,
         }
     }
 }
@@ -1102,7 +1107,7 @@ pub const ACCENTS: [&str; 8] = [
 
 impl UiSettings {
     /// The stored key and string form of each setting.
-    pub fn pairs(&self) -> [(&'static str, String); 7] {
+    pub fn pairs(&self) -> [(&'static str, String); 8] {
         [
             ("ui.theme", self.theme.clone()),
             ("ui.accent", self.accent.clone()),
@@ -1111,6 +1116,10 @@ impl UiSettings {
             ("ui.font", self.font.clone()),
             ("ui.font_scale", self.font_scale.to_string()),
             ("ui.language", self.language.clone()),
+            (
+                "ui.platform_badge",
+                if self.platform_badge { "on" } else { "off" }.to_owned(),
+            ),
         ]
     }
 
@@ -1146,6 +1155,13 @@ impl UiSettings {
         if let Some(value) = lookup("ui.language")? {
             if LANGUAGES.contains(&value.as_str()) {
                 settings.language = value;
+            }
+        }
+        if let Some(value) = lookup("ui.platform_badge")? {
+            match value.as_str() {
+                "on" => settings.platform_badge = true,
+                "off" => settings.platform_badge = false,
+                _ => {}
             }
         }
         if let Some(value) = lookup("ui.font_scale")? {

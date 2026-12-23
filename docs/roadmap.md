@@ -51,6 +51,12 @@ Still open in this milestone:
 - **Contact merging is out.** No contacts or contact_identities tables, no merged-thread model, and
   no suggestion that two conversations from different networks are the same person. One account and
   one conversation per thread, always. This is a decision, not a deferral: it does not come back.
+- **Platform badge.** A small badge on the avatar's corner shows which network a conversation came
+  from, with the avatar letter kept. It is an appearance setting, `ui.platform_badge`, and it is on by
+  default: this app aggregates several networks, so the origin is the first thing a row should say,
+  and the badge costs 16 to 18 points on the avatar without taking width from the row. The marks are
+  drawn for this app rather than taken from the platforms' logo files, so nothing here is a copied
+  trademark and the app can be published without going back over every asset.
 - **Folders.** Two fixed views that cannot be edited or deleted, All and Unread, then the user's own
   folders with no cap. A conversation can sit in more than one folder, so the strip filters the list
   rather than partitioning it. The strip scrolls horizontally, so no number of folders is a wall.
