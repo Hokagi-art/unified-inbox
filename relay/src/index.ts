@@ -27,6 +27,7 @@ import { LIMITS, clientIp, enforce } from './ratelimit.js';
 import { createAccountRoute } from './routes/accounts.js';
 import { keysRoute, listDevicesRoute, revokeDeviceRoute } from './routes/devices.js';
 import { healthRoute } from './routes/health.js';
+import { claimLeaseRoute, releaseLeaseRoute, renewLeaseRoute } from './routes/leases.js';
 import { acknowledgeRoute, pullMessagesRoute, pushOutboundRoute } from './routes/messages.js';
 import { claimPairingRoute, createPairingRoute } from './routes/pairing.js';
 import { webhookRoute } from './routes/webhooks.js';
@@ -97,6 +98,16 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     LIMITS.deviceRoutesIp,
   );
   if (deviceLimited) return deviceLimited;
+
+  // Leases: who is working on one inbound message. Nested under the message's seq so the path
+  // names the work, not the device.
+  if (resource === 'messages' && parts[4] && parts[5] === 'lease') {
+    const seq = parts[4];
+    if (request.method === 'POST') return claimLeaseRoute(request, env, accountId, seq);
+    if (request.method === 'PUT') return renewLeaseRoute(request, env, accountId, seq);
+    if (request.method === 'DELETE') return releaseLeaseRoute(request, env, accountId, seq);
+    return errorResponse(405, 'method_not_allowed');
+  }
 
   if (resource === 'messages') {
     if (request.method === 'GET') return pullMessagesRoute(request, env, accountId);

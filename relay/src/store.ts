@@ -472,3 +472,102 @@ export async function scheduleKeyRetirement(
     .bind(accountId, olderThan, retireAt)
     .run();
 }
+
+/// One lease row: who holds a piece of work, and until when.
+export interface LeaseRow {
+  account_id: string;
+  seq: number;
+  holder_device_id: string;
+  lease_id: string;
+  expires_at: string;
+}
+
+/**
+ * Try to take the lease on one inbound message.
+ *
+ * One statement decides it: the insert either wins because nothing is there, or it does nothing
+ * because someone holds it. A row whose lease has expired is replaced, which is how a device that
+ * died mid-draft is recovered without asking it to release anything.
+ *
+ * Returns the lease when this device won, or the current holder when it did not.
+ */
+export async function claimLease(
+  db: D1Database,
+  accountId: string,
+  seq: number,
+  deviceId: string,
+  leaseId: string,
+  expiresAt: string,
+  now: string,
+): Promise<{ won: true; lease: LeaseRow } | { won: false; holder: LeaseRow }> {
+  await db
+    .prepare(
+      `INSERT INTO leases (account_id, seq, holder_device_id, lease_id, expires_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (account_id, seq) DO UPDATE
+         SET holder_device_id = excluded.holder_device_id,
+             lease_id = excluded.lease_id,
+             expires_at = excluded.expires_at
+         WHERE leases.expires_at <= ? OR leases.holder_device_id = ?`,
+    )
+    .bind(accountId, seq, deviceId, leaseId, expiresAt, now, deviceId)
+    .run();
+
+  const row = await db
+    .prepare('SELECT * FROM leases WHERE account_id = ? AND seq = ?')
+    .bind(accountId, seq)
+    .first<LeaseRow>();
+  if (row && row.lease_id === leaseId && row.holder_device_id === deviceId) {
+    return { won: true, lease: row };
+  }
+  return { won: false, holder: row ?? { account_id: accountId, seq, holder_device_id: '', lease_id: '', expires_at: '' } };
+}
+
+/** Extend a lease this device still holds. Returns false when it is gone or belongs to someone else. */
+export async function renewLease(
+  db: D1Database,
+  accountId: string,
+  seq: number,
+  deviceId: string,
+  leaseId: string,
+  expiresAt: string,
+  now: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE leases SET expires_at = ?
+       WHERE account_id = ? AND seq = ? AND holder_device_id = ? AND lease_id = ? AND expires_at > ?`,
+    )
+    .bind(expiresAt, accountId, seq, deviceId, leaseId, now)
+    .run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
+/** Give a lease back. Only the holder can. */
+export async function releaseLease(
+  db: D1Database,
+  accountId: string,
+  seq: number,
+  deviceId: string,
+  leaseId: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      'DELETE FROM leases WHERE account_id = ? AND seq = ? AND holder_device_id = ? AND lease_id = ?',
+    )
+    .bind(accountId, seq, deviceId, leaseId)
+    .run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
+/** The lease on a piece of work, if there is one. */
+export async function findLease(
+  db: D1Database,
+  accountId: string,
+  seq: number,
+): Promise<LeaseRow | null> {
+  return db
+    .prepare('SELECT * FROM leases WHERE account_id = ? AND seq = ?')
+    .bind(accountId, seq)
+    .first<LeaseRow>();
+}
