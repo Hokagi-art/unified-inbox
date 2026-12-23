@@ -16,7 +16,7 @@ android {
     // Only needed if Gradle itself has to build native code; the .so files come prebuilt.
     // Must match android/native-build.sh, which is where the NDK version is pinned. Gradle uses
     // this for the symbol stripping of the .so files; the compiling is done by that script.
-    ndkVersion = "27.3.13750724"
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "dev.unifiedinbox.app"

@@ -155,8 +155,8 @@ jobs:
         # silently change the toolchain. The build script fails loudly if it is not here.
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "ndk;27.3.13750724"
-          test -x "$ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          sdkmanager "ndk;30.0.16248370"
+          test -x "$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
       - name: Build the native libraries
         # The same script Gradle's cargoNdkBuild task runs: one source of truth for the cargo-ndk
         # command, the --platform 26 flag, the RUSTFLAGS and the C++ runtime copy.

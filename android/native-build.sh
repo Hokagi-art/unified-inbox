@@ -7,7 +7,9 @@
 #
 # What it does, and why each part is here:
 #   - pins the NDK by version instead of taking whatever the runner image happens to carry, and
-#     stops with a clear message when that version is not installed;
+#     stops with a clear message when that version is not installed. The version is r30 because the
+#     undefined __hash_memory reference comes from skia-safe's prebuilt C++ archive, not from our
+#     own code, and that archive was built with a newer libc++ than r27 ships;
 #   - exports ANDROID_NDK_HOME so cargo-ndk compiles with exactly that NDK;
 #   - links the C++ runtime by name (--no-as-needed -lc++_shared) because Skia is C++ and the
 #     loader only loads a library that DT_NEEDED names. Without this the app installed and died at
@@ -20,7 +22,7 @@
 
 set -euo pipefail
 
-NDK_VERSION="${NDK_VERSION:-27.3.13750724}"
+NDK_VERSION="${NDK_VERSION:-30.0.16248370}"
 ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 NDK="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/$NDK_VERSION}"
 ABIS="${ABIS:-arm64-v8a armeabi-v7a x86_64}"
@@ -37,7 +39,9 @@ fi
 
 export ANDROID_NDK_HOME="$NDK"
 # Keep any RUSTFLAGS the caller set, and add the C++ runtime link.
-export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,--no-as-needed -C link-arg=-lc++_shared"
+# -z defs makes an unresolved symbol a link error for a shared library instead of something the
+# loader discovers on a phone.
+export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,--no-as-needed -C link-arg=-lc++_shared -C link-arg=-Wl,-z,defs"
 
 echo "native build: NDK $NDK_VERSION at $NDK"
 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version | head -2
@@ -68,3 +72,23 @@ for abi in $ABIS; do
 done
 
 find "$here/app/src/main/jniLibs" -name '*.so' -printf '%p %k KB\n'
+
+# Where the undefined C++ symbol actually comes from. Skia is C++ and ships as a prebuilt archive; if
+# that archive is what references a libc++ symbol, then the NDK above has to be one whose libc++
+# provides it. Print the evidence instead of arguing about it later.
+echo "native build: which C++ archive references __hash_memory"
+found=0
+for a in $(find "$repo/target" "$here/target" -name 'libskia*.a' 2>/dev/null | head -5); do
+  found=1
+  hits=$(nm -A "$a" 2>/dev/null | grep -c 'U _ZNSt6__ndk113__hash_memoryEPKvm')
+  echo "  $a: $hits undefined reference(s) to __hash_memory"
+  member=$(ar t "$a" 2>/dev/null | head -1)
+  if [ -n "$member" ]; then
+    tmp=$(mktemp -d)
+    ( cd "$tmp" && ar x "$a" "$member" && readelf -p .comment "$member" 2>/dev/null | sed -n '2,3p' )
+    rm -rf "$tmp"
+  fi
+done
+if [ "$found" -eq 0 ]; then echo "  (no libskia*.a found under $repo/target or $here/target)"; fi
+echo "native build: done"
+
