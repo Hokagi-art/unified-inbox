@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use serde::Deserialize;
-use slint::Color;
+use slint::{Color, ComponentHandle};
 
 use unified_core::theme::{ThemeMode, ThemeSelection};
 

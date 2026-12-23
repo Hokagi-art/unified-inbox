@@ -8,6 +8,9 @@
 import { ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme, TokenButton, ChannelChip } from "theme.slint";
 
+// Re-exported so Rust can reach the global as crate::Theme.
+export { Theme }
+
 export struct ThreadRow {
     id: string,
     title: string,

@@ -170,7 +170,7 @@ pub async fn send_text(
         }
         Err(error) => {
             let message = error.to_string();
-            let mut state = lock(&shared)?;
+            let state = lock(&shared)?;
             state.store.mark_outbound_failed(&outbox_id, &message)?;
             Err(AppError::Core(error))
         }

@@ -429,8 +429,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             note(&ui, "Asking the relay for a pairing code...");
 
             let weak = weak.clone();
+            let shared = shared.clone();
             runtime::spawn(async move {
-                let result = relay::start_pairing(shared.clone(), account).await;
+                let result = relay::start_pairing(shared, account).await;
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(ui) = weak.upgrade() else { return };
                     match result {
