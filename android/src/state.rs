@@ -245,11 +245,8 @@ impl AppState {
             id: "all".into(),
             name: if self.rtl { "الكل".into() } else { "All".into() },
             total: live.len().min(i32::MAX as usize) as i32,
-            unread: live
-                .iter()
-                .map(|thread| thread.unread as i64)
-                .sum::<i64>()
-                .min(i32::MAX as i64) as i32,
+            // Conversations with something unread, the same unit the header uses.
+            unread: live.iter().filter(|thread| thread.unread > 0).count() as i32,
             selected: self.folder == "all",
         }];
 
@@ -275,11 +272,7 @@ impl AppState {
                 id: account_id.to_owned().into(),
                 name: name.into(),
                 total: mine.len().min(i32::MAX as usize) as i32,
-                unread: mine
-                    .iter()
-                    .map(|thread| thread.unread as i64)
-                    .sum::<i64>()
-                    .min(i32::MAX as i64) as i32,
+                unread: mine.iter().filter(|thread| thread.unread > 0).count() as i32,
                 selected: self.folder == account_id,
             });
         }
@@ -289,12 +282,13 @@ impl AppState {
     /// The line under the inbox title: how many accounts are linked, and when the app last synced.
     pub fn status_line(&self) -> String {
         let accounts = self.sessions.len();
+        // Conversations, not messages. Every count the person sees counts the same thing, so the
+        // header, the folder pills and any unread total can be compared with each other.
         let unread: u64 = self
             .threads
             .iter()
-            .filter(|thread| !thread.archived)
-            .map(|thread| thread.unread as u64)
-            .sum();
+            .filter(|thread| !thread.archived && thread.unread > 0)
+            .count() as u64;
         let accounts_part = match accounts {
             0 => if self.rtl { "لا حسابات".to_owned() } else { "No accounts".to_owned() },
             1 => if self.rtl { "حساب واحد".to_owned() } else { "1 account".to_owned() },
@@ -307,9 +301,9 @@ impl AppState {
         let unread_part = if unread == 0 {
             if self.rtl { "لا جديد".to_owned() } else { "nothing unread".to_owned() }
         } else if self.rtl {
-            format!("{unread} غير مقروء")
+            format!("{unread} محادثة غير مقروءة")
         } else {
-            format!("{unread} unread")
+            format!("{unread} conversations unread")
         };
         format!("{accounts_part} · {unread_part}")
     }
