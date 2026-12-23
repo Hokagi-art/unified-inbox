@@ -5,7 +5,7 @@
 // as minimums rather than fixed widths and heights, and a two-way binding (`<=>`) is what connects
 // a form field to the property Rust reads.
 
-import { VerticalLayout, HorizontalLayout, ScrollView, LineEdit } from "std-widgets.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme, TokenButton, ChannelChip } from "theme.slint";
 
 export struct ThreadRow {
@@ -675,7 +675,7 @@ export component AppWindow inherits Window {
                                                 text: root.pairing-payload;
                                                 color: Theme.on_surface_variant;
                                                 font-size: Theme.font-label;
-                                                wrap: anywhere;
+                                                wrap: word-wrap;
                                                 horizontal-alignment: center;
                                             }
                                         }
