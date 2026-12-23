@@ -59,6 +59,10 @@ Still open in this milestone:
   `threads.account_id` (indexed) answers the account filter; folders need one new migration with a
   `folders` table and a `thread_folders` join table keyed on `(folder_id, thread_id)`, both cascading
   on delete. No cap in the data model, and none is wanted in the interface.
+  The pill counts are conversation counts, not unread counts, and stay that way.
+  That migration is **not written yet**: whether folders are local to a device or synced through the
+  encrypted relay payload is still an open question for the user, and the answer decides the schema
+  and the payload, so nothing is built until it is answered.
 - **Media stays on the devices.** Attachment bytes are never uploaded to the relay. The consequence
   is shown in the interface rather than hidden: a newly paired device does not have older media, and
   the bubble says so instead of appearing empty.
