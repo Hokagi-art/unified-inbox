@@ -34,6 +34,12 @@ export const LIMITS = {
   webhooks: { limit: 600, windowSeconds: 60 },
   /** Outbound pushes for one account: one per sent message, so a burst of replies is fine. */
   outboundAccount: { limit: 120, windowSeconds: 60 },
+  /**
+   * Device routes that had no bucket: pull, cursor, devices and pairing creation. Keyed on the
+   * address rather than the account, because these run before authentication and an account
+   * bucket spent by a stranger would silence the real device.
+   */
+  deviceRoutesIp: { limit: 600, windowSeconds: 60 },
 } as const satisfies Record<string, Limit>;
 
 /** How many wrong pairing secrets a ticket survives before it is burned. */

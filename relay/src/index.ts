@@ -82,8 +82,21 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
   if (resource === 'pairing') {
     if (request.method !== 'POST') return errorResponse(405, 'method_not_allowed');
+    const limited = await enforce(env, 'device-routes-ip', clientIp(request), LIMITS.deviceRoutesIp);
+    if (limited) return limited;
     return createPairingRoute(request, env, accountId);
   }
+
+  // Pull, cursor, devices and pairing creation are all authenticated device work. They get an
+  // address bucket before authentication, and the routes that can afford it keep a per account
+  // bucket inside, so a flood cannot be aimed at another account's budget.
+  const deviceLimited = await enforce(
+    env,
+    'device-routes-ip',
+    clientIp(request),
+    LIMITS.deviceRoutesIp,
+  );
+  if (deviceLimited) return deviceLimited;
 
   if (resource === 'messages') {
     if (request.method === 'GET') return pullMessagesRoute(request, env, accountId);

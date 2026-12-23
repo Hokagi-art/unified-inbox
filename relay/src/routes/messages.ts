@@ -126,7 +126,7 @@ export async function pushOutboundRoute(
   if (auth.account.id !== accountId) {
     return errorResponse(403, 'wrong_account', 'this device belongs to another account');
   }
-  const limited = await enforce(env, `outbound:${accountId}`, accountId, LIMITS.outboundAccount);
+  const limited = await enforce(env, 'outbound', accountId, LIMITS.outboundAccount);
   if (limited) return limited;
 
   const body = await readBody(request);
