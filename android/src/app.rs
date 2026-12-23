@@ -60,7 +60,19 @@ fn chosen_account(state: &AppState) -> Option<String> {
 
 /// Push everything the screens read from the state.
 fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
-    let (threads, accounts, at_rest, selection, title, system_dark, folders, status_line, rtl) = {
+    let (
+        threads,
+        accounts,
+        at_rest,
+        selection,
+        title,
+        system_dark,
+        folders,
+        status_line,
+        rtl,
+        empty_copy,
+        account_initial,
+    ) = {
         let state = match lock(shared) {
             Ok(state) => state,
             Err(error) => {
@@ -94,12 +106,20 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
             state.folder_pills(),
             state.status_line(),
             state.rtl,
+            state.empty_copy(),
+            state.account_initial(),
         )
     };
 
     ui.set_folders(ModelRc::new(VecModel::from(folders)));
     ui.set_status_line(status_line.into());
     ui.set_inbox_title(if rtl { "الوارد".into() } else { "Inbox".into() });
+    let (empty_heading, empty_body, empty_action, empty_action_opens_accounts) = empty_copy;
+    ui.set_empty_heading(empty_heading.into());
+    ui.set_empty_body(empty_body.into());
+    ui.set_empty_action(empty_action.into());
+    ui.set_empty_action_opens_accounts(empty_action_opens_accounts);
+    ui.set_account_initial(account_initial.into());
     ui.set_rtl(rtl);
     ui.set_threads(ModelRc::new(VecModel::from(threads)));
     ui.set_accounts(ModelRc::new(VecModel::from(accounts)));

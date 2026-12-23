@@ -234,27 +234,30 @@ component PrimaryButton inherits Rectangle {
 // way out. The empty state leads to the accounts screen instead of describing it.
 
 component InboxEmpty inherits VerticalLayout {
-    in property <bool> rtl: false;
-    // One account linked but nothing in it reads differently from no account at all, so the copy
-    // follows the actual state instead of assuming the first one.
-    in property <bool> linked: false;
+    // Three different nothings, and they must not share one sentence: no account linked at all, an
+    // account linked with nothing in it yet, and a folder that is empty while other folders are
+    // not. The words come from Rust, the only place that knows which one it is.
+    in property <string> heading;
+    in property <string> body;
+    in property <string> action;
+    /// Which button to offer: true opens the accounts screen, false switches to All.
+    in property <bool> action-opens-accounts: true;
     callback open-accounts();
+    callback show-all();
     alignment: center;
     spacing: Theme.space-md;
     padding-left: Theme.space-xxl;
     padding-right: Theme.space-xxl;
     HorizontalLayout { alignment: center; IconInbox { } }
     Text {
-        text: root.linked ? "Nothing here yet" : "No accounts yet";
+        text: root.heading;
         color: Theme.on_surface;
         font-size: Theme.font-title;
         font-weight: 600;
         horizontal-alignment: center;
     }
     Text {
-        text: root.linked
-            ? "This account is quiet. New messages appear here as they arrive."
-            : "Link a mailbox and everything it holds lands here.";
+        text: root.body;
         color: Theme.on_surface_variant;
         font-size: Theme.font-body;
         horizontal-alignment: center;
@@ -264,9 +267,15 @@ component InboxEmpty inherits VerticalLayout {
     HorizontalLayout {
         alignment: center;
         PrimaryButton {
-            label: root.linked ? "Manage accounts" : "Link an account";
+            label: root.action;
             min-width: 200px;
-            clicked => { root.open-accounts(); }
+            clicked => {
+                if root.action-opens-accounts {
+                    root.open-accounts();
+                } else {
+                    root.show-all();
+                }
+            }
         }
     }
 }
@@ -385,6 +394,14 @@ export component AppWindow inherits Window {
     in-out property <string> form-verify: "";
     in-out property <string> form-relay-url: "https://";
 
+    /// The words for the empty state, chosen by Rust: no accounts, a quiet account, or an empty
+    /// folder. Never assembled in the UI, so one place decides what is true.
+    in-out property <string> empty-heading: "";
+    in-out property <string> empty-body: "";
+    in-out property <string> empty-action: "";
+    in-out property <bool> empty-action-opens-accounts: true;
+    /// The letter on the account avatar in the header: the first linked account, or a person glyph.
+    in-out property <string> account-initial: "•";
     /// The screen's own name. "Inbox" in English, "الوارد" when the app is in Arabic.
     in-out property <string> inbox-title: "Inbox";
     /// The line under the inbox title: how many accounts, and when it last synced.
@@ -482,16 +499,33 @@ export component AppWindow inherits Window {
                         horizontal-stretch: 1;
                     }
                 if root.screen == 0 :
-                    HorizontalLayout {
-                        spacing: Theme.space-xs;
-                        IconButton {
-                            enabled: !root.busy;
-                            clicked => { root.refresh(); }
-                            IconRefresh { }
+                    Rectangle {
+                        // One control, not two. A small circular account avatar opens Settings, which
+                        // is where the accounts live; sync is automatic, so there is no refresh
+                        // button and the only manual refresh is pull-to-refresh on the list. It sits
+                        // inside the header's safe-area padding like everything else in the bar.
+                        min-width: 36px;
+                        max-width: 36px;
+                        min-height: 36px;
+                        max-height: 36px;
+                        border-radius: Theme.radius-pill;
+                        background: Theme.surface_variant;
+                        border-width: 1px;
+                        border-color: Theme.outline;
+
+                        Text {
+                            text: root.account-initial;
+                            color: Theme.on_surface;
+                            font-size: Theme.font-small;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: parent.width;
+                            height: parent.height;
                         }
-                        IconButton {
+
+                        TouchArea {
                             clicked => { root.open-settings(); }
-                            IconMenu { }
                         }
                     }
                 if root.screen == 2 || root.screen == 3 || root.screen == 4 :
@@ -633,9 +667,12 @@ export component AppWindow inherits Window {
                             padding-left: Theme.space-xl;
                             padding-right: Theme.space-xl;
                             InboxEmpty {
-                                rtl: root.rtl;
-                                linked: root.accounts.length > 0;
+                                heading: root.empty-heading;
+                                body: root.empty-body;
+                                action: root.empty-action;
+                                action-opens-accounts: root.empty-action-opens-accounts;
                                 open-accounts => { root.open-accounts(); }
+                                show-all => { root.select-folder("all"); }
                             }
                         }
 

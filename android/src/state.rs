@@ -234,6 +234,77 @@ impl AppState {
             .collect()
     }
 
+    /// The words for the empty state.
+    ///
+    /// Three states that look alike and mean different things, so they get different sentences and
+    /// different buttons: nothing linked at all, an account linked with nothing in it yet, and a
+    /// folder that is empty while other folders are not. Every word is here, in the language the
+    /// app is set to, so nothing is written twice and nothing is translated in the UI.
+    pub fn empty_copy(&self) -> (String, String, String, bool) {
+        let ar = self.rtl;
+        let accounts = self.sessions.len();
+        let in_other_folders = self
+            .threads
+            .iter()
+            .filter(|thread| !thread.archived)
+            .count();
+
+        if accounts == 0 {
+            return (
+                if ar { "لا حسابات بعد".to_owned() } else { "No accounts yet".to_owned() },
+                if ar {
+                    "اربط حسابًا واحدًا ليصل كل ما فيه إلى هنا.".to_owned()
+                } else {
+                    "Link one account and everything it holds lands here.".to_owned()
+                },
+                if ar { "ربط حساب".to_owned() } else { "Link an account".to_owned() },
+                true,
+            );
+        }
+
+        if self.folder != "all" && in_other_folders > 0 {
+            return (
+                if ar { "هذا المجلد فارغ".to_owned() } else { "This folder is empty".to_owned() },
+                if ar {
+                    "لا محادثات في هذا المجلد الآن. المحادثات الأخرى في «الكل».".to_owned()
+                } else {
+                    "Nothing in this folder right now. The other conversations are under All."
+                        .to_owned()
+                },
+                if ar { "عرض الكل".to_owned() } else { "Show all".to_owned() },
+                false,
+            );
+        }
+
+        (
+            if ar { "لا محادثات بعد".to_owned() } else { "Nothing here yet".to_owned() },
+            if ar {
+                "الحساب مربوط ولا شيء فيه حتى الآن. تظهر الرسائل هنا لحظة وصولها.".to_owned()
+            } else {
+                "The account is linked and quiet. Messages appear here as they arrive.".to_owned()
+            },
+            if ar { "إدارة الحسابات".to_owned() } else { "Manage accounts".to_owned() },
+            true,
+        )
+    }
+
+    /// The letter on the header's account avatar: the first linked account, or a dot when there is
+    /// none, which reads as "you have nothing here yet" without another icon.
+    pub fn account_initial(&self) -> String {
+        self.sessions
+            .values()
+            .next()
+            .map(|session| {
+                self.store
+                    .account(&session.account.account_id)
+                    .ok()
+                    .flatten()
+                    .map(|record| format::initial(&record.display_name))
+                    .unwrap_or_else(|| format::initial(&session.account.channel.to_string()))
+            })
+            .unwrap_or_else(|| "•".to_owned())
+    }
+
     /// The folder strip: everything, then one pill per linked account.
     ///
     /// The counts are the two the spec asks for, in its order: how many conversations are in the
