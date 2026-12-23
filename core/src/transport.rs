@@ -3,9 +3,9 @@
 use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::error::Result;
 #[cfg(feature = "reqwest")]
 use crate::error::Error;
+use crate::error::Result;
 
 /// The two HTTP calls a channel adapter needs.
 ///
