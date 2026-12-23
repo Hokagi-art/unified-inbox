@@ -29,6 +29,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "outbox_client_ref",
         sql: include_str!("../migrations/0002_outbox_client_ref.sql"),
     },
+    Migration {
+        version: 3,
+        name: "thread_read_receipts",
+        sql: include_str!("../migrations/0003_thread_read_receipts.sql"),
+    },
 ];
 
 /// The newest schema version this build knows.

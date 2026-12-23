@@ -101,6 +101,48 @@ impl Store {
         self.db.checkpoint()
     }
 
+    /// Whether this conversation sends read receipts, or `None` when it follows the global setting.
+    ///
+    /// The three states are distinct on purpose: `Some(false)` is a conversation he exempted,
+    /// `Some(true)` one he opted in while the global default is off, and `None` one he never chose.
+    pub fn thread_read_receipts(&self, thread_id: &ThreadId) -> Result<Option<bool>> {
+        let stored = self
+            .db
+            .connection()
+            .query_row(
+                "SELECT read_receipts FROM threads WHERE id = ?1",
+                params![thread_id.as_str()],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()
+            .map_err(map_sql)?
+            .flatten();
+        Ok(stored.map(|value| value != 0))
+    }
+
+    /// Set or clear this conversation's read-receipt override. `None` clears it back to the global.
+    pub fn set_thread_read_receipts(
+        &self,
+        thread_id: &ThreadId,
+        choice: Option<bool>,
+    ) -> Result<()> {
+        let changed = self
+            .db
+            .connection()
+            .execute(
+                "UPDATE threads SET read_receipts = ?2 WHERE id = ?1",
+                params![thread_id.as_str(), choice.map(|on| if on { 1 } else { 0 })],
+            )
+            .map_err(map_sql)?;
+        if changed == 0 {
+            return Err(Error::InvalidPayload(format!(
+                "no thread {} to set read receipts on",
+                thread_id.as_str()
+            )));
+        }
+        Ok(())
+    }
+
     /// Read one value from the `meta` table.
     pub fn meta(&self, key: &str) -> Result<Option<String>> {
         let found = self
@@ -1084,6 +1126,9 @@ pub struct UiSettings {
     pub time_format: String,
     /// `gregorian`, `hijri`, or `both`.
     pub calendar: String,
+    /// Send read receipts by default. On: suppressing them is a social decision, so it is opt-in.
+    /// A conversation can override this either way; see `Store::thread_read_receipts`.
+    pub read_receipts: bool,
 }
 
 impl Default for UiSettings {
@@ -1099,6 +1144,7 @@ impl Default for UiSettings {
             platform_badge: true,
             time_format: "24".to_owned(),
             calendar: "gregorian".to_owned(),
+            read_receipts: true,
         }
     }
 }
@@ -1119,7 +1165,7 @@ pub const ACCENTS: [&str; 8] = [
 
 impl UiSettings {
     /// The stored key and string form of each setting.
-    pub fn pairs(&self) -> [(&'static str, String); 10] {
+    pub fn pairs(&self) -> [(&'static str, String); 11] {
         [
             ("ui.theme", self.theme.clone()),
             ("ui.accent", self.accent.clone()),
@@ -1134,6 +1180,10 @@ impl UiSettings {
             ),
             ("ui.time_format", self.time_format.clone()),
             ("ui.calendar", self.calendar.clone()),
+            (
+                "ui.read_receipts",
+                if self.read_receipts { "on" } else { "off" }.to_owned(),
+            ),
         ]
     }
 
@@ -1186,6 +1236,13 @@ impl UiSettings {
         if let Some(value) = lookup("ui.calendar")? {
             if CALENDARS.contains(&value.as_str()) {
                 settings.calendar = value;
+            }
+        }
+        if let Some(value) = lookup("ui.read_receipts")? {
+            match value.as_str() {
+                "on" => settings.read_receipts = true,
+                "off" => settings.read_receipts = false,
+                _ => {}
             }
         }
         if let Some(value) = lookup("ui.font_scale")? {
@@ -1645,6 +1702,65 @@ mod ui_settings_tests {
         assert_eq!(settings.accent, "green");
         assert_eq!(settings.font_scale, 1.0);
         assert_eq!(settings.navigation, "bottom");
+    }
+
+    #[test]
+    fn a_thread_override_has_three_states() {
+        let store = Store::open_in_memory().expect("store");
+        store
+            .register_account(&AccountRecord {
+                id: AccountId::new("a1"),
+                channel: "telegram".parse().expect("channel"),
+                external_id: "bot-1".to_owned(),
+                display_name: "Bot".to_owned(),
+                key_version: 1,
+                created_at: Utc::now(),
+            })
+            .expect("account");
+        store
+            .db
+            .connection()
+            .execute(
+                "INSERT INTO threads (id, account_id, peer_id, last_message_at, unread, pinned, archived)
+                 VALUES ('t1', 'a1', 'p1', '2026-12-23T20:00:00Z', 0, 0, 0)",
+                [],
+            )
+            .expect("thread");
+        let thread = ThreadId::new("t1");
+
+        // He has not chosen anything for this conversation, so it follows the global setting.
+        assert_eq!(store.thread_read_receipts(&thread).expect("read"), None);
+
+        // He exempts this one conversation.
+        store
+            .set_thread_read_receipts(&thread, Some(false))
+            .expect("write");
+        assert_eq!(
+            store.thread_read_receipts(&thread).expect("read"),
+            Some(false)
+        );
+
+        // Changing the global default must not disturb the choice he made here: a stored false is
+        // his decision, not an empty slot.
+        let mut settings = UiSettings::default();
+        settings.read_receipts = false;
+        store.save_ui_settings(&settings).expect("save");
+        assert_eq!(
+            store.thread_read_receipts(&thread).expect("read"),
+            Some(false),
+            "his choice for this conversation survives a change to the global default"
+        );
+
+        // Clearing the override returns the conversation to the global setting.
+        store
+            .set_thread_read_receipts(&thread, None)
+            .expect("clear");
+        assert_eq!(store.thread_read_receipts(&thread).expect("read"), None);
+
+        // A conversation that is not there is an error, not a silent no-op.
+        assert!(store
+            .set_thread_read_receipts(&ThreadId::new("missing"), Some(true))
+            .is_err());
     }
 
     #[test]

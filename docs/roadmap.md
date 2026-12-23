@@ -70,10 +70,16 @@ Still open in this milestone:
     of us. Telegram Business connections are the exception, and there marking read is an explicit
     `readBusinessMessage` call gated on the `can_read_messages` right, so not calling it is the
     default.
-  Shape: a per-conversation flag on the thread record, not a global setting, defaulting to sending
-  receipts. Suppressing it changes one API call and nothing else. Our own read state is local and
-  independent: opening a conversation marks it read in this app whatever the flag says, and that must
-  keep working when the receipt is suppressed.
+  Shape: two levels. A global setting, `ui.read_receipts`, on by default, and a per-conversation
+  override that can go either way, so he can exempt one conversation while the global rule sends, or
+  turn it on for one while the global rule suppresses. Storage: the global value in the settings
+  table, and a nullable `threads.read_receipts` column where NULL means "follow the global" and 0 or 1
+  means he chose. That nullability is the point: a stored 0 must not be read as "he has not chosen",
+  or a conversation he exempted would silently go back to sending receipts when the global default
+  changed. The column arrives in migration 0003, written and tested; the folders tables become 0004.
+  Suppressing changes one API call and nothing else. Our own read state is local and independent:
+  opening a conversation marks it read in this app whatever the flags say, and that must keep working
+  when the receipt is suppressed.
 - **Time and calendar.** Two settings in the same group as the rest. `ui.time_format`
   is 24 or 12 and applies to the row time, every conversation timestamp and any date separator; the
   default is 24 because that is what the rows he has been shown use, and 12 is one tap away.
