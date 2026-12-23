@@ -61,3 +61,13 @@ version-name = "0.1.0"
 min-sdk-version = 26
 target-sdk-version = 35
 # cargo-apk needs the activity and the library name; the manifest in app/src/main mirrors this.
+
+# Release profile for the Android build.
+#
+# The root workspace sets strip/lto/codegen-units, but this crate is a separate workspace
+# (exclude = ["android"] there), so none of that reached the APK: the release build here was the
+# default profile, with symbols still in the library. Set it here, where it actually applies.
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 1
