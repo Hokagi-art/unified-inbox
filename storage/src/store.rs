@@ -1084,9 +1084,6 @@ pub struct UiSettings {
     pub time_format: String,
     /// `gregorian`, `hijri`, or `both`.
     pub calendar: String,
-    /// Hide conversations he has already read from the list. Off by default: an empty-looking inbox
-    /// on first run is the wrong first impression.
-    pub hide_read: bool,
 }
 
 impl Default for UiSettings {
@@ -1102,7 +1099,6 @@ impl Default for UiSettings {
             platform_badge: true,
             time_format: "24".to_owned(),
             calendar: "gregorian".to_owned(),
-            hide_read: false,
         }
     }
 }
@@ -1123,7 +1119,7 @@ pub const ACCENTS: [&str; 8] = [
 
 impl UiSettings {
     /// The stored key and string form of each setting.
-    pub fn pairs(&self) -> [(&'static str, String); 11] {
+    pub fn pairs(&self) -> [(&'static str, String); 10] {
         [
             ("ui.theme", self.theme.clone()),
             ("ui.accent", self.accent.clone()),
@@ -1138,10 +1134,6 @@ impl UiSettings {
             ),
             ("ui.time_format", self.time_format.clone()),
             ("ui.calendar", self.calendar.clone()),
-            (
-                "ui.hide_read",
-                if self.hide_read { "on" } else { "off" }.to_owned(),
-            ),
         ]
     }
 
@@ -1194,13 +1186,6 @@ impl UiSettings {
         if let Some(value) = lookup("ui.calendar")? {
             if CALENDARS.contains(&value.as_str()) {
                 settings.calendar = value;
-            }
-        }
-        if let Some(value) = lookup("ui.hide_read")? {
-            match value.as_str() {
-                "on" => settings.hide_read = true,
-                "off" => settings.hide_read = false,
-                _ => {}
             }
         }
         if let Some(value) = lookup("ui.font_scale")? {
@@ -1703,11 +1688,10 @@ mod ui_settings_tests {
         };
         assert!(store.save_ui_settings(&calendar).is_err());
 
-        // The three new choices are all storable when they are the real ones.
+        // The new choices are all storable when they are the real ones.
         let chosen = UiSettings {
             time_format: "12".to_owned(),
             calendar: "both".to_owned(),
-            hide_read: true,
             ..UiSettings::default()
         };
         assert!(store.save_ui_settings(&chosen).is_ok());

@@ -51,13 +51,33 @@ Still open in this milestone:
 - **Contact merging is out.** No contacts or contact_identities tables, no merged-thread model, and
   no suggestion that two conversations from different networks are the same person. One account and
   one conversation per thread, always. This is a decision, not a deferral: it does not come back.
-- **Time, calendar and hide-read.** Three settings in the same group as the rest. `ui.time_format`
+- **Settings groups.** Five, not six: "Appearance and language" (theme, accent, density, font, font
+  scale, platform badge, language, time format, calendar), "Folders and list", "Accounts", "Privacy
+  and data", "About". Language and format sit near the top of the appearance group rather than in a
+  screen of their own, because they are the first thing a non-English reader looks for.
+- **Read receipts, per conversation.** The user wants to read without the other side seeing a read
+  marker. This is possible on all five networks, because on every one of them the read marker is an
+  explicit API call rather than something the platform infers from fetching:
+  - WhatsApp Cloud API: `POST /{phone-number-id}/messages` with `status: "read"` and a `message_id`.
+    Never calling it leaves the sender on delivered. Confirmed in Meta's "Mark messages as read" doc.
+  - Messenger: `sender_action: "mark_seen"` on `POST /{page-id}/messages`. Meta documents it as
+    optional, a best practice for bots so a person does not feel ignored; the 24-hour window opens on
+    the person's message, not on `mark_seen`.
+  - Instagram: the same `sender_action: "mark_seen"` on `POST /me/messages`, also optional.
+  - TikTok: `message_type: "SENDER_ACTION"` with `sender_action: "MARK_READ"`, which is what displays
+    the "Seen" icon. Not sending it leaves the message unmarked.
+  - Telegram: the Bot API exposes no read receipts at all, so a bot chat never shows "read" because
+    of us. Telegram Business connections are the exception, and there marking read is an explicit
+    `readBusinessMessage` call gated on the `can_read_messages` right, so not calling it is the
+    default.
+  Shape: a per-conversation flag on the thread record, not a global setting, defaulting to sending
+  receipts. Suppressing it changes one API call and nothing else. Our own read state is local and
+  independent: opening a conversation marks it read in this app whatever the flag says, and that must
+  keep working when the receipt is suppressed.
+- **Time and calendar.** Two settings in the same group as the rest. `ui.time_format`
   is 24 or 12 and applies to the row time, every conversation timestamp and any date separator; the
   default is 24 because that is what the rows he has been shown use, and 12 is one tap away.
-  `ui.calendar` is Gregorian, Hijri, or both, with Gregorian as the default. `ui.hide_read` removes
-  conversations he has already read from the list, as a display filter over the same list and never a
-  folder or a delete; it is off by default, because an inbox that looks empty on first run is the
-  wrong first impression.
+  `ui.calendar` is Gregorian, Hijri, or both, with Gregorian as the default.
   Hijri conversion is not in the current stack: chrono has no non-Gregorian calendars. The plan is
   ICU4X's `icu_calendar`, which carries the Islamic calendars with Umm al-Qura data, works on every
   target including the desktop render, and is testable against published dates; the first step is to
