@@ -9,8 +9,8 @@ use unified_core::{AccountId, DeviceId, Error, Result, SyncCursor};
 
 use crate::pairing::qr_payload;
 use crate::types::{
-    BootstrapResult, DeviceInfo, KeyEnvelope, OutboundAck, OutboundPush, PairingClaim,
-    PairingResult, PairingTicket, SyncResponse,
+    BootstrapResult, DeviceInfo, Draft, DraftPage, DraftPush, KeyEnvelope, Lease, OutboundAck,
+    OutboundPush, PairingClaim, PairingResult, PairingTicket, SyncResponse,
 };
 
 /// Associated data context for messages the relay seals.
@@ -219,6 +219,98 @@ impl RelayClient {
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
         Ok(OutboundAck { seq, duplicate })
+    }
+
+    /// Claim the lease on one inbound message.
+    ///
+    /// The relay answers 409 with the current holder when another device already has it. That is
+    /// not an error to retry blindly: it means someone else is working on this message, and the
+    /// caller should leave it alone.
+    pub async fn claim_lease(
+        &self,
+        account: &AccountId,
+        seq: u64,
+        ttl_seconds: Option<u64>,
+    ) -> Result<Lease> {
+        let mut body = serde_json::Map::new();
+        if let Some(ttl) = ttl_seconds {
+            body.insert("ttl_seconds".to_owned(), serde_json::json!(ttl));
+        }
+        let response = self
+            .transport
+            .post_json(
+                &self.url(&format!(
+                    "/v1/accounts/{}/messages/{}/lease",
+                    account.as_str(),
+                    seq
+                )),
+                self.bearer(),
+                &serde_json::Value::Object(body),
+            )
+            .await?;
+        serde_json::from_value(response)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected lease response: {error}")))
+    }
+
+    /// Extend a lease this device still holds.
+    pub async fn renew_lease(
+        &self,
+        account: &AccountId,
+        seq: u64,
+        lease_id: &str,
+        ttl_seconds: Option<u64>,
+    ) -> Result<Lease> {
+        let mut body = serde_json::Map::new();
+        body.insert("lease_id".to_owned(), serde_json::json!(lease_id));
+        if let Some(ttl) = ttl_seconds {
+            body.insert("ttl_seconds".to_owned(), serde_json::json!(ttl));
+        }
+        let response = self
+            .transport
+            .post_json(
+                &self.url(&format!(
+                    "/v1/accounts/{}/messages/{}/lease",
+                    account.as_str(),
+                    seq
+                )),
+                self.bearer(),
+                &serde_json::Value::Object(body),
+            )
+            .await?;
+        serde_json::from_value(response)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected lease response: {error}")))
+    }
+
+    /// Pull drafts after a cursor. Drafts have their own cursor because they are their own surface,
+    /// not a kind of message.
+    pub async fn pull_drafts(&self, account: &AccountId, cursor: &str) -> Result<DraftPage> {
+        let response = self
+            .transport
+            .get_json(
+                &self.url(&format!(
+                    "/v1/accounts/{}/drafts?cursor={}",
+                    account.as_str(),
+                    cursor
+                )),
+                self.bearer(),
+            )
+            .await?;
+        serde_json::from_value(response)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected draft page: {error}")))
+    }
+
+    /// Propose a draft. The relay supersedes any pending draft for the same message.
+    pub async fn push_draft(&self, account: &AccountId, draft: &DraftPush) -> Result<Draft> {
+        let response = self
+            .transport
+            .post_json(
+                &self.url(&format!("/v1/accounts/{}/drafts", account.as_str())),
+                self.bearer(),
+                &serde_json::to_value(draft)?,
+            )
+            .await?;
+        serde_json::from_value(response)
+            .map_err(|error| Error::InvalidPayload(format!("unexpected draft response: {error}")))
     }
 
     /// The devices linked to an account.
@@ -443,6 +535,10 @@ mod tests {
                 "ciphertext": "AAAAAAAAAAAAAAAAAAAAAA",
             }))
             .unwrap(),
+            origin: "human".to_owned(),
+            reply_to_seq: None,
+            lease_id: None,
+            draft_id: None,
         }
     }
 

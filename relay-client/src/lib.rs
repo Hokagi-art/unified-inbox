@@ -15,4 +15,4 @@ pub use types::{
     BootstrapResult, DeviceInfo, DeviceRegistration, KeyEnvelope, PairedAccount, PairingClaim,
     PairingResult, PairingTicket, StoredMessage, SyncResponse,
 };
-pub use types::{OutboundAck, OutboundPush};
+pub use types::{Draft, DraftPage, DraftPush, Lease, OutboundAck, OutboundPush};

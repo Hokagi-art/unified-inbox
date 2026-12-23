@@ -26,7 +26,29 @@ impl OutboundPush {
             sent_at: message.sent_at,
             key_version: envelope.key_version,
             envelope,
+            origin: "human".to_owned(),
+            reply_to_seq: None,
+            lease_id: None,
+            draft_id: None,
         }
+    }
+
+    /// Mark this push as an agent's answer to a specific inbound message.
+    ///
+    /// An agent send carries the lease it holds and the message it answers; without both the relay
+    /// refuses it, because an agent that cannot say which message it is answering can talk over a
+    /// person who already replied.
+    pub fn as_agent_answer(mut self, reply_to_seq: u64, lease_id: &str) -> Self {
+        self.origin = "agent".to_owned();
+        self.reply_to_seq = Some(reply_to_seq);
+        self.lease_id = Some(lease_id.to_owned());
+        self
+    }
+
+    /// Attach the draft this send came from, so the relay marks it sent rather than pending.
+    pub fn from_draft(mut self, draft_id: &str) -> Self {
+        self.draft_id = Some(draft_id.to_owned());
+        self
     }
 }
 
@@ -64,6 +86,80 @@ pub struct OutboundPush {
     /// must have set the message's status to `sent` inside the envelope before sealing, which is
     /// what every other device reads as "this one went out".
     pub envelope: SealedEnvelope,
+    /// Who is sending. A phone sending by hand is `human`; an agent node says `agent`, and only an
+    /// agent send is subject to the one-answer-per-message rule.
+    #[serde(default = "default_origin", skip_serializing_if = "is_human")]
+    pub origin: String,
+    /// The inbound message this answers, when it answers one. The relay refuses an agent send
+    /// without it, and refuses any send once the message already has an answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to_seq: Option<u64>,
+    /// The lease the sending device holds, required for an agent send.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lease_id: Option<String>,
+    /// The draft this send came from, so the relay can mark it sent instead of pending.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft_id: Option<String>,
+}
+
+fn default_origin() -> String {
+    "human".to_owned()
+}
+
+fn is_human(origin: &String) -> bool {
+    origin == "human"
+}
+
+/// A lease on one inbound message: who is working on it, and until when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lease {
+    pub lease_id: String,
+    pub seq: u64,
+    /// RFC 3339. After this the lease can be taken by any other device.
+    pub expires_at: String,
+    pub ttl_seconds: u64,
+}
+
+/// A draft an agent proposed, waiting for a person to approve it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Draft {
+    pub id: String,
+    pub reply_to_seq: u64,
+    /// `pending_approval`, `approved`, `sent`, `superseded` or `expired`.
+    pub status: String,
+    /// `text`, `media` or `template`.
+    pub reply_kind: String,
+    /// The proposed reply, sealed for the account.
+    pub body: String,
+    pub model_id: String,
+    pub model_sha256: String,
+    pub prompt_version: String,
+    pub kb_version: String,
+    pub generated_at: String,
+    pub expires_at: String,
+}
+
+/// What a device sends when it proposes a draft.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DraftPush {
+    pub reply_to_seq: u64,
+    pub reply_kind: String,
+    pub body: String,
+    pub model_id: String,
+    pub model_sha256: String,
+    pub prompt_version: String,
+    pub kb_version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ttl_seconds: Option<u64>,
+}
+
+/// A page of drafts and the cursor to continue from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DraftPage {
+    pub drafts: Vec<Draft>,
+    pub cursor: String,
 }
 
 /// A pairing ticket, created on a device that already has the account key.
