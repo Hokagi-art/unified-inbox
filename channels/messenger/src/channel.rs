@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use chrono::Utc;
 
 use unified_core::channel::{
-    Channel, ChannelCapabilities, OutboundBody, SendReceipt, SendRequest, WebhookOutcome,
-    WebhookRequest,
+    Channel, ChannelCapabilities, OutboundBody, ReactionReceipt, ReactionRequest, SendReceipt,
+    SendRequest, WebhookOutcome, WebhookRequest,
 };
 use unified_core::domain::{AccountRef, ChannelId, DeliveryStatus};
 use unified_core::transport::HttpTransport;
@@ -76,6 +76,8 @@ impl Channel for MessengerChannel {
             supports_outbound: true,
             supports_media: true,
             supports_read_receipts: true,
+            supports_reactions: true,
+            reaction_emoji: api::REACTIONS,
             max_accounts: None,
             max_text_chars: Some(limits::MAX_TEXT_CHARS),
             outbound_window: None,
@@ -138,6 +140,30 @@ impl Channel for MessengerChannel {
             });
         }
         Ok(WebhookOutcome::Events(events))
+    }
+
+    async fn send_reaction(&self, request: ReactionRequest) -> Result<ReactionReceipt> {
+        let binding = self
+            .binding_for_account(&request.account)
+            .ok_or_else(|| Error::Auth(format!("no credentials for {}", request.account)))?;
+
+        let payload = api::reaction_payload(
+            &request.peer_id,
+            &request.provider_message_id,
+            request.emoji.as_deref(),
+        );
+
+        self.transport
+            .post_json(
+                &binding.config.messages_url(),
+                Some(&binding.config.access_token),
+                &payload,
+            )
+            .await?;
+
+        Ok(ReactionReceipt {
+            sent_at: Utc::now(),
+        })
     }
 
     async fn send(&self, request: SendRequest) -> Result<SendReceipt> {
@@ -346,5 +372,44 @@ mod tests {
             })
             .await;
         assert!(matches!(result, Err(Error::InvalidPayload(_))));
+    }
+
+    #[tokio::test]
+    async fn a_reaction_names_the_message_it_reacts_to() {
+        let transport = Arc::new(FakeTransport::new(json!({ "success": true })));
+        channel(transport.clone())
+            .send_reaction(ReactionRequest {
+                account: account(),
+                conversation_id: ConversationId::new("psid-1"),
+                peer_id: "psid-1".to_owned(),
+                provider_message_id: "mid.IN1".to_owned(),
+                emoji: Some("\u{2764}\u{FE0F}".to_owned()),
+            })
+            .await
+            .unwrap();
+
+        let posts = transport.posts.lock().unwrap();
+        assert_eq!(posts[0].2["sender_action"], "react");
+        assert_eq!(posts[0].2["payload"]["message_id"], "mid.IN1");
+        assert_eq!(posts[0].2["payload"]["reaction"], "\u{2764}\u{FE0F}");
+    }
+
+    #[tokio::test]
+    async fn taking_a_reaction_back_asks_for_unreact() {
+        let transport = Arc::new(FakeTransport::new(json!({ "success": true })));
+        channel(transport.clone())
+            .send_reaction(ReactionRequest {
+                account: account(),
+                conversation_id: ConversationId::new("psid-1"),
+                peer_id: "psid-1".to_owned(),
+                provider_message_id: "mid.IN1".to_owned(),
+                emoji: None,
+            })
+            .await
+            .unwrap();
+
+        let posts = transport.posts.lock().unwrap();
+        assert_eq!(posts[0].2["sender_action"], "unreact");
+        assert_eq!(posts[0].2["payload"]["message_id"], "mid.IN1");
     }
 }

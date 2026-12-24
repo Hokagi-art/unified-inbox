@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use chrono::Utc;
 
 use unified_core::channel::{
-    Channel, ChannelCapabilities, OutboundBody, SendReceipt, SendRequest, WebhookOutcome,
-    WebhookRequest,
+    Channel, ChannelCapabilities, OutboundBody, ReactionReceipt, ReactionRequest, SendReceipt,
+    SendRequest, WebhookOutcome, WebhookRequest,
 };
 use unified_core::domain::{AccountRef, ChannelId, DeliveryStatus};
 use unified_core::transport::HttpTransport;
@@ -88,6 +88,8 @@ impl Channel for WhatsAppChannel {
             supports_outbound: true,
             supports_media: true,
             supports_read_receipts: true,
+            supports_reactions: true,
+            reaction_emoji: api::REACTIONS,
             max_accounts: None,
             max_text_chars: Some(limits::MAX_TEXT_CHARS),
             outbound_window: None,
@@ -149,6 +151,30 @@ impl Channel for WhatsAppChannel {
             });
         }
         Ok(WebhookOutcome::Events(events))
+    }
+
+    async fn send_reaction(&self, request: ReactionRequest) -> Result<ReactionReceipt> {
+        let binding = self
+            .binding_for_account(&request.account)
+            .ok_or_else(|| Error::Auth(format!("no credentials for {}", request.account)))?;
+
+        let payload = api::reaction_payload(
+            &request.peer_id,
+            &request.provider_message_id,
+            request.emoji.as_deref(),
+        );
+
+        self.transport
+            .post_json(
+                &binding.config.messages_url(),
+                Some(&binding.config.access_token),
+                &payload,
+            )
+            .await?;
+
+        Ok(ReactionReceipt {
+            sent_at: Utc::now(),
+        })
     }
 
     async fn send(&self, request: SendRequest) -> Result<SendReceipt> {
@@ -403,5 +429,56 @@ mod tests {
         assert!(capabilities.requires_app_review);
         assert_eq!(capabilities.max_text_chars, Some(4096));
         assert!(capabilities.supports_read_receipts);
+    }
+
+    #[tokio::test]
+    async fn a_reaction_posts_the_reaction_shape() {
+        let transport = Arc::new(FakeTransport::new(json!({
+            "messaging_product": "whatsapp",
+            "messages": [{ "id": "wamid.SENT1", "message_status": "accepted" }]
+        })));
+        channel(transport.clone())
+            .send_reaction(ReactionRequest {
+                account: account(),
+                conversation_id: ConversationId::new("201000000000"),
+                peer_id: "201000000000".to_owned(),
+                provider_message_id: "wamid.IN1".to_owned(),
+                emoji: Some("\u{1F44D}".to_owned()),
+            })
+            .await
+            .unwrap();
+
+        let posts = transport.posts.lock().unwrap();
+        assert_eq!(posts[0].2["type"], "reaction");
+        assert_eq!(posts[0].2["reaction"]["message_id"], "wamid.IN1");
+        assert_eq!(posts[0].2["reaction"]["emoji"], "\u{1F44D}");
+    }
+
+    #[tokio::test]
+    async fn taking_a_reaction_back_sends_an_empty_emoji() {
+        let transport = Arc::new(FakeTransport::new(json!({
+            "messages": [{ "id": "wamid.SENT2", "message_status": "accepted" }]
+        })));
+        channel(transport.clone())
+            .send_reaction(ReactionRequest {
+                account: account(),
+                conversation_id: ConversationId::new("201000000000"),
+                peer_id: "201000000000".to_owned(),
+                provider_message_id: "wamid.IN1".to_owned(),
+                emoji: None,
+            })
+            .await
+            .unwrap();
+
+        let posts = transport.posts.lock().unwrap();
+        assert_eq!(posts[0].2["reaction"]["emoji"], "");
+    }
+
+    #[test]
+    fn reactions_are_offered_and_named() {
+        let transport = Arc::new(FakeTransport::new(json!({})));
+        let capabilities = channel(transport).capabilities();
+        assert!(capabilities.supports_reactions);
+        assert!(!capabilities.reaction_emoji.is_empty());
     }
 }

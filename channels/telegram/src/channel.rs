@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use chrono::Utc;
 
 use unified_core::channel::{
-    Channel, ChannelCapabilities, OutboundBody, SendReceipt, SendRequest, WebhookOutcome,
-    WebhookRequest,
+    Channel, ChannelCapabilities, OutboundBody, ReactionReceipt, ReactionRequest, SendReceipt,
+    SendRequest, WebhookOutcome, WebhookRequest,
 };
 use unified_core::domain::{AccountRef, ChannelId, DeliveryStatus};
 use unified_core::transport::HttpTransport;
@@ -79,6 +79,8 @@ impl Channel for TelegramBotChannel {
             supports_outbound: true,
             supports_media: true,
             supports_read_receipts: false,
+            supports_reactions: true,
+            reaction_emoji: api::REACTIONS,
             max_accounts: None,
             max_text_chars: Some(limits::MAX_TEXT_CHARS),
             outbound_window: None,
@@ -107,6 +109,47 @@ impl Channel for TelegramBotChannel {
             });
         }
         Ok(WebhookOutcome::Events(events))
+    }
+
+    async fn send_reaction(&self, request: ReactionRequest) -> Result<ReactionReceipt> {
+        let binding = self
+            .binding_for_account(&request.account)
+            .ok_or_else(|| Error::Auth(format!("no credentials for {}", request.account)))?;
+
+        // Telegram names a message by a number, and only accepts emoji from its own set.
+        let message_id: i64 = request.provider_message_id.parse().map_err(|_| {
+            Error::InvalidPayload(format!(
+                "Telegram message id {} is not a number",
+                request.provider_message_id
+            ))
+        })?;
+
+        if let Some(emoji) = request.emoji.as_deref() {
+            if !api::REACTIONS.contains(&emoji) {
+                return Err(Error::Unsupported(format!(
+                    "Telegram does not accept {emoji} as a reaction"
+                )));
+            }
+        }
+
+        let payload = api::reaction_payload(&request.peer_id, message_id, request.emoji.as_deref());
+
+        let response = self
+            .transport
+            .post_json(&binding.config.set_message_reaction_url(), None, &payload)
+            .await?;
+
+        if response.get("ok").and_then(|ok| ok.as_bool()) == Some(false) {
+            let description = response
+                .get("description")
+                .and_then(|value| value.as_str())
+                .unwrap_or("Telegram refused the reaction");
+            return Err(Error::InvalidPayload(description.to_owned()));
+        }
+
+        Ok(ReactionReceipt {
+            sent_at: Utc::now(),
+        })
     }
 
     async fn send(&self, request: SendRequest) -> Result<SendReceipt> {
@@ -310,5 +353,59 @@ mod tests {
         let transport = Arc::new(FakeTransport::new(json!({})));
         let result = channel(transport).mark_read(&account(), "1").await;
         assert!(matches!(result, Err(Error::Unsupported(_))));
+    }
+
+    #[tokio::test]
+    async fn a_reaction_calls_set_message_reaction() {
+        let transport = Arc::new(FakeTransport::new(json!({ "ok": true })));
+        channel(transport.clone())
+            .send_reaction(ReactionRequest {
+                account: account(),
+                conversation_id: ConversationId::new("42"),
+                peer_id: "42".to_owned(),
+                provider_message_id: "77".to_owned(),
+                emoji: Some("\u{1F44D}".to_owned()),
+            })
+            .await
+            .unwrap();
+
+        let posts = transport.posts.lock().unwrap();
+        assert!(posts[0].0.ends_with("/setMessageReaction"));
+        assert_eq!(posts[0].2["chat_id"], "42");
+        assert_eq!(posts[0].2["message_id"], 77);
+        assert_eq!(posts[0].2["reaction"][0]["type"], "emoji");
+        assert_eq!(posts[0].2["reaction"][0]["emoji"], "\u{1F44D}");
+    }
+
+    #[tokio::test]
+    async fn an_emoji_outside_the_telegram_set_is_refused_before_sending() {
+        let transport = Arc::new(FakeTransport::new(json!({ "ok": true })));
+        let result = channel(transport.clone())
+            .send_reaction(ReactionRequest {
+                account: account(),
+                conversation_id: ConversationId::new("42"),
+                peer_id: "42".to_owned(),
+                provider_message_id: "77".to_owned(),
+                emoji: Some("\u{1F600}".to_owned()),
+            })
+            .await;
+        assert!(matches!(result, Err(Error::Unsupported(_))));
+        assert!(transport.posts.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_message_id_that_is_not_a_number_is_refused() {
+        let transport = Arc::new(FakeTransport::new(json!({ "ok": true })));
+        let result = channel(transport.clone())
+            .send_reaction(ReactionRequest {
+                account: account(),
+                conversation_id: ConversationId::new("42"),
+                peer_id: "42".to_owned(),
+                provider_message_id: "mid-abc".to_owned(),
+                emoji: Some("\u{1F44D}".to_owned()),
+            })
+            .await;
+        assert!(matches!(result, Err(Error::InvalidPayload(_))));
+        assert!(transport.posts.lock().unwrap().is_empty());
     }
 }

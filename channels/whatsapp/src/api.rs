@@ -146,6 +146,29 @@ pub fn media_payload(to: &str, attachment: &Attachment, caption: Option<&str>) -
     }))
 }
 
+/// The emoji the picker offers on this channel. The provider accepts any emoji;
+/// this list is the app's offer, not a provider limit.
+pub const REACTIONS: &[&str] = &[
+    "\u{1F44D}",
+    "\u{2764}\u{FE0F}",
+    "\u{1F602}",
+    "\u{1F389}",
+    "\u{1F622}",
+    "\u{1F914}",
+];
+
+/// Request body that reacts to a message. The Cloud API removes a reaction when the
+/// emoji is the empty string, which is why a removal is not a separate endpoint.
+pub fn reaction_payload(to: &str, message_id: &str, emoji: Option<&str>) -> Value {
+    json!({
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": to,
+        "type": "reaction",
+        "reaction": { "message_id": message_id, "emoji": emoji.unwrap_or("") }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

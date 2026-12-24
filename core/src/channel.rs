@@ -146,6 +146,13 @@ pub struct ChannelCapabilities {
     pub supports_media: bool,
     /// The channel reports read receipts.
     pub supports_read_receipts: bool,
+    /// The channel can send a reaction to a message. TikTok cannot: its outbound
+    /// message types have no reaction, so the picker must not offer one there.
+    pub supports_reactions: bool,
+    /// The emoji the picker offers for this channel. Empty when it cannot react.
+    /// For the Meta channels the provider accepts any emoji and this is the app's
+    /// offer; for Telegram it is the set the provider accepts.
+    pub reaction_emoji: &'static [&'static str],
     /// How many accounts one user may add. `None` means the app sets no limit; the
     /// provider still might.
     pub max_accounts: Option<u32>,
@@ -222,6 +229,28 @@ pub struct SendReceipt {
 ///
 /// Implementations are cheap to build and shared behind an `Arc`; every method takes
 /// `&self`. Anything with state, such as a token cache, needs interior mutability.
+/// One reaction to send.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReactionRequest {
+    /// Which account sends it.
+    pub account: AccountRef,
+    /// The conversation the message is in.
+    pub conversation_id: ConversationId,
+    /// The recipient as the provider names it, where the provider needs it.
+    pub peer_id: String,
+    /// The provider's id for the message being reacted to.
+    pub provider_message_id: String,
+    /// The emoji, or `None` to take the reaction away.
+    pub emoji: Option<String>,
+}
+
+/// What came back from a reaction.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReactionReceipt {
+    /// When the provider accepted it.
+    pub sent_at: DateTime<Utc>,
+}
+
 #[async_trait]
 pub trait Channel: Send + Sync + fmt::Debug {
     /// Which channel this adapter speaks for.
@@ -238,6 +267,18 @@ pub trait Channel: Send + Sync + fmt::Debug {
 
     /// Send one message.
     async fn send(&self, request: SendRequest) -> Result<SendReceipt>;
+
+    /// React to a message, where the provider allows it.
+    ///
+    /// `request.emoji` of `None` takes the reaction away. A channel that cannot send
+    /// reactions says so with [`Error::Unsupported`] rather than pretending to.
+    async fn send_reaction(&self, request: ReactionRequest) -> Result<ReactionReceipt> {
+        let _ = request;
+        Err(Error::Unsupported(format!(
+            "{} cannot send reactions in this build",
+            self.id()
+        )))
+    }
 
     /// Mark a message as read, where the provider supports it.
     async fn mark_read(&self, account: &AccountRef, provider_message_id: &str) -> Result<()> {

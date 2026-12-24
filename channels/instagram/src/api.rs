@@ -122,6 +122,29 @@ pub fn media_payload(igsid: &str, attachment: &Attachment, caption: Option<&str>
     Ok(body)
 }
 
+/// The emoji the picker offers on this channel. The provider accepts any emoji;
+/// this list is the app's offer, not a provider limit.
+pub const REACTIONS: &[&str] = &[
+    "\u{1F44D}",
+    "\u{2764}\u{FE0F}",
+    "\u{1F602}",
+    "\u{1F389}",
+    "\u{1F622}",
+    "\u{1F914}",
+];
+
+/// Request body that reacts to a message, or takes the reaction away.
+///
+/// The Send API reacts to one message at a time inside a conversation, so the body
+/// carries the provider message id, and `unreact` needs the same id.
+pub fn reaction_payload(psid: &str, message_id: &str, emoji: Option<&str>) -> Value {
+    json!({
+        "recipient": { "id": psid },
+        "sender_action": if emoji.is_some() { "react" } else { "unreact" },
+        "payload": { "message_id": message_id, "reaction": emoji.unwrap_or("") }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

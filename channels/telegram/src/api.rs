@@ -53,6 +53,11 @@ impl BotConfig {
         format!("{BOT_API_BASE}/bot{}/getFile", self.token)
     }
 
+    /// Where `setMessageReaction` lives.
+    pub fn set_message_reaction_url(&self) -> String {
+        format!("{BOT_API_BASE}/bot{}/setMessageReaction", self.token)
+    }
+
     /// Where `setWebhook` lives.
     pub fn set_webhook_url(&self) -> String {
         format!("{BOT_API_BASE}/bot{}/setWebhook", self.token)
@@ -102,6 +107,30 @@ pub fn set_webhook_payload(url: &str, secret_token: &str) -> Value {
         "allowed_updates": ["message", "edited_message", "callback_query"],
         "drop_pending_updates": false,
     })
+}
+
+/// The emoji Telegram accepts as a reaction in this build. The Bot API answers
+/// REACTION_INVALID for anything outside the set a chat allows, so the picker offers
+/// these and the adapter refuses the rest before making a request.
+pub const REACTIONS: &[&str] = &[
+    "\u{1F44D}",
+    "\u{1F44E}",
+    "\u{2764}\u{FE0F}",
+    "\u{1F525}",
+    "\u{1F389}",
+    "\u{1F602}",
+    "\u{1F622}",
+    "\u{1F62E}",
+    "\u{1F914}",
+];
+
+/// Request body for `setMessageReaction`. An empty list takes the reaction away.
+pub fn reaction_payload(chat_id: &str, message_id: i64, emoji: Option<&str>) -> Value {
+    let reaction = match emoji {
+        Some(emoji) => json!([{ "type": "emoji", "emoji": emoji }]),
+        None => json!([]),
+    };
+    json!({ "chat_id": chat_id, "message_id": message_id, "reaction": reaction })
 }
 
 #[cfg(test)]

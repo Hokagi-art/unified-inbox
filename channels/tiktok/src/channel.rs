@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use chrono::Utc;
 
 use unified_core::channel::{
-    Channel, ChannelCapabilities, OutboundBody, SendReceipt, SendRequest, WebhookOutcome,
-    WebhookRequest,
+    Channel, ChannelCapabilities, OutboundBody, ReactionReceipt, ReactionRequest, SendReceipt,
+    SendRequest, WebhookOutcome, WebhookRequest,
 };
 use unified_core::domain::{AccountRef, ChannelId, DeliveryStatus};
 use unified_core::transport::HttpTransport;
@@ -83,6 +83,8 @@ impl Channel for TikTokChannel {
             supports_outbound: true,
             supports_media: true,
             supports_read_receipts: false,
+            supports_reactions: false,
+            reaction_emoji: &[],
             max_accounts: None,
             max_text_chars: Some(limits::MAX_TEXT_CHARS),
             outbound_window: Some(limits::outbound_window()),
@@ -296,5 +298,25 @@ mod tests {
         let window = channel(transport).capabilities().outbound_window.unwrap();
         assert_eq!(window.max_messages, 10);
         assert_eq!(window.window_hours, 48);
+    }
+
+    #[tokio::test]
+    async fn tiktok_says_it_cannot_react_instead_of_trying() {
+        let transport = Arc::new(FakeTransport::new(json!({})));
+        let channel = channel(transport.clone());
+        assert!(!channel.capabilities().supports_reactions);
+        assert!(channel.capabilities().reaction_emoji.is_empty());
+
+        let result = channel
+            .send_reaction(ReactionRequest {
+                account: account(),
+                conversation_id: ConversationId::new("conv-1"),
+                peer_id: "peer-1".to_owned(),
+                provider_message_id: "msg-1".to_owned(),
+                emoji: Some("\u{1F44D}".to_owned()),
+            })
+            .await;
+        assert!(matches!(result, Err(Error::Unsupported(_))));
+        assert!(transport.posts.lock().unwrap().is_empty());
     }
 }
