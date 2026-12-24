@@ -35,7 +35,7 @@ if [ -n "${ANDROID_NDK_HOME:-}" ] && [ "$(basename "$ANDROID_NDK_HOME")" != "$ND
 fi
 
 NDK="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/$NDK_VERSION}"
-ABIS="${ABIS:-arm64-v8a armeabi-v7a x86_64}"
+ABIS="${ABIS:-arm64-v8a armeabi-v7a x86_64 x86}"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # .../android
 repo="$(dirname "$here")"
@@ -76,6 +76,7 @@ for abi in $ABIS; do
     arm64-v8a) triple=aarch64-linux-android ;;
     armeabi-v7a) triple=arm-linux-androideabi ;;
     x86_64) triple=x86_64-linux-android ;;
+    x86) triple=i686-linux-android ;;
     *) echo "error: unknown ABI $abi" >&2; exit 1 ;;
   esac
   src="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/libc++_shared.so"

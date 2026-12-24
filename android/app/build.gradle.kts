@@ -36,7 +36,7 @@ android {
                 ?.split(',')
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
-                ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
             abiFilters += requested
         }
     }
