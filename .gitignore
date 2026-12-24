@@ -40,3 +40,7 @@ android/build/
 
 # Written by `agent-runner --pair`: account id, device token and the account key. Never commit it.
 agent.env
+
+# Build output. android/ is its own cargo workspace, so it has its own target directory.
+target/
+android/target/
