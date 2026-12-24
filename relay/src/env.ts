@@ -14,6 +14,12 @@ export interface Env {
   TELEGRAM_WEBHOOK_SECRET: string;
   /** TikTok app secret. */
   TIKTOK_APP_SECRET: string;
+  /**
+   * Bot token from BotFather, used only by the polling adapter. It is the only credential on that
+   * path: a long poll makes no inbound request, so there is nothing to authenticate but the call
+   * the relay itself makes.
+   */
+  TELEGRAM_BOT_TOKEN?: string;
   /** How long stored messages live, in hours. */
   MESSAGE_TTL_HOURS?: string;
   /** How long a pairing ticket lives, in seconds. */

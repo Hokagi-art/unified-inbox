@@ -12,6 +12,10 @@ META_VERIFY_TOKEN=REPLACE_WITH_THE_VERIFY_TOKEN_YOU_TYPED_INTO_META
 
 # Telegram: the secret_token you pass to setWebhook.
 TELEGRAM_WEBHOOK_SECRET=REPLACE_WITH_TELEGRAM_SECRET_TOKEN
+# Telegram: the bot token from BotFather, used only by the polling adapter
+# (POST /v1/poll/telegram). On a machine behind a home router there is no public URL for a webhook,
+# so the relay asks getUpdates instead. The bot token is the only credential on that path.
+TELEGRAM_BOT_TOKEN=REPLACE_WITH_THE_BOTFATHER_TOKEN
 
 # TikTok: the app secret from the developer portal.
 TIKTOK_APP_SECRET=REPLACE_WITH_TIKTOK_APP_SECRET

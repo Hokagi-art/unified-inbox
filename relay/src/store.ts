@@ -764,3 +764,33 @@ export async function markDraftSent(
     .run();
   return (result.meta.changes ?? 0) > 0;
 }
+
+/** Where polling has read up to for one account, or null when it has never run. */
+export async function getPollCursor(
+  db: D1Database,
+  channel: string,
+  accountId: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare('SELECT cursor FROM poll_state WHERE channel = ?1 AND account_id = ?2')
+    .bind(channel, accountId)
+    .first<{ cursor: string }>();
+  return row ? row.cursor : null;
+}
+
+/** Record where polling has read up to. Written after the batch is stored, never before. */
+export async function setPollCursor(
+  db: D1Database,
+  channel: string,
+  accountId: string,
+  cursor: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO poll_state (channel, account_id, cursor, updated_at)
+       VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT (channel, account_id) DO UPDATE SET cursor = ?3, updated_at = ?4`,
+    )
+    .bind(channel, accountId, cursor, new Date().toISOString())
+    .run();
+}

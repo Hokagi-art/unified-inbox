@@ -31,6 +31,7 @@ import { claimLeaseRoute, releaseLeaseRoute, renewLeaseRoute } from './routes/le
 import { createDraftRoute, listDraftsRoute } from './routes/drafts.js';
 import { acknowledgeRoute, pullMessagesRoute, pushOutboundRoute } from './routes/messages.js';
 import { claimPairingRoute, createPairingRoute } from './routes/pairing.js';
+import { pollTelegramRoute } from './routes/poll.js';
 import { webhookRoute } from './routes/webhooks.js';
 import { cleanup } from './ttl.js';
 
@@ -45,6 +46,13 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
   if (parts[1] === 'health') {
     return healthRoute();
+  }
+
+  if (parts[1] === 'poll') {
+    if (parts[2] !== 'telegram') {
+      return errorResponse(404, 'unknown_channel', 'only telegram polls today');
+    }
+    return pollTelegramRoute(request, env);
   }
 
   if (parts[1] === 'webhooks') {

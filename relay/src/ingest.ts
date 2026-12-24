@@ -1,0 +1,106 @@
+/**
+ * The one place a parsed provider event becomes a stored message.
+ *
+ * Both entry points use it: the webhook route, which receives a delivery over HTTP, and the
+ * polling adapter, which asks the provider for updates. They differ only in how they obtain the
+ * payload and how they authenticate; everything after parsing - resolving the account, sealing,
+ * dedupe, TTL - is the same work and lives here so it cannot drift.
+ */
+
+import { messageTtlHours, type Env } from './env.js';
+import { RELAY_MESSAGE_CONTEXT } from './envelope.js';
+import { buildEvent, dedupeKey, type ChannelName, type ParsedEvent } from './events.js';
+import { activeAccountKey, sealEvent } from './keys.js';
+import { appendMessage, findAccountByExternalId, listAccountsByChannel, type AccountRow } from './store.js';
+
+/** What one batch of parsed events did. */
+export interface IngestResult {
+  accepted: number;
+  duplicates: number;
+  unresolved: number;
+  skipped: number;
+}
+
+/** Store a batch of parsed events for a channel. */
+export async function ingestParsed(
+  env: Env,
+  channel: ChannelName,
+  parsed: ParsedEvent[],
+): Promise<IngestResult> {
+  const result: IngestResult = { accepted: 0, duplicates: 0, unresolved: 0, skipped: 0 };
+  if (parsed.length === 0) return result;
+
+  // Grouped by the account the events belong to, so the account key is fetched once.
+  const grouped = new Map<string, ParsedEvent[]>();
+  for (const event of parsed) {
+    const key = event.externalId ?? '';
+    const bucket = grouped.get(key);
+    if (bucket) bucket.push(event);
+    else grouped.set(key, [event]);
+  }
+
+  const ttlHours = messageTtlHours(env);
+  const receivedAt = new Date();
+  const expiresAt = new Date(receivedAt.getTime() + ttlHours * 3600 * 1000).toISOString();
+
+  for (const [externalId, events] of grouped) {
+    const account = await resolveAccount(env, channel, externalId);
+    if (!account) {
+      result.unresolved += events.length;
+      continue;
+    }
+    const accountKey = await activeAccountKey(env, account);
+    for (const event of events) {
+      const normalized = buildEvent(
+        event,
+        {
+          channel: account.channel,
+          account_id: account.id,
+          external_id: account.external_id,
+        },
+        crypto.randomUUID(),
+      );
+      if (!normalized) {
+        // A provider shape we cannot file: counted, not retried, and never written with a null id.
+        result.skipped += 1;
+        continue;
+      }
+      const envelope = await sealEvent(
+        accountKey,
+        account.key_version,
+        RELAY_MESSAGE_CONTEXT,
+        normalized,
+      );
+      const seq = await appendMessage(env.DB, {
+        account_id: account.id,
+        kind: normalized.kind,
+        dedupe_key: dedupeKey(event),
+        provider_message_id: event.providerMessageId,
+        conversation_id: event.conversationId,
+        direction: event.direction,
+        key_version: account.key_version,
+        envelope: JSON.stringify(envelope),
+        received_at: receivedAt.toISOString(),
+        expires_at: expiresAt,
+      });
+      if (seq > 0) result.accepted += 1;
+      else result.duplicates += 1;
+    }
+  }
+
+  return result;
+}
+
+/** The account a delivery belongs to. */
+export async function resolveAccount(
+  env: Env,
+  channel: ChannelName,
+  externalId: string,
+): Promise<AccountRow | null> {
+  if (externalId !== '') {
+    return findAccountByExternalId(env.DB, channel, externalId);
+  }
+  // The Bot API does not echo the bot's own id, so a single Telegram account is unambiguous.
+  const accounts = await listAccountsByChannel(env.DB, channel);
+  return accounts.length === 1 ? accounts[0]! : null;
+}
