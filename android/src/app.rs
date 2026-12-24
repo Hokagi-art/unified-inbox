@@ -169,7 +169,7 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_pairing_join_label(pairing.7.into());
     ui.set_pairing_join_button(pairing.8.into());
     ui.set_pairing_manage(pairing.9.into());
-    ui.set_tab_inbox(if rtl { "الوارد".into() } else { "Inbox".into() });
+    ui.set_tab_inbox(if rtl { "رجوع".into() } else { "Back".into() });
     ui.set_tab_pair(if rtl { "اقتران".into() } else { "Pair".into() });
     let (empty_heading, empty_body, empty_action, empty_action_opens_accounts) = empty_copy;
     ui.set_empty_heading(empty_heading.into());

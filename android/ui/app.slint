@@ -614,8 +614,9 @@ export component AppWindow inherits Window {
     in-out property <string> pairing-join-placeholder: "unified-inbox://pair?...";
     in-out property <string> pairing-join-button: "Join";
     in-out property <string> pairing-manage: "Manage devices";
-    // The tab that takes you back to the inbox, and the one that opens pairing.
-    in-out property <string> tab-inbox: "Inbox";
+    // The tab on the accounts, pairing and settings headers: it goes back to the inbox, so it is
+    // labelled for the action. The second one opens pairing, and only shows on accounts.
+    in-out property <string> tab-inbox: "Back";
     in-out property <string> tab-pair: "Pair";
     in-out property <image> pairing-qr;
     in-out property <string> claim-payload: "";
@@ -678,7 +679,7 @@ export component AppWindow inherits Window {
                         horizontal-stretch: 1;
                         horizontal-alignment: root.rtl ? right : left;
                     }
-                if root.rtl && (root.screen == 2 || root.screen == 3 || root.screen == 4) :
+                if root.screen == 2 || root.screen == 3 || root.screen == 4 :
                     HorizontalLayout {
                         TokenButton {
                             label: root.tab-inbox;
@@ -695,17 +696,6 @@ export component AppWindow inherits Window {
             // middle of the bar with dead margin on the trailing side; absolute positions put the
             // title on the trailing edge and the avatar on the leading one, in both languages,
             // and the geometry is the same arithmetic the rows use.
-                if !root.rtl && (root.screen == 2 || root.screen == 3 || root.screen == 4) :
-                    HorizontalLayout {
-                        TokenButton {
-                            label: root.tab-inbox;
-                            clicked => { root.screen = 0; root.refresh(); }
-                        }
-                        if root.screen == 2 : TokenButton {
-                            label: root.tab-pair;
-                            clicked => { root.open-pairing(); }
-                        }
-                    }
             if root.screen == 0 : Rectangle {
                 x: 0px;
                 y: root.safe-area-insets.top;
