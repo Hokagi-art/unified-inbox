@@ -34,7 +34,7 @@ What it can still do, and you should assume it does:
 - See who talks to whom, when, and how often. Metadata stays visible.
 - See message sizes and account and device identifiers.
 - Drop, delay or reorder a message. It routes them; it can lose them.
-- Serve a device a stale public key, unless the device refuses it.
+- Serve a device a stale public key. The device pins the key it learned at pairing, so a changed key is not silent: the app warns the person and refuses to sync until they confirm the change or remove the account.
 
 **Pairing changes shape.** The new device makes its own key pair and publishes the public half under
 a single-use pairing ticket. The old device seals the account key to it, and the relay passes the
@@ -70,8 +70,8 @@ a category would absorb whatever endpoint is added next.
 **The objection.** A thief holding a stolen device can object to every replacement forever, because
 the device still holds the master. The relay records the objection, shows it on the other devices
 as "a device you revoked blocked this change", and allows one objection per device per 24 hours.
-A visible, bounded fight rather than a silent lock. A stolen device that keeps objecting holds the
-master in place; the way out is getting the device back or starting over.
+The fight is visible, but the rate limit is a mitigation, not a bound: a device that keeps objecting
+holds the master in place, and the way out is getting the device back or starting over.
 
 **Atomicity.** Preparing and wrapping the new master to each device are idempotent and retryable.
 One commit point updates the account's master version and public key together. Notification happens
@@ -180,6 +180,9 @@ ciphertext so routing still works; and `the_relay_can_open_what_it_seals_today`,
 December, must stop compiling.
 
 ## Order
+
+Two things are already in flight and are not part of this order: reaction sending, and the
+emulator test pipeline.
 
 1. Seal messages where they are written. Everything else depends on this key hierarchy.
 2. Encrypt the local database, with a migration test that fails loudly rather than half-writing a
