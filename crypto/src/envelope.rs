@@ -268,6 +268,27 @@ mod tests {
 
     const CONTEXT: &str = "relay-message-v1";
 
+    /// The reaction question, answered in bytes rather than by reading the code.
+    ///
+    /// A reaction travels as a `NormalizedEvent` of kind `reaction` and is sealed the same way a
+    /// message is. This seals one and looks for the emoji in the ciphertext: if it is there, the
+    /// envelope is not doing its job for reactions.
+    #[test]
+    fn a_reaction_emoji_does_not_appear_in_the_sealed_bytes() {
+        let key = AccountKey::generate();
+        let payload = br#"{"kind":"reaction","event":{"emoji":"\u{1F44D}","removed":false}}"#;
+        let emoji = "\u{1F44D}".as_bytes();
+        let envelope = SealedEnvelope::seal(&key, 1, CONTEXT, payload).unwrap();
+        let ciphertext = envelope.ciphertext.clone();
+        assert!(
+            !ciphertext
+                .windows(emoji.len())
+                .any(|window| window == emoji),
+            "the emoji appears in the ciphertext"
+        );
+        assert_eq!(envelope.open(&key, CONTEXT).unwrap(), payload);
+    }
+
     #[test]
     fn xchacha_round_trips() {
         let key = AccountKey::generate();

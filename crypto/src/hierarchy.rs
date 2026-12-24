@@ -104,6 +104,20 @@ impl MasterKey {
 mod tests {
     use super::*;
 
+    /// Generated, not derived.
+    ///
+    /// Two boots draw two masters, so nothing about the key material comes from a phrase. A master
+    /// restored from bytes is the only way to arrive at the same one twice, which is what a
+    /// recovery blob holding the wrapped master would do.
+    #[test]
+    fn masters_are_drawn_fresh_each_time_and_never_derived() {
+        let first = MasterKey::generate();
+        let second = MasterKey::generate();
+        assert_ne!(first.as_bytes(), second.as_bytes());
+        let restored = MasterKey::from_slice(first.as_bytes()).unwrap();
+        assert_eq!(first.as_bytes(), restored.as_bytes());
+    }
+
     #[test]
     fn the_same_master_and_version_derive_the_same_key() {
         let master = MasterKey::generate();
