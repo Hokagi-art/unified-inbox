@@ -102,11 +102,20 @@ pub fn log_destroy(which: &str) {
         .call_method(&activity, "getChangingConfigurations", "()I", &[])
         .and_then(|value| value.i())
         .unwrap_or(0);
+    // `getChangingConfigurations` is a request; `isChangingConfigurations` is whether a change is
+    // happening right now. A burst of destroys with a zero mask but a true here would mean the
+    // activity is being torn down inside a configuration change the mask does not describe.
+    let changing = env
+        .call_method(&activity, "isChangingConfigurations", "()Z", &[])
+        .and_then(|value| value.z())
+        .unwrap_or(false);
     // A pending exception would abort the process on the next JNI call; nothing here is worth that.
     if env.exception_check().unwrap_or(false) {
         let _ = env.exception_clear();
     }
-    eprintln!("destroy: {which} finishing={finishing} changing-configurations=0x{mask:x}");
+    eprintln!(
+        "destroy: {which} finishing={finishing} changing-configurations=0x{mask:x} in-change={changing}"
+    );
 }
 
 /// Nothing to log off Android: there is no activity to ask.
