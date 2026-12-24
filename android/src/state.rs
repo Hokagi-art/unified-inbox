@@ -399,13 +399,14 @@ impl AppState {
         let expired = chrono::DateTime::parse_from_rfc3339(&draft.expires_at)
             .map(|at| at.with_timezone(&chrono::Utc) < Utc::now())
             .unwrap_or(false);
-        let model = if draft.vision_model.is_empty() {
-            draft.model_id.clone()
-        } else if ar {
-            format!("{} + {}", draft.model_id, draft.vision_model)
-        } else {
-            format!("{} + {}", draft.model_id, draft.vision_model)
-        };
+        // The model id used to be printed here. It is a machine's fingerprint, not provenance a
+        // person can use, and nothing internal belongs on a screen: it goes to the log instead.
+        // What stays is the audit trail he can act on: which price list produced the draft, and
+        // which of its rows the reply leaned on.
+        eprintln!(
+            "draft provenance: model {} vision {}",
+            draft.model_id, draft.vision_model
+        );
         let rows = if draft.used_rows.is_empty() {
             if ar { "بدون صفوف".to_owned() } else { "no rows".to_owned() }
         } else {
@@ -416,12 +417,9 @@ impl AppState {
         // Two lines rather than one: the model id is long enough to eat the product row, and the
         // product row is the part a person needs to see whole.
         let meta = if ar {
-            format!(
-                "{model} · قاعدة المعرفة \u{2066}{}\u{2069}\n{rows}",
-                draft.kb_version
-            )
+            format!("قاعدة المعرفة \u{2066}{}\u{2069}\n{rows}", draft.kb_version)
         } else {
-            format!("{model} · KB {}\n{rows}", draft.kb_version)
+            format!("KB {}\n{rows}", draft.kb_version)
         };
         Some((draft.body, meta, expired))
     }
