@@ -601,6 +601,19 @@ export component AppWindow inherits Window {
     in-out property <string> pairing-payload: "";
     // The six characters from the same ticket, for a machine that cannot scan a QR.
     in-out property <string> pairing-code: "";
+    // Every string on the pairing screen, set from Rust so the screen follows the interface
+    // language like the rest of the app does.
+    in-out property <string> pairing-title: "Pair a device";
+    in-out property <string> pairing-heading: "Add this account to another device";
+    in-out property <string> pairing-show: "Show a pairing code";
+    in-out property <string> pairing-code-hint: "Type this on the computer";
+    in-out property <string> pairing-note-heading: "What the code carries";
+    in-out property <string> pairing-note-body: "The pairing code carries the account key sealed under a single use secret. It never carries provider tokens: the other device reads the same messages, and you add its own provider token there before it can send.";
+    in-out property <string> pairing-join-heading: "Join an account from another device";
+    in-out property <string> pairing-join-label: "Pairing link";
+    in-out property <string> pairing-join-placeholder: "unified-inbox://pair?...";
+    in-out property <string> pairing-join-button: "Join";
+    in-out property <string> pairing-manage: "Manage devices";
     in-out property <image> pairing-qr;
     in-out property <string> claim-payload: "";
 
@@ -651,7 +664,7 @@ export component AppWindow inherits Window {
                     Text {
                         text: root.screen == 1 ? root.thread-title
                             : root.screen == 2 ? "Accounts"
-                            : root.screen == 3 ? "Pair a device"
+                            : root.screen == 3 ? root.pairing-title
                             : root.screen == 4 ? "Settings"
                             : "Devices";
                         color: Theme.on_surface;
@@ -1710,14 +1723,14 @@ export component AppWindow inherits Window {
                             padding-bottom: Theme.space-md;
 
                             Text {
-                                text: "Add this account to another device";
+                                text: root.pairing-heading;
                                 color: Theme.on_surface;
                                 font-size: Theme.font-title;
                                 font-weight: 600;
                             }
 
                             TokenButton {
-                                label: "Show a pairing code";
+                                label: root.pairing-show;
                                 filled: true;
                                 clicked => { root.start-pairing(); }
                             }
@@ -1743,6 +1756,12 @@ export component AppWindow inherits Window {
                                                 letter-spacing: 6px;
                                                 horizontal-alignment: center;
                                             }
+                                            if root.pairing-code != "" : Text {
+                                                text: root.pairing-code-hint;
+                                                color: Theme.on_surface_variant;
+                                                font-size: Theme.font-label;
+                                                horizontal-alignment: center;
+                                            }
                                             Image {
                                                 source: root.pairing-qr;
                                                 min-width: 200px;
@@ -1754,31 +1773,31 @@ export component AppWindow inherits Window {
                                 }
 
                             Note {
-                                heading: "What the code carries";
-                                body: "The pairing code carries the account key sealed under a single use secret. It never carries provider tokens: the other device reads the same messages, and you add its own provider token there before it can send.";
+                                heading: root.pairing-note-heading;
+                                body: root.pairing-note-body;
                             }
 
                             Text {
-                                text: "Join an account from another device";
+                                text: root.pairing-join-heading;
                                 color: Theme.on_surface;
                                 font-size: Theme.font-title;
                                 font-weight: 600;
                             }
 
                             FormField {
-                                label: "Pairing code";
-                                placeholder: "unified-inbox://pair?...";
+                                label: root.pairing-join-label;
+                                placeholder: root.pairing-join-placeholder;
                                 value <=> root.claim-payload;
                             }
 
                             TokenButton {
-                                label: "Join";
+                                label: root.pairing-join-button;
                                 filled: true;
                                 clicked => { root.claim-pairing(); }
                             }
 
                             TokenButton {
-                                label: "Manage devices";
+                                label: root.pairing-manage;
                                 clicked => { root.open-devices(); }
                             }
                         }

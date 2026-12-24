@@ -130,6 +130,45 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_folders(ModelRc::new(VecModel::from(folders)));
     ui.set_status_line(status_line.into());
     ui.set_inbox_title(if rtl { "الوارد".into() } else { "Inbox".into() });
+    // The pairing screen is the one he opens first when a computer joins, so it speaks the same
+    // language as the rest of the interface.
+    let pairing = if rtl {
+        (
+            "اقتران جهاز",
+            "ضيف الحساب ده على جهاز تاني",
+            "اعرض كود الاقتران",
+            "اكتب الكود ده على الكمبيوتر",
+            "الكود بيشيل إيه",
+            "كود الاقتران بيشيل مفتاح الحساب مقفول بمفتاح سرّي بيستخدم مرة واحدة. مش بيشيل توكنات المزوّد: الجهاز التاني بيقرا نفس الرسايل، وبتضيف توكن المزوّد بتاعه هناك قبل ما يبعت.",
+            "انضم لحساب من جهاز تاني",
+            "رابط الاقتران",
+            "انضم",
+            "إدارة الأجهزة",
+        )
+    } else {
+        (
+            "Pair a device",
+            "Add this account to another device",
+            "Show a pairing code",
+            "Type this on the computer",
+            "What the code carries",
+            "The pairing code carries the account key sealed under a single use secret. It never carries provider tokens: the other device reads the same messages, and you add its own provider token there before it can send.",
+            "Join an account from another device",
+            "Pairing link",
+            "Join",
+            "Manage devices",
+        )
+    };
+    ui.set_pairing_title(pairing.0.into());
+    ui.set_pairing_heading(pairing.1.into());
+    ui.set_pairing_show(pairing.2.into());
+    ui.set_pairing_code_hint(pairing.3.into());
+    ui.set_pairing_note_heading(pairing.4.into());
+    ui.set_pairing_note_body(pairing.5.into());
+    ui.set_pairing_join_heading(pairing.6.into());
+    ui.set_pairing_join_label(pairing.7.into());
+    ui.set_pairing_join_button(pairing.8.into());
+    ui.set_pairing_manage(pairing.9.into());
     let (empty_heading, empty_body, empty_action, empty_action_opens_accounts) = empty_copy;
     ui.set_empty_heading(empty_heading.into());
     ui.set_empty_body(empty_body.into());
