@@ -285,6 +285,8 @@ pub async fn create_account(
     label: String,
 ) -> Result<String, AppError> {
     let client = RelayClient::new(relay_url.clone(), transport())?;
+    // A wrong bootstrap token is the likeliest thing to go wrong on a first account, and the raw
+    // 401 says nothing a person can act on.
     let result = client
         .bootstrap_account(
             &bootstrap_token,
@@ -294,7 +296,19 @@ pub async fn create_account(
             &label,
             "android",
         )
-        .await?;
+        .await
+        .map_err(|error| {
+            let text = error.to_string();
+            let lower = text.to_lowercase();
+            if text.contains("401") || lower.contains("unauthor") || lower.contains("bootstrap") {
+                AppError::Other(
+                    "The bootstrap token was not accepted. Copy it again from the computer and paste it here; it must match exactly."
+                        .to_owned(),
+                )
+            } else {
+                AppError::Other(text)
+            }
+        })?;
 
     let record = session_record(
         &result.account,
