@@ -1725,7 +1725,6 @@ export component AppWindow inherits Window {
                             if root.pairing-payload != "" :
                                 HorizontalLayout {
                                     Rectangle {
-                                        min-height: 260px;
                                         background: Theme.surface;
                                         border-radius: Theme.radius-md;
                                         border-width: 1px;
@@ -1749,13 +1748,6 @@ export component AppWindow inherits Window {
                                                 min-width: 200px;
                                                 min-height: 200px;
                                                 image-fit: contain;
-                                            }
-                                            Text {
-                                                text: root.pairing-payload;
-                                                color: Theme.on_surface_variant;
-                                                font-size: Theme.font-label;
-                                                wrap: word-wrap;
-                                                horizontal-alignment: center;
                                             }
                                         }
                                     }
