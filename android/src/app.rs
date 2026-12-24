@@ -695,7 +695,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // The design settings live in the store's meta table; they are applied before the first frame.
     match lock(&state).map(|state| state.store.ui_settings()) {
         Ok(Ok(settings)) => theme_layer::apply_settings(&ui, &settings),
-        Ok(Err(error)) => note(&ui, format!("Settings could not be read: {error}")),
+        Ok(Err(error)) => note(&ui, short_error(&error)),
         Err(error) => note(&ui, short_error(&error)),
     }
 
@@ -1022,7 +1022,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                             Err(error) => {
                                 ui.set_pairing_code(code.into());
                                 ui.set_pairing_payload(payload.into());
-                                finish(&ui, format!("Could not draw the code: {error}"));
+                                finish(&ui, short_error(&error));
                             }
                         },
                         Err(error) => finish(&ui, short_error(&error)),
@@ -1258,7 +1258,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                                 let _ = state.store.set_draft_status(&draft.0, "pending_approval");
                             }
                             refresh(&ui, &shared);
-                            finish(&ui, format!("Not sent: {error}"));
+                            finish(&ui, short_error(&error));
                         }
                     }
                 });
