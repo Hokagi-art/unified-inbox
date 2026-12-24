@@ -46,7 +46,19 @@ pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
         .unwrap_or_else(|| std::path::PathBuf::from("."));
 
     keyboard::remember(&android_app);
-    if let Err(error) = slint::android::init(android_app) {
+    // The activity was destroyed three times in his log with no configuration change in it, and the
+    // answer decides how to handle it: finishing means our own code asked for it, a non-zero mask
+    // means a real configuration change, both zero means the system took the activity away and no
+    // manifest flag would have kept it. Both facts are the Activity's own, so they are read over JNI
+    // at the moment the native window goes away instead of being guessed from a screenshot.
+    if let Err(error) = slint::android::init_with_event_listener(android_app, |event| {
+        use slint::android::android_activity::{MainEvent, PollEvent};
+        match event {
+            PollEvent::Main(MainEvent::TerminateWindow { .. }) => keyboard::log_destroy("window"),
+            PollEvent::Main(MainEvent::Destroy) => keyboard::log_destroy("activity"),
+            _ => {}
+        }
+    }) {
         eprintln!("slint android init failed: {error}");
         return;
     }

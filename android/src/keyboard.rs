@@ -76,6 +76,43 @@ pub fn log_device(app_language: &str) {
     eprintln!("{line}");
 }
 
+/// Say, once, why the activity is going away: whether it is finishing on purpose, and which
+/// configuration Android says changed. Three destroys with no configuration change between them is
+/// the fact to explain, and this line is what explains it.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub fn log_destroy(which: &str) {
+    let Some(app) = ACTIVITY.get().cloned() else {
+        return;
+    };
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }) else {
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else {
+        return;
+    };
+    // SAFETY: the activity outlives this callback; it is owned by the Android runtime.
+    let activity =
+        unsafe { jni::objects::JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+    let finishing = env
+        .call_method(&activity, "isFinishing", "()Z", &[])
+        .and_then(|value| value.z())
+        .unwrap_or(false);
+    let mask = env
+        .call_method(&activity, "getChangingConfigurations", "()I", &[])
+        .and_then(|value| value.i())
+        .unwrap_or(0);
+    // A pending exception would abort the process on the next JNI call; nothing here is worth that.
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    eprintln!("destroy: {which} finishing={finishing} changing-configurations=0x{mask:x}");
+}
+
+/// Nothing to log off Android: there is no activity to ask.
+#[cfg(not(target_os = "android"))]
+pub fn log_destroy(_which: &str) {}
+
 /// Nothing to log off Android: the desktop render already knows its window size.
 #[cfg(not(target_os = "android"))]
 pub fn log_device(_app_language: &str) {}
