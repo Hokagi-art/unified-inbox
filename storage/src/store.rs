@@ -412,8 +412,6 @@ impl Store {
         Ok(())
     }
 
-    /// Remove an account and everything under it.
-
     /// Remember which local message the relay called sequence `seq`.
     pub fn record_relay_seq(&self, account_id: &str, seq: u64, message_id: &str) -> Result<()> {
         let conn = self.db.connection();
@@ -462,6 +460,7 @@ impl Store {
         Ok(changed)
     }
 
+    /// Remove an account and everything under it.
     pub fn remove_account(&self, id: &AccountId) -> Result<usize> {
         self.db
             .connection()
