@@ -1,32 +1,35 @@
-# Run the app on real Android images on GitHub's runners.
+# Run the app on every Android API level it claims to support, on GitHub's runners.
 #
-# The point of this workflow is to stop asking a person to press a button at midnight. The build
-# box has no virtualisation, so every check of "does it actually run" has cost a message to him and
-# a wait. A public repository's standard runners do have KVM, so the emulator boots here.
+# The build box has no virtualisation, so every check of "does it run" has cost a message to
+# someone and a wait. A public repository's standard runners do have KVM, so the emulator boots
+# here instead.
 #
-# What it proves: the app installs and launches on each API level, the screen draws, and the
-# logcat is captured. What it does not prove: that any particular feature works. It drives the
-# launch and nothing else, and the logcat is where the restore line, the back lines and any abort
-# are read from. A leg that boots and installs but shows a blank frame is still a finding.
+# The range is read from the build: minSdk 24, targetSdk 36, so every level from 24 to 36 is a leg.
+# Each leg is independent with fail-fast off, boots its own image, installs the APK this run built,
+# launches the app, captures the inbox, then drives the two things that keep breaking: a horizontal
+# and a vertical swipe on the folder strip, and opening a conversation then pressing back. Every
+# leg keeps its screenshots, its logcat and a one-line verdict.
 #
-# It needs no secrets: the emulator installs a debug-signed APK, and the signature only has to be
-# consistent with itself, not with the app on his phone.
+# What it proves: install, launch, a drawn frame, how the strip behaves under both swipes, and
+# whether back leaves the app alive. What it does not prove: that any screen is correct. The
+# screenshots are the evidence for that, read by a person.
+#
+# No secrets: the emulator installs a debug-signed APK, and the signature only has to match itself.
 name: emulator
 
 on:
   workflow_dispatch:
     inputs:
       api_level:
-        description: "API level to run, or all for the whole matrix"
+        description: "API level to run, or all for the whole range"
         required: false
         default: "all"
-        type: choice
-        options: ["all", "26", "29", "31", "33", "34", "36"]
   push:
     branches: [main]
     paths:
       - ".github/workflows/emulator.yml"
       - "ci/emulator-run.sh"
+      - "ci/emulator-report.py"
 
 permissions:
   contents: read
@@ -38,6 +41,24 @@ env:
   ANDROID_API_LEVEL: "36"
 
 jobs:
+  plan:
+    name: Which levels to run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apis: ${{ steps.pick.outputs.apis }}
+    steps:
+      - name: Pick the levels
+        id: pick
+        env:
+          WANTED: ${{ inputs.api_level }}
+        run: |
+          if [ -z "$WANTED" ] || [ "$WANTED" = "all" ]; then
+            echo 'apis=["24","25","26","27","28","29","30","31","32","33","34","35","36"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "apis=[\"$WANTED\"]" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build the APK the legs install
     runs-on: ubuntu-latest
@@ -66,7 +87,6 @@ jobs:
       - name: Rust target
         run: |
           rustup target add x86_64-linux-android
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android24-clang" >> "$GITHUB_ENV"
           echo "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
 
       - name: Build the x86_64 native library and its C++ runtime
@@ -91,16 +111,13 @@ jobs:
 
   leg:
     name: api${{ matrix.api }}
-    needs: build
-    # One failing level must not hide the others: every leg is independent, and a leg that cannot
-    # boot still writes its own result file.
+    needs: [plan, build]
     strategy:
       fail-fast: false
       matrix:
-        api: ["26", "29", "31", "33", "34", "36"]
-    if: github.event_name == 'push' || inputs.api_level == 'all' || inputs.api_level == matrix.api
+        api: ${{ fromJSON(needs.plan.outputs.apis) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -131,7 +148,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || echo "/dev/kvm is absent on this runner"
 
-      - name: Boot, install, launch and capture
+      - name: Boot, install, launch, drive and capture
         env:
           LEG: api${{ matrix.api }}
           API: ${{ matrix.api }}
@@ -163,17 +180,4 @@ jobs:
         continue-on-error: true
 
       - name: Say what each level did
-        run: |
-          python3 - <<'PY'
-          import json, pathlib
-          rows = []
-          for path in sorted(pathlib.Path("evidence").glob("*/result.json")):
-              rows.append(json.loads(path.read_text()))
-          if not rows:
-              print("no leg produced a result file")
-              raise SystemExit(0)
-          print("| api | result | stage it failed at | booted | installed | launched | alive | crash | note |")
-          print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
-          for r in sorted(rows, key=lambda r: r["api"]):
-              print("| {api} | {result} | {failed_at_stage} | {booted} | {installed} | {launched} | {alive_after_launch} | {crash_recorded} | {note} |".format(**r))
-          PY
+        run: python3 ci/emulator-report.py evidence

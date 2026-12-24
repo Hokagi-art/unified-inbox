@@ -216,6 +216,40 @@ adb logcat -d > smoke/logcat.txt 2>/dev/null || true
 echo "== logcat lines: $(wc -l < smoke/logcat.txt 2>/dev/null || echo 0)"
 adb logcat -d 2>/dev/null | grep -iE 'unifiedinbox|AndroidRuntime|FATAL|slint|GLES|EGL' | tail -40 || true
 
+# --- the two things that keep breaking --------------------------------------
+# A boot and a screenshot prove the app draws. These probes drive the parts that have actually
+# failed: the folder strip moving off its axis, and back leaving the app instead of the thread.
+# They are evidence, not assertions: the screenshots are what a person reads afterwards, and the
+# one hard check is that the app is still alive at the end.
+STAGE="probe-strip"
+sizes=$(adb shell wm size 2>/dev/null | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | head -1)
+W=$(echo "$sizes" | cut -d' ' -f1)
+H=$(echo "$sizes" | cut -d' ' -f2)
+if [ -z "$W" ] || [ -z "$H" ]; then W=1080; H=1920; fi
+echo "== screen ${W}x${H}"
+ROW_Y=$(( H * 30 / 100 ))
+adb exec-out screencap -p > smoke/strip-before.png 2>/dev/null || true
+adb shell input swipe $(( W * 75 / 100 )) "$ROW_Y" $(( W * 25 / 100 )) "$ROW_Y" 300 >/dev/null 2>&1 || true
+sleep 1
+adb exec-out screencap -p > smoke/strip-after-horizontal.png 2>/dev/null || true
+adb shell input swipe $(( W / 2 )) $(( ROW_Y - 100 )) $(( W / 2 )) $(( ROW_Y + 100 )) 300 >/dev/null 2>&1 || true
+sleep 1
+adb exec-out screencap -p > smoke/strip-after-vertical.png 2>/dev/null || true
+
+STAGE="probe-back"
+THREAD_Y=$(( H * 42 / 100 ))
+adb shell input tap $(( W / 2 )) "$THREAD_Y" >/dev/null 2>&1 || true
+sleep 3
+adb exec-out screencap -p > smoke/thread.png 2>/dev/null || true
+adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1 || true
+sleep 3
+adb exec-out screencap -p > smoke/after-back.png 2>/dev/null || true
+pid_after=$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)
+echo "== after back: pid ${pid_after:-none}"
+if [ -z "$pid_after" ]; then ALIVE=false; fi
+adb logcat -d > smoke/logcat-after-probes.txt 2>/dev/null || true
+grep -E 'back: |restore: ' smoke/logcat-after-probes.txt | tail -10 || true
+
 if [ "$ALIVE" != true ]; then
   fail "alive" "the app is not running after launch"
 fi
@@ -228,5 +262,5 @@ fi
 
 STAGE="done"
 RESULT="PASS"
-NOTE="app running, screen captured"
+NOTE="app running, screen captured, strip and back probes run"
 exit 0
