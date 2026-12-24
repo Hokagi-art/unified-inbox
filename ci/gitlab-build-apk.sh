@@ -66,23 +66,32 @@ set -o pipefail
 # The build targets API 37, which the public repository does not carry yet; the
 # canary channel names the package android-37.0 and the Gradle plugin looks for
 # android-37, so the directory and its package.xml are renamed to match.
-if [ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" ]; then
-  "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 "platforms;android-37.0" "build-tools;37.0.0"
-  # Whatever the canary channel called it this time, it has to end up at the name the Gradle
-  # plugin looks for, with a package.xml that agrees.
-  src="$(ls -d "$ANDROID_HOME"/platforms/android-37* 2>/dev/null | grep -v '/android-37$' | head -1)"
-  if [ -n "$src" ]; then
-    rm -rf "$ANDROID_HOME/platforms/android-37"
-    cp -r "$src" "$ANDROID_HOME/platforms/android-37"
-    sed -i 's#platforms;android-37[^"<]*#platforms;android-37#g' "$ANDROID_HOME/platforms/android-37/package.xml"
+# The build targets API 37. The public repository does not carry it; the canary channel does,
+# under the name android-37.0. The Gradle plugin looks for a platform whose source.properties
+# reports ApiLevel 37 and whose package.xml calls itself platforms;android-37, so the directory is
+# rebuilt from whatever the channel produced, every run, rather than trusted from the cache.
+echo "platforms before: $(ls "$ANDROID_HOME/platforms" 2>/dev/null | tr '\n' ' ')"
+rm -rf "$ANDROID_HOME/platforms/android-37"
+"$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 "platforms;android-37.0" "build-tools;37.0.0"
+src="$(ls -d "$ANDROID_HOME"/platforms/android-37* 2>/dev/null | head -1)"
+if [ -n "$src" ]; then
+  echo "canary platform installed as: $src"
+  echo "source.properties says:"
+  cat "$src/source.properties" 2>/dev/null | head -8
+  cp -r "$src" "$ANDROID_HOME/platforms/android-37"
+  sed -i 's#platforms;android-37[^"<]*#platforms;android-37#g' "$ANDROID_HOME/platforms/android-37/package.xml"
+  # ApiLevel is what the plugin matches on. If the channel wrote 37.0 there, it has to read 37.
+  if [ -f "$ANDROID_HOME/platforms/android-37/source.properties" ]; then
+    sed -i 's/^AndroidVersion\.ApiLevel=.*/AndroidVersion.ApiLevel=37/' \
+      "$ANDROID_HOME/platforms/android-37/source.properties"
   fi
 fi
-# Fail here, with the directory listing, rather than in Gradle with "Failed to find target".
 if [ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" ]; then
   echo "error: platforms/android-37 has no android.jar; what is installed:" >&2
   ls -la "$ANDROID_HOME/platforms" >&2
   exit 1
 fi
+echo "platforms after: $(ls "$ANDROID_HOME/platforms" | tr '\n' ' ')"
 
 # --- Rust Android target ------------------------------------------------------
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
