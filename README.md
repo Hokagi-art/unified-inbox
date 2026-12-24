@@ -6,14 +6,16 @@ An open source unified inbox for messaging accounts you own. One Android app, a 
 and a small Cloudflare Worker relay. Five channels from day one: WhatsApp Cloud API,
 Facebook Messenger, Instagram, TikTok Business Messaging, and Telegram.
 
-The project is MIT licensed and built so a new channel is a new crate plus one registration
+The project is AGPL-3.0 licensed and built so a new channel is a new crate plus one registration
 line. Nothing in `core` knows about Meta, TikTok, or Telegram.
 
 **Status: milestone 2.** Milestone 1 (core, channel adapters, crypto, storage, relay, docs) is
 compiled and tested on a real toolchain: the Rust workspace tests pass, `clippy -D warnings` is
-clean, and the relay passes 77 tests after `npm run build`. Milestone 2, the Android app, is written
-in Rust with Slint and **builds in GitLab CI**: the pipeline produces a release APK as an artifact.
-It has not been installed on a device or an emulator yet. See
+clean, and the relay passes its Node test suite after `npm run build`. Milestone 2, the Android app,
+is written in Rust with Slint, **builds locally**, and is **installed and running on a real Android
+phone**: it has been used for hours on the device, its vault key is sealed by the Android Keystore,
+and the activity teardown that used to abort the process is fixed. It has never run on an emulator,
+and no CI has built it since the code moved to GitHub. See
 [Verification status](#verification-status).
 
 The app runs on **Android 7.0 (API 24) and newer**: `minSdk 24` and `targetSdk 37` in
@@ -138,11 +140,20 @@ Cloudflare Workers, and an agent node that turns incoming messages into drafts w
 The relay is the only piece that sees provider webhooks; the account key it holds is what seals
 message bodies before they are stored.
 
-**CI is GitLab** (`.gitlab-ci.yml`), five jobs: `rust` (fmt, clippy with `-D warnings`, workspace
-tests), `design-tokens`, `worker` (relay build and its Node test suite), `windows-runner` (cross-
-builds `agent-runner.exe` with mingw and a static CRT, so nobody has to install Rust on Windows),
-and `android-apk` (the release APK, via `ci/gitlab-build-apk.sh`). A green pipeline on
-`fix/data-correctness` produces both binaries as artifacts.
+**The build is local.** There is no working CI on this repository yet. `.gitlab-ci.yml` is the
+pipeline from when the code lived on GitLab: five jobs, `rust`, `design-tokens`, `worker`,
+`windows-runner` and `android-apk`, and it is kept in the tree for reference rather than run. The
+GitHub Actions workflow (`.github/workflows/ci.yml`) is written but has never executed, because a
+private repository spends its free minutes and this account's are gone until the month turns over.
+So the honest sequence for the Android app is:
+
+```sh
+bash android/native-build.sh                    # the Rust library, for the ABIs you asked for
+cd android && gradle :app:assembleDebug \
+  -Punifiedinbox.compileSdk=36 -Punifiedinbox.abis=arm64-v8a
+```
+
+which is exactly what produced the APK running on the phone today.
 
 The Android build has one divergence worth knowing before you touch it: the app **targets API 37**
 but CI **compiles against API 36**, because the canary platform declares its level as `37.0` and the
@@ -154,7 +165,10 @@ traps, the exact toolchain, and how to verify a package are in
 
 Setting up the assistant on a Windows machine, in Egyptian Arabic, step by step:
 [docs/setup-guide-ar.md](docs/setup-guide-ar.md). It uses the sample knowledge base at
-`kb-sample.csv` (three products, for a first run) and the `agent-runner.exe` from the CI artifacts.
+`kb-sample.csv` (three products, for a first run) and a prebuilt `agent-runner.exe`. **The prebuilt
+runner is not published yet**, because no CI has run since the code moved; build it yourself with
+`cargo build --release --target x86_64-pc-windows-gnu --bin agent-runner`, which is the command
+`.gitlab-ci.yml` used, or run the agent node from source.
 
 **Credentials never go in this repository.** Provider tokens live in the app's sealed vault on the
 device; the relay's secrets (`MASTER_KEY`, `BOOTSTRAP_TOKEN`, the Meta and Telegram values) live in
@@ -169,8 +183,8 @@ Honest accounting of what has actually been run:
 | --- | --- |
 | `relay/` TypeScript | Typechecked with `tsc`, unit tested with `node --test` against a real SQLite database through a small D1 shim |
 | `relay/migrations/0001_init.sql` | Applied to SQLite and exercised by the tests |
-| Rust workspace | Compiled and tested on rustc 1.100.1: 148 tests pass, `cargo fmt --check` and `clippy --all-targets -D warnings` clean |
-| Android app | **Builds in CI.** The GitLab job compiles the Rust library for arm64 with the NDK's own clang, packages it with Gradle and R8, and publishes the APK as a job artifact. It has **not** been installed or launched on a device or emulator |
+| Rust workspace | Compiled and tested on rustc 1.100.1: `cargo test --workspace` runs 227 tests, all passing, and `cargo fmt --check` and `clippy --all-targets -D warnings` are clean |
+| Android app | **Built locally and installed on a real Android phone.** The library is compiled for arm64 with the NDK's own clang and packaged with Gradle. On the device: the vault key is sealed by the Android Keystore, the sample accounts stay out of the sync path, the state restore and the Android back gesture both work, and the abort that used to kill the process on every start is fixed. The back-and-restore fix is installed and being tested rather than confirmed. **No emulator coverage at all**, and no CI has built it since the move to GitHub |
 | Real provider calls | None. No Meta, TikTok, or Telegram credentials were used, and no live endpoint was called |
 
 ## Publishing to Google Play

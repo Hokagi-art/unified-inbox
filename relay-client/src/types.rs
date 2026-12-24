@@ -378,7 +378,6 @@ pub struct KeyEnvelope {
     pub sealed_key: SealedEnvelope,
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

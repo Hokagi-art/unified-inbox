@@ -105,7 +105,7 @@ npm run dev
 
 افتح الرابط ده:
 
-**ملف `agent-runner.exe` بيتـ build عن طريق الـ CI بتاع المشروع.** نزّله من صفحة الـ pipeline بتاعة المشروع على GitHub، من الـ artifacts بتاعة آخر run ناجح.
+**ملف `agent-runner.exe` مش منشور للتحميل لسه.** مفيش CI شغّال على الريبو ده دلوقتي، فابنيه بنفسك من الكود بالأمر اللي تحت، أو شغّل الـ agent node من السورس.
 
 هينزل ملف اسمه `agent-runner.exe`. انقله (قص ولزق) جوه مجلد `unified-inbox` نفسه، جنب `kb-sample.csv`.
 
