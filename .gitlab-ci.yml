@@ -72,13 +72,16 @@ android-apk:
     CARGO_HOME: $CI_PROJECT_DIR/.cargo
     GRADLE_USER_HOME: $CI_PROJECT_DIR/.gradle
   cache:
-    key: toolchain-v1
+    key: toolchain-v2
     paths:
       - .toolchain
       - .cargo/registry/
-      - .gradle/caches/
       - android/target/
       - target/
+    # .gradle is deliberately not cached. The plugin remembers the SDK targets it saw, and a cache
+    # taken from a run before android-37 existed made every later run report "Failed to find target
+    # with hash string 'android-37'" while the platform sat on disk. Gradle re-resolves its
+    # dependencies in about a minute; being wrong for an hour is the worse trade.
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends curl unzip git build-essential pkg-config libssl-dev ca-certificates fontconfig libfontconfig1-dev > /dev/null
     - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.83.0 --profile minimal
