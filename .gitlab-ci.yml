@@ -82,7 +82,9 @@ android-apk:
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends curl unzip git build-essential pkg-config libssl-dev ca-certificates fontconfig libfontconfig1-dev > /dev/null
     - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.83.0 --profile minimal
-    - . "$HOME/.cargo/env"
+    # CARGO_HOME points into the project so the cache keeps the registry; rustup installs there
+    # too, so $HOME/.cargo/env does not exist and sourcing it fails the job.
+    - export PATH="$CARGO_HOME/bin:$PATH"
   script:
     - bash ci/gitlab-build-apk.sh
   artifacts:
