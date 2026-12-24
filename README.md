@@ -201,4 +201,7 @@ Two facts that shape the timeline, recorded so nobody is surprised later:
 
 ## License
 
-AGPL-3.0, see [LICENSE](LICENSE). Running a modified version as a network service means offering its source to the people using it, which is the point of the licence rather than a side effect.
+AGPL-3.0, see [LICENSE](LICENSE), which is the canonical licence text, unmodified.
+Copyright (C) 2026 The unified-inbox authors.
+
+Running a modified version as a network service means offering its source to the people using it, which is the point of the licence rather than a side effect.
