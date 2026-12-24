@@ -51,20 +51,38 @@ fn screen_name(screen: i32) -> &'static str {
 /// a relay call, and cancelling is a separate control, not something back should do.
 fn back_one_level(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) -> bool {
     let screen = ui.get_screen();
-    if screen == SCREEN_INBOX {
-        eprintln!("back: screen=inbox handled=false going=nothing");
-        return false;
+    let going = if screen == SCREEN_INBOX { "nothing" } else { "inbox" };
+    let handled = screen != SCREEN_INBOX;
+
+    if handled {
+        if let Ok(mut state) = lock(shared) {
+            state.selected = None;
+        }
+        refresh(ui, shared);
+        go(ui, shared, SCREEN_INBOX);
     }
-    if let Ok(mut state) = lock(shared) {
-        state.selected = None;
-    }
-    refresh(ui, shared);
-    go(ui, shared, SCREEN_INBOX);
+
+    // Written on both paths, deliberately. Going back out of a thread and then closing from the
+    // inbox both change what the person is looking at, and a place that is only written when
+    // there is somewhere to go leaves the store holding the thread they just left, which the next
+    // start then restores. The outcome is logged because a write that fails silently is the same
+    // bug again, one restart later.
+    let saved = match lock(shared) {
+        Ok(mut state) => match state.remember_place(if handled { SCREEN_INBOX } else { screen }, ui.get_draft().as_str()) {
+            Ok(()) => "saved".to_owned(),
+            Err(error) => format!("not saved: {error}"),
+        },
+        Err(error) => format!("not saved: {error}"),
+    };
+
     eprintln!(
-        "back: screen={} handled=true going=inbox",
-        screen_name(screen)
+        "back: screen={} handled={} going={} place={}",
+        screen_name(screen),
+        handled,
+        going,
+        saved
     );
-    true
+    handled
 }
 
 /// Move to a screen and remember it, so an activity that is rebuilt comes back here instead of at
@@ -566,10 +584,12 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         SCREEN_THREAD => {
             refresh_messages(&ui, &state);
             refresh(&ui, &state);
-            ui.set_screen(SCREEN_THREAD);
+            // Through go(), like every other transition: one function sets the drawn screen, the
+            // back handler's view of it, and the stored place, so the three cannot disagree.
+            go(&ui, &state, SCREEN_THREAD);
         }
         SCREEN_ACCOUNTS | SCREEN_PAIRING | SCREEN_SETTINGS | SCREEN_DEVICES => {
-            ui.set_screen(place_screen);
+            go(&ui, &state, place_screen);
         }
         _ => {}
     }
@@ -590,18 +610,33 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // thread that looks like the app throwing the work away.
     #[cfg(target_os = "android")]
     {
-        static BACK_UI: std::sync::OnceLock<slint::Weak<AppWindow>> = std::sync::OnceLock::new();
-        static BACK_STATE: std::sync::OnceLock<Arc<Mutex<AppState>>> = std::sync::OnceLock::new();
-        let _ = BACK_UI.set(ui.as_weak());
-        let _ = BACK_STATE.set(state.clone());
+        // Mutex, not OnceLock: the window is recreated after every teardown, and a Weak kept from
+        // the first start points at a dead component. That was the whole bug behind "back works
+        // once, then exits the app": the handler was reading a window that no longer existed, so
+        // it believed the screen was the inbox whatever was actually drawn.
+        static BACK_UI: std::sync::Mutex<Option<slint::Weak<AppWindow>>> =
+            std::sync::Mutex::new(None);
+        static BACK_STATE: std::sync::Mutex<Option<Arc<Mutex<AppState>>>> =
+            std::sync::Mutex::new(None);
+        if let Ok(mut slot) = BACK_UI.lock() {
+            *slot = Some(ui.as_weak());
+        }
+        if let Ok(mut slot) = BACK_STATE.lock() {
+            *slot = Some(state.clone());
+        }
         let _ = i_slint_backend_android_activity::BACK_HANDLER.set(|| {
-            let Some(ui) = BACK_UI.get().and_then(|weak| weak.upgrade()) else {
+            // One line, one shape, always with the screen in it, including when the window cannot
+            // be reached: a second log format is a second thing for the next reader to learn.
+            let ui = BACK_UI
+                .lock()
+                .ok()
+                .and_then(|slot| slot.as_ref().and_then(|weak| weak.upgrade()));
+            let shared = BACK_STATE.lock().ok().and_then(|slot| slot.clone());
+            let (Some(ui), Some(shared)) = (ui, shared) else {
+                eprintln!("back: screen=unknown handled=false going=nothing place=not saved");
                 return false;
             };
-            let Some(shared) = BACK_STATE.get() else {
-                return false;
-            };
-            back_one_level(&ui, shared)
+            back_one_level(&ui, &shared)
         });
     }
 
