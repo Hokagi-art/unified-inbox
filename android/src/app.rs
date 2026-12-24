@@ -534,6 +534,18 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {}
     }
+    // What the window is actually showing, next to what the restore asked for. A line that only
+    // reported the attempt would look identical whether or not it landed, and this is the one
+    // feature whose failure the person sees before we do.
+    eprintln!(
+        "restore: applied screen={} shown={} thread={}",
+        place_screen,
+        ui.get_screen(),
+        lock(&state)
+            .ok()
+            .and_then(|state| state.selected.as_ref().map(|id| id.as_str().to_owned()))
+            .unwrap_or_else(|| "none".to_owned())
+    );
     // The composer keeps its text as it is typed, so a teardown mid-sentence does not lose it.
     {
         let weak = ui.as_weak();
