@@ -1,33 +1,92 @@
-# Builds the installable arm64 APK. The heavy toolchain lives in a cache, so the
-# first pipeline pays for the downloads and later ones pay for the compile.
-stages: [build]
+# GitLab CI for the unified inbox.
+#
+# Mirrors .github/workflows/ci.yml: the Rust workspace, the Cloudflare relay and the design
+# tokens run on every push; the Android APK job runs only when ENABLE_ANDROID_BUILD is set,
+# because it needs the signing secrets and has not been built successfully yet.
+#
+# Android signing variables (Settings > CI/CD > Variables, masked):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Repository variable: ENABLE_ANDROID_BUILD = "true"
 
-build-apk:
-  stage: build
+stages:
+  - test
+  - package
+
+default:
+  interruptible: true
+
+variables:
+  CARGO_TERM_COLOR: always
+  CARGO_HOME: $CI_PROJECT_DIR/.cargo
+
+cache: &cargo_cache
+  key: cargo-$CI_COMMIT_REF_SLUG
+  paths:
+    - .cargo/registry/index
+    - .cargo/registry/cache
+    - .cargo/git/db
+    - target/
+
+rust:
+  stage: test
+  image: rust:1.83-bookworm
+  cache: *cargo_cache
+  before_script:
+    - rustup component add rustfmt clippy
+  script:
+    - cargo fmt --all -- --check
+    - cargo clippy --workspace --all-targets -- -D warnings
+    - cargo test --workspace
+
+worker:
+  stage: test
+  image: node:22-bookworm
+  cache:
+    key: npm-$CI_COMMIT_REF_SLUG
+    paths:
+      - relay/node_modules/
+  script:
+    - cd relay
+    - npm install
+    - npm run build
+    - npm test
+
+design-tokens:
+  stage: test
+  image: node:22-bookworm
+  script:
+    - node design/validate-themes.mjs --verbose
+
+android-apk:
+  stage: package
   image: ubuntu:24.04
   timeout: 2h
+  # This job used to be gated off because nothing in android/ had compiled. It compiles now, so
+  # the gate is gone; what remains is the toolchain the local recipe proved: JDK 17, Gradle 8.7,
+  # the API 37 platform from the canary channel under the name the Gradle plugin expects, and the
+  # pinned NDK called through its own clang. cargo-ndk is not used: its prebuilt binary wants a
+  # newer glibc than this image has, and it is one cargo build with three environment variables.
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "fix/data-correctness"'
   variables:
-    CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
-    GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
-    GIT_DEPTH: "1"
+    CARGO_HOME: $CI_PROJECT_DIR/.cargo
+    GRADLE_USER_HOME: $CI_PROJECT_DIR/.gradle
   cache:
     key: toolchain-v1
     paths:
       - .toolchain
-      - .cargo
-      - .gradle
-      - android/target
-      - target
+      - .cargo/registry/
+      - .gradle/caches/
+      - android/target/
+      - target/
   before_script:
-    - apt-get update -qq
-    - apt-get install -y -qq curl unzip git build-essential pkg-config cmake fontconfig libfontconfig-dev > /dev/null
-    - curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.83.0
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends curl unzip git build-essential pkg-config libssl-dev ca-certificates fontconfig libfontconfig1-dev > /dev/null
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.83.0 --profile minimal
+    - . "$HOME/.cargo/env"
   script:
     - bash ci/gitlab-build-apk.sh
   artifacts:
-    name: "unified-inbox-arm64-$CI_COMMIT_SHORT_SHA"
+    name: "unified-inbox-$CI_COMMIT_SHORT_SHA"
     paths:
       - unified-inbox-release-arm64.apk
     expire_in: 1 week
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "fix/data-correctness" || $CI_COMMIT_BRANCH == "main"'
