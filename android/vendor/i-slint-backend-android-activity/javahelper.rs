@@ -947,6 +947,12 @@ fn callback_on_back_invoked<'local>(
                 adaptor.window.dispatch_event_with_result(WindowEvent::KeyReleased { text });
             let handled = matches!(pressed, Ok(WindowEventDispatchResult::Accepted))
                 || matches!(released, Ok(WindowEventDispatchResult::Accepted));
+            // unified-inbox: say what the back gesture decided. Without this, a teardown has to be
+            // correlated against motion events to guess whether back caused it.
+            i_slint_core::debug_log!(
+                "back: forwarded as Key.Back, handled={handled}{}",
+                if handled { "" } else { ", finishing the activity" }
+            );
             if !handled {
                 if let Err(e) = adaptor.java_helper.finish_activity() {
                     i_slint_core::debug_log!("finish_activity failed: {e:#?}");
