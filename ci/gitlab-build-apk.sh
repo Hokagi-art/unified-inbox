@@ -123,6 +123,19 @@ mkdir -p "$JNI"
 cp "$ROOT/android/target/aarch64-linux-android/release/libunified_inbox_app.so" "$JNI/"
 cp "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$JNI/"
 
+# --- signing key ---------------------------------------------------------------
+# Every APK he has installed is signed with the Android debug key that was generated on the build
+# box, certificate SHA-256 35:4E:B1:2B:C9:A8:3B:9E:B1:13:27:40:99:E2:47:D3:ED:E9:D6:2C:12:AE:38:D3:15:B3:4D:CA:E8:C1:09:E1.
+# A runner generates its own debug key otherwise, which signs an APK that cannot install over the
+# one on his phone: Android refuses it and the only way forward is an uninstall, which takes his
+# data. So the key comes from the CI variable and the job stops if it is missing.
+if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+  echo "ANDROID_KEYSTORE_BASE64 is not set: this build would be signed with a different key and could not install over the existing app." >&2
+  exit 1
+fi
+mkdir -p "$HOME/.android"
+printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+
 # --- APK ----------------------------------------------------------------------
 cd "$ROOT/android"
 "$TC/gradle/bin/gradle" --no-daemon :app:assembleRelease \
@@ -130,3 +143,16 @@ cd "$ROOT/android"
   -Punifiedinbox.compileSdk="$COMPILE_SDK"
 cp app/build/outputs/apk/release/app-release.apk "$ROOT/unified-inbox-release-arm64.apk"
 ls -l "$ROOT/unified-inbox-release-arm64.apk"
+
+# --- the signer is the one his phone already trusts -----------------------------
+# A build signed with the wrong key looks perfectly fine on a runner and refuses to install on the
+# phone. This is the check that says the certificate is the one the installed app already has.
+DIGEST="$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --print-certs \
+  "$ROOT/unified-inbox-release-arm64.apk" | sed -n 's/.*SHA-256 digest: //p' | head -1)"
+echo "signer SHA-256: $DIGEST"
+EXPECTED="354eb12bc9a83b9eb113274099e247d3ede9d62c12ae38d315b34dcae8c109e1"
+if [ "$DIGEST" != "$EXPECTED" ]; then
+  echo "signed with $DIGEST, not the key his installed app has ($EXPECTED); it would not install over it." >&2
+  exit 1
+fi
+md5sum "$ROOT/unified-inbox-release-arm64.apk"
