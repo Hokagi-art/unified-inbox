@@ -106,6 +106,9 @@ export global Theme {
     // Kept so every existing screen keeps compiling. They resolve to the tokens above, so a screen
     // that uses them still follows the spec; new code should use the tokens directly.
     out property <color> primary_container: root.surface_variant;
+    // A message the person sent themselves: the app's own green, thinned out so the text on it
+    // stays readable in both themes. One accent, not a second colour.
+    out property <color> bubble_mine: root.dark ? root.primary.transparentize(0.78) : root.primary.transparentize(0.86);
     out property <color> on_primary_container: root.on_background;
     out property <color> secondary: root.surface_variant;
     out property <color> on_secondary: root.on_background;

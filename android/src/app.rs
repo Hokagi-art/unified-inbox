@@ -34,6 +34,30 @@ fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppEr
         .map_err(|_| AppError::Other("the app state lock is poisoned".to_owned()))
 }
 
+/// The interface language, for the places that have no state at hand: an error sentence has to be
+/// in the language the person is reading.
+static APP_RTL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Turn an error into one short sentence for the person, and put the whole thing in the log.
+///
+/// Nothing internal reaches a screen: a transport error carries the relay URL, the pagination
+/// cursor and the provider's own words, and all three are noise to the person holding the phone.
+/// What they need is whether it is worth trying again.
+fn short_error(error: &impl std::fmt::Display) -> String {
+    eprintln!("error: {error}");
+    let text = error.to_string();
+    let unreachable = text.contains("transport error")
+        || text.contains("Cannot reach the relay")
+        || text.contains("error sending request")
+        || text.contains("dns error");
+    match (unreachable, APP_RTL.load(std::sync::atomic::Ordering::Relaxed)) {
+        (true, true) => "مش قادر أوصل للسيرفر. جرب تاني.".to_owned(),
+        (true, false) => "Cannot reach the server. Try again.".to_owned(),
+        (false, true) => "حصل خطأ. التفاصيل في السجل.".to_owned(),
+        (false, false) => "Something went wrong. The details are in the log.".to_owned(),
+    }
+}
+
 /// Show a message and leave the busy flag alone.
 fn note(ui: &AppWindow, message: impl Into<String>) {
     ui.set_status_text(message.into().into());
@@ -80,7 +104,7 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         let state = match lock(shared) {
             Ok(state) => state,
             Err(error) => {
-                finish(ui, error.to_string());
+                finish(ui, short_error(&error));
                 return;
             }
         };
@@ -247,6 +271,7 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     if std::env::var("SEED_MENU").is_ok() {
         ui.set_menu_open(true);
     }
+    APP_RTL.store(rtl, std::sync::atomic::Ordering::Relaxed);
     ui.set_rtl(rtl);
     ui.set_threads(ModelRc::new(VecModel::from(threads)));
     ui.set_accounts(ModelRc::new(VecModel::from(accounts)));
@@ -265,7 +290,7 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     let messages = match lock(shared) {
         Ok(state) => state.message_rows(),
         Err(error) => {
-            finish(ui, error.to_string());
+            finish(ui, short_error(&error));
             return;
         }
     };
@@ -405,7 +430,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // Registered before anything else: the window reports its insets from its own init, and a
     // callback with no handler is silently dropped.
     ui.on_report_insets(|top, bottom, left, right| {
-        eprintln!("safe-area: top={top} bottom={bottom} left={left} right={right}");
+        crate::keyboard::log_safe_area(top, bottom, left, right);
     });
 
     ui.set_themes(ModelRc::new(VecModel::from(theme_layer::catalog())));
@@ -466,12 +491,11 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             ui.set_screen(screen);
         }
     }
-    crate::keyboard::start(ui.as_weak());
     // The design settings live in the store's meta table; they are applied before the first frame.
     match lock(&state).map(|state| state.store.ui_settings()) {
         Ok(Ok(settings)) => theme_layer::apply_settings(&ui, &settings),
         Ok(Err(error)) => note(&ui, format!("Settings could not be read: {error}")),
-        Err(error) => note(&ui, error.to_string()),
+        Err(error) => note(&ui, short_error(&error)),
     }
 
     // --- navigation -----------------------------------------------------------------------
@@ -486,10 +510,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 Ok(mut state) => {
                     state.selected = Some(thread.clone());
                     if let Err(error) = state.mark_selected_read() {
-                        finish(&ui, error.to_string());
+                        finish(&ui, short_error(&error));
                     }
                 }
-                Err(error) => finish(&ui, error.to_string()),
+                Err(error) => finish(&ui, short_error(&error)),
             }
             refresh_messages(&ui, &shared);
             refresh(&ui, &shared);
@@ -558,7 +582,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let thread = match lock(&shared) {
                 Ok(state) => state.selected.clone(),
                 Err(error) => {
-                    finish(&ui, error.to_string());
+                    finish(&ui, short_error(&error));
                     return;
                 }
             };
@@ -582,7 +606,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                             refresh(&ui, &shared);
                             finish(&ui, "Sent.");
                         }
-                        Err(error) => finish(&ui, error.to_string()),
+                        Err(error) => finish(&ui, short_error(&error)),
                     }
                 });
             });
@@ -599,12 +623,12 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             match lock(&shared) {
                 Ok(mut state) => {
                     if let Err(error) = state.set_query(query.to_string()) {
-                        finish(&ui, error.to_string());
+                        finish(&ui, short_error(&error));
                         return;
                     }
                 }
                 Err(error) => {
-                    finish(&ui, error.to_string());
+                    finish(&ui, short_error(&error));
                     return;
                 }
             }
@@ -622,7 +646,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     state.folder = id.to_string();
                 }
                 Err(error) => {
-                    finish(&ui, error.to_string());
+                    finish(&ui, short_error(&error));
                     return;
                 }
             }
@@ -638,7 +662,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let thread = ThreadId::new(id.to_string());
             if let Ok(state) = lock(&shared) {
                 if let Err(error) = state.store.mark_read(&thread) {
-                    finish(&ui, error.to_string());
+                    finish(&ui, short_error(&error));
                     return;
                 }
             }
@@ -711,7 +735,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                         refresh(&ui, &shared);
                         finish(&ui, "Credentials saved on this device.");
                     }
-                    Err(error) => finish(&ui, error.to_string()),
+                    Err(error) => finish(&ui, short_error(&error)),
                 }
                 return;
             }
@@ -751,7 +775,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                             refresh(&ui, &shared);
                             finish(&ui, message);
                         }
-                        Err(error) => finish(&ui, error.to_string()),
+                        Err(error) => finish(&ui, short_error(&error)),
                     }
                 });
             });
@@ -768,7 +792,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let account = match lock(&shared) {
                 Ok(state) => chosen_account(&state),
                 Err(error) => {
-                    finish(&ui, error.to_string());
+                    finish(&ui, short_error(&error));
                     return;
                 }
             };
@@ -799,7 +823,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                                 finish(&ui, format!("Could not draw the code: {error}"));
                             }
                         },
-                        Err(error) => finish(&ui, error.to_string()),
+                        Err(error) => finish(&ui, short_error(&error)),
                     }
                 });
             });
@@ -831,7 +855,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                             refresh(&ui, &shared);
                             finish(&ui, message);
                         }
-                        Err(error) => finish(&ui, error.to_string()),
+                        Err(error) => finish(&ui, short_error(&error)),
                     }
                 });
             });
@@ -849,7 +873,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let account = match lock(&shared) {
                 Ok(state) => chosen_account(&state),
                 Err(error) => {
-                    finish(&ui, error.to_string());
+                    finish(&ui, short_error(&error));
                     return;
                 }
             };
@@ -871,14 +895,14 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                             let rows = match lock(&shared) {
                                 Ok(state) => state.device_rows(&current, devices),
                                 Err(error) => {
-                                    finish(&ui, error.to_string());
+                                    finish(&ui, short_error(&error));
                                     return;
                                 }
                             };
                             set_devices(&ui, rows);
                             finish(&ui, "Revoking a device rotates the account key.");
                         }
-                        Err(error) => finish(&ui, error.to_string()),
+                        Err(error) => finish(&ui, short_error(&error)),
                     }
                 });
             });
@@ -893,7 +917,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let account = match lock(&shared) {
                 Ok(state) => chosen_account(&state),
                 Err(error) => {
-                    finish(&ui, error.to_string());
+                    finish(&ui, short_error(&error));
                     return;
                 }
             };
@@ -924,7 +948,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                                 format!("Revoked. Account key is now version {version}."),
                             );
                         }
-                        Err(error) => finish(&ui, error.to_string()),
+                        Err(error) => finish(&ui, short_error(&error)),
                     }
                 });
             });
@@ -942,7 +966,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let selection = match ThemeSelection::new(id.to_string(), mode_from(mode)) {
                 Ok(selection) => selection,
                 Err(error) => {
-                    finish(&ui, error.to_string());
+                    finish(&ui, short_error(&error));
                     return;
                 }
             };
@@ -955,7 +979,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     refresh(&ui, &shared);
                     finish(&ui, "Theme saved.");
                 }
-                Err(error) => finish(&ui, error.to_string()),
+                Err(error) => finish(&ui, short_error(&error)),
             }
         });
     }
@@ -971,7 +995,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             };
             match result {
                 Ok(()) => refresh(&ui, &shared),
-                Err(error) => finish(&ui, error.to_string()),
+                Err(error) => finish(&ui, short_error(&error)),
             }
         });
     }
@@ -996,13 +1020,13 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     match state.approve_draft(thread.as_str()) {
                         Ok((draft_id, body)) => (thread, (draft_id, body)),
                         Err(error) => {
-                            note(&ui, error.to_string());
+                            note(&ui, short_error(&error));
                             return;
                         }
                     }
                 }
                 Err(error) => {
-                    note(&ui, error.to_string());
+                    note(&ui, short_error(&error));
                     return;
                 }
             };
@@ -1044,7 +1068,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             if let Ok(mut state) = lock(&shared_reject) {
                 if let Some(thread) = state.selected.clone() {
                     if let Err(error) = state.reject_draft(thread.as_str()) {
-                        note(&ui, error.to_string());
+                        note(&ui, short_error(&error));
                     }
                 }
             }
@@ -1056,10 +1080,12 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak_clear.upgrade() else { return };
             match lock(&shared_clear) {
                 Ok(mut state) => match state.clear_sample() {
-                    Ok(removed) => note(&ui, format!("Removed the sample data ({removed} accounts)")),
-                    Err(error) => note(&ui, format!("The sample data could not be removed: {error}")),
+                    // Removing the sample data is a normal action, not news: the screen emptying is
+                    // the whole confirmation.
+                    Ok(_removed) => note(&ui, String::new()),
+                    Err(error) => note(&ui, short_error(&error)),
                 },
-                Err(error) => note(&ui, error.to_string()),
+                Err(error) => note(&ui, short_error(&error)),
             }
             refresh(&ui, &shared_clear);
             refresh_messages(&ui, &shared_clear);
@@ -1104,8 +1130,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                         }
                         Err(error) => {
                             ui.set_inbox_state(2);
-                            ui.set_inbox_error(error.to_string().into());
-                            finish(&ui, error.to_string());
+                            ui.set_inbox_error(short_error(&error).into());
+                            finish(&ui, short_error(&error));
                         }
                     }
                 });
@@ -1115,7 +1141,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
 
     // What this device calls itself, and what the window actually came up as. Both go to the log
     // once: a phone's own numbers end the guessing about widths.
-    crate::keyboard::log_device();
+    let app_language = lock(&state)
+        .map(|state| if state.rtl { "ar" } else { "en" })
+        .unwrap_or("ar");
+    crate::keyboard::log_device(app_language);
     {
         let weak = ui.as_weak();
         std::thread::spawn(move || {

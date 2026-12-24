@@ -95,6 +95,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // One message the person sent themselves, so a review render shows both sides of a
+    // conversation instead of a wall of identical pale bubbles.
+    if let Some(first) = store.threads(None)?.first() {
+        let at = Utc::now() - Duration::minutes(3);
+        let message = Message::outbound(
+            first.account.clone(),
+            ConversationId::new(first.peer_id.clone()),
+            first.peer_id.clone(),
+        )
+        .with_text("أهلاً يا فندم، الكنبة الثلاثية متاحة بـ٤٧٠٠٠ جنيه والتسليم بعد ٥ أيام.")
+        .with_provider_id("seed-outbound-1")
+        .at(at);
+        store.apply_message(&message)?;
+    }
+
     // His own folders, after the two fixed views. A conversation can be in more than one, and one
     // of these is deliberately left empty so the empty-folder state can be seen.
     let work = store.create_folder("العمل")?;

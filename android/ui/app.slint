@@ -1492,10 +1492,20 @@ export component AppWindow inherits Window {
                                     }
                                 }
 
-                            for row in root.messages : Rectangle {
+                            // His own messages and the other person's must be tellable apart without
+                            // reading the name: his are tinted with the one accent the app has and
+                            // sit on the trailing edge, the incoming ones stay pale and sit on the
+                            // leading edge. In Arabic the trailing edge is the left, so the two
+                            // sides swap with the language.
+                            for row in root.messages : HorizontalLayout {
+                                padding-left: Theme.space-xs;
+                                padding-right: Theme.space-xs;
+                                if row.outbound != root.rtl : Rectangle { horizontal-stretch: 1; }
+                                Rectangle {
+                                max-width: parent.width * 0.82;
                                 background: row.failed
                                     ? Theme.error
-                                    : (row.outbound ? Theme.primary_container : Theme.surface);
+                                    : (row.outbound ? Theme.bubble_mine : Theme.surface);
                                 border-radius: Theme.radius-md;
                                 border-width: 1px;
                                 border-color: Theme.outline;
@@ -1522,6 +1532,8 @@ export component AppWindow inherits Window {
                                         horizontal-alignment: row.outbound ? right : left;
                                     }
                                 }
+                                }
+                                if row.outbound == root.rtl : Rectangle { horizontal-stretch: 1; }
                             }
 
                         // ---------- The draft card ----------
@@ -1635,6 +1647,16 @@ export component AppWindow inherits Window {
                         // No alignment here on purpose: a centred alignment packs children at their
                         // preferred width and ignores stretch, which collapsed the composer field to
                         // nothing once it stopped being a stock LineEdit with its own 160px floor.
+                        // The send button sits on the trailing edge, which is the right in English
+                        // and the left in Arabic, so it comes before the field in Arabic.
+                        if root.rtl : TokenButton {
+                            label: root.send-label;
+                            filled: true;
+                            vertical-stretch: 0;
+                            min-height: 40px;
+                            max-height: 40px;
+                            clicked => { root.send(); }
+                        }
                         Rectangle {
                             horizontal-stretch: 1;
                             min-width: 120px;
@@ -1673,7 +1695,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        TokenButton {
+                        if !root.rtl : TokenButton {
                             label: root.send-label;
                             filled: true;
                             vertical-stretch: 0;
