@@ -74,3 +74,10 @@ target-sdk-version = 35
 strip = "symbols"
 lto = "thin"
 codegen-units = 1
+
+# The Android backend, patched. Upstream 1.19.1 is the newest published version and its
+# get_safe_area can throw, which aborts this app: an uncaught Java exception crossing into JNI
+# kills the process before anything can log it. See vendor/i-slint-backend-android-activity for
+# the two changes and why they are there. Remove this the moment upstream is fixed.
+[patch.crates-io]
+i-slint-backend-android-activity = { path = "vendor/i-slint-backend-android-activity" }
