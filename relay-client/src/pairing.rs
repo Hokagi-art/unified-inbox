@@ -122,6 +122,7 @@ mod tests {
             pairing_secret: "abc-DEF_123".to_owned(), // safe-anything:ignore secret.hardcoded-password
             expires_at: Utc::now(),
             qr_payload: String::new(),
+            code: "K7QM4X".to_owned(),
         }
     }
 
