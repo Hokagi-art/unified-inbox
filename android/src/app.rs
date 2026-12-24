@@ -626,7 +626,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 state.selected = None;
             }
             refresh(&ui, &shared);
-            ui.set_screen(SCREEN_INBOX);
+            // Through `go`, so leaving the thread is written too. Setting the screen directly is
+            // what left a stale thread in the store for the next start to come back to.
+            go(&ui, &shared, SCREEN_INBOX);
         });
     }
 
@@ -636,7 +638,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         ui.on_open_accounts(move || {
             let Some(ui) = weak.upgrade() else { return };
             refresh(&ui, &shared);
-            ui.set_screen(SCREEN_ACCOUNTS);
+            go(&ui, &shared, SCREEN_ACCOUNTS);
         });
     }
 
@@ -650,7 +652,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             ui.set_pairing_qr(slint::Image::default());
             ui.set_claim_payload("".into());
             refresh(&ui, &shared);
-            ui.set_screen(SCREEN_PAIRING);
+            go(&ui, &shared, SCREEN_PAIRING);
         });
     }
 
@@ -660,7 +662,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         ui.on_open_settings(move || {
             let Some(ui) = weak.upgrade() else { return };
             refresh(&ui, &shared);
-            ui.set_screen(SCREEN_SETTINGS);
+            go(&ui, &shared, SCREEN_SETTINGS);
         });
     }
 
@@ -965,7 +967,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         let shared = state.clone();
         ui.on_open_devices(move || {
             let Some(ui) = weak.upgrade() else { return };
-            ui.set_screen(SCREEN_DEVICES);
+            go(&ui, &shared, SCREEN_DEVICES);
             let account = match lock(&shared) {
                 Ok(state) => chosen_account(&state),
                 Err(error) => {
