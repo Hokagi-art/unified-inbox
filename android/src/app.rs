@@ -28,6 +28,45 @@ const SCREEN_PAIRING: i32 = 3;
 const SCREEN_SETTINGS: i32 = 4;
 const SCREEN_DEVICES: i32 = 5;
 
+/// A name for a screen, for the log. Ids stay out of the interface, not out of the log.
+fn screen_name(screen: i32) -> &'static str {
+    match screen {
+        SCREEN_THREAD => "thread",
+        SCREEN_ACCOUNTS => "accounts",
+        SCREEN_PAIRING => "pairing",
+        SCREEN_SETTINGS => "settings",
+        SCREEN_DEVICES => "devices",
+        _ => "inbox",
+    }
+}
+
+/// One step back, from whichever screen is showing.
+///
+/// Returns whether it went anywhere. False means the inbox is showing and there is nowhere to go,
+/// which is the signal the Android back gesture needs: rejecting the event there lets the platform
+/// finish the activity, which is what every other app on his phone does. Accepting it everywhere
+/// would make back a dead button at the root.
+///
+/// A live pairing ticket is left to expire rather than cancelled: a back press must never wait on
+/// a relay call, and cancelling is a separate control, not something back should do.
+fn back_one_level(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) -> bool {
+    let screen = ui.get_screen();
+    if screen == SCREEN_INBOX {
+        eprintln!("back: screen=inbox handled=false going=nothing");
+        return false;
+    }
+    if let Ok(mut state) = lock(shared) {
+        state.selected = None;
+    }
+    refresh(ui, shared);
+    go(ui, shared, SCREEN_INBOX);
+    eprintln!(
+        "back: screen={} handled=true going=inbox",
+        screen_name(screen)
+    );
+    true
+}
+
 /// Move to a screen and remember it, so an activity that is rebuilt comes back here instead of at
 /// the inbox. The place lives in the store, because nothing on the Android side saves it.
 fn go(ui: &AppWindow, shared: &Arc<Mutex<AppState>>, screen: i32) {
@@ -546,6 +585,26 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             .and_then(|state| state.selected.as_ref().map(|id| id.as_str().to_owned()))
             .unwrap_or_else(|| "none".to_owned())
     );
+    // Hand the Android back gesture a way into the app. Without this, Slint's backend finishes the
+    // activity on every back press, because nothing in the UI accepts a key event, and from a
+    // thread that looks like the app throwing the work away.
+    #[cfg(target_os = "android")]
+    {
+        static BACK_UI: std::sync::OnceLock<slint::Weak<AppWindow>> = std::sync::OnceLock::new();
+        static BACK_STATE: std::sync::OnceLock<Arc<Mutex<AppState>>> = std::sync::OnceLock::new();
+        let _ = BACK_UI.set(ui.as_weak());
+        let _ = BACK_STATE.set(state.clone());
+        let _ = i_slint_backend_android_activity::BACK_HANDLER.set(|| {
+            let Some(ui) = BACK_UI.get().and_then(|weak| weak.upgrade()) else {
+                return false;
+            };
+            let Some(shared) = BACK_STATE.get() else {
+                return false;
+            };
+            back_one_level(&ui, shared)
+        });
+    }
+
     // The composer keeps its text as it is typed, so a teardown mid-sentence does not lose it.
     {
         let weak = ui.as_weak();
@@ -620,15 +679,14 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     {
         let weak = ui.as_weak();
         let shared = state.clone();
+        // The Android back gesture is answered by the backend hook below, not by a UI callback:
+        // Slint only offers key handlers on elements, and the window root is not one.
+        let weak = ui.as_weak();
+        let shared = state.clone();
         ui.on_back(move || {
             let Some(ui) = weak.upgrade() else { return };
-            if let Ok(mut state) = lock(&shared) {
-                state.selected = None;
-            }
-            refresh(&ui, &shared);
-            // Through `go`, so leaving the thread is written too. Setting the screen directly is
-            // what left a stale thread in the store for the next start to come back to.
-            go(&ui, &shared, SCREEN_INBOX);
+            // The same function the hardware back gesture uses, so the two cannot drift.
+            back_one_level(&ui, &shared);
         });
     }
 

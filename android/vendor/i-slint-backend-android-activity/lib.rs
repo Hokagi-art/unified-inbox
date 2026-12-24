@@ -235,3 +235,12 @@ pub fn set_requested_graphics_api(
     adapter.set_requested_graphics_api(requested_graphics_api);
     Ok(())
 }
+
+/// unified-inbox: the back gesture, answered by the app.
+///
+/// Slint forwards the Android back gesture as a Key.Back press and release and finishes the
+/// activity when nothing accepts it. The UI has no focused key handler to accept it, so without
+/// this hook every back press closed the app, from a thread as much as from the inbox. Returning
+/// true means the app dealt with it and the activity must stay alive; false keeps upstream's
+/// behaviour, which is to finish.
+pub static BACK_HANDLER: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();

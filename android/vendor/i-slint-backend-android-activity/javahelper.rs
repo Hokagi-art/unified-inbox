@@ -940,6 +940,17 @@ fn callback_on_back_invoked<'local>(
     let _ = i_slint_core::api::invoke_from_event_loop(move || {
         if let Some(adaptor) = CURRENT_WINDOW.with_borrow(|x| x.upgrade()) {
             let text: SharedString = Key::Back.into();
+            // unified-inbox: the app answers first, if it registered a handler.
+            if let Some(handler) = crate::BACK_HANDLER.get() {
+                let handled = handler();
+                i_slint_core::debug_log!(
+                    "back: handled={handled}{}",
+                    if handled { "" } else { ", finishing the activity" }
+                );
+                if handled {
+                    return;
+                }
+            }
             let pressed = adaptor
                 .window
                 .dispatch_event_with_result(WindowEvent::KeyPressed { text: text.clone() });
