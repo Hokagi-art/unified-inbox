@@ -140,7 +140,11 @@ pub struct LlamaServer {
 
 impl LlamaServer {
     /// Point at a running server. `base_url` is the root, e.g. `http://127.0.0.1:8080`.
-    pub fn new(base_url: impl Into<String>, model: impl Into<String>, identity: ModelIdentity) -> Self {
+    pub fn new(
+        base_url: impl Into<String>,
+        model: impl Into<String>,
+        identity: ModelIdentity,
+    ) -> Self {
         Self {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             model: model.into(),
@@ -158,7 +162,11 @@ impl LlamaServer {
         let base = std::env::var("AGENT_MODEL_URL").ok()?;
         let id = std::env::var("AGENT_MODEL_ID").ok()?;
         let sha = std::env::var("AGENT_MODEL_SHA256").ok()?;
-        Some(Self::new(base, id.clone(), ModelIdentity { id, sha256: sha }))
+        Some(Self::new(
+            base,
+            id.clone(),
+            ModelIdentity { id, sha256: sha },
+        ))
     }
 
     fn chat(&self, messages: serde_json::Value, max_tokens: u32) -> Result<String, ModelError> {
@@ -176,9 +184,9 @@ impl LlamaServer {
             .set("content-type", "application/json")
             .send_json(body)
             .map_err(|error| ModelError::Failed(format!("llama-server: {error}")))?;
-        let value: serde_json::Value = response
-            .into_json()
-            .map_err(|error| ModelError::Failed(format!("llama-server answered with no JSON: {error}")))?;
+        let value: serde_json::Value = response.into_json().map_err(|error| {
+            ModelError::Failed(format!("llama-server answered with no JSON: {error}"))
+        })?;
         first_message_text(&value)
             .ok_or_else(|| ModelError::Failed("the answer carried no message text".to_owned()))
     }
@@ -226,8 +234,14 @@ pub struct LlamaVision {
 }
 
 impl LlamaVision {
-    pub fn new(base_url: impl Into<String>, model: impl Into<String>, identity: ModelIdentity) -> Self {
-        Self { server: LlamaServer::new(base_url, model, identity) }
+    pub fn new(
+        base_url: impl Into<String>,
+        model: impl Into<String>,
+        identity: ModelIdentity,
+    ) -> Self {
+        Self {
+            server: LlamaServer::new(base_url, model, identity),
+        }
     }
 
     /// Read the configuration from the environment, or None when no vision server is configured.
@@ -235,7 +249,11 @@ impl LlamaVision {
         let base = std::env::var("AGENT_VISION_URL").ok()?;
         let id = std::env::var("AGENT_VISION_ID").ok()?;
         let sha = std::env::var("AGENT_VISION_SHA256").unwrap_or_default();
-        Some(Self::new(base, id.clone(), ModelIdentity { id, sha256: sha }))
+        Some(Self::new(
+            base,
+            id.clone(),
+            ModelIdentity { id, sha256: sha },
+        ))
     }
 }
 
@@ -264,12 +282,24 @@ fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
     for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
         out.push(ALPHABET[((n >> 18) & 63) as usize] as char);
         out.push(ALPHABET[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { ALPHABET[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { ALPHABET[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            ALPHABET[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            ALPHABET[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -288,9 +318,14 @@ mod tests {
 
     #[test]
     fn an_empty_or_missing_answer_is_an_error_not_an_empty_draft() {
-        assert_eq!(first_message_text(&serde_json::json!({ "choices": [] })), None);
         assert_eq!(
-            first_message_text(&serde_json::json!({ "choices": [{ "message": { "content": "   " } }] })),
+            first_message_text(&serde_json::json!({ "choices": [] })),
+            None
+        );
+        assert_eq!(
+            first_message_text(
+                &serde_json::json!({ "choices": [{ "message": { "content": "   " } }] })
+            ),
             None
         );
     }

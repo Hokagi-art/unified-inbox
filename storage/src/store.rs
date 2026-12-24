@@ -414,39 +414,36 @@ impl Store {
 
     /// Remove an account and everything under it.
 
-/// Remember which local message the relay called sequence `seq`.
-pub fn record_relay_seq(
-    &self,
-    account_id: &str,
-    seq: u64,
-    message_id: &str,
-) -> Result<()> {
-    let conn = self.db.connection();
-    conn.execute(
-        "INSERT INTO message_seqs (account_id, seq, message_id) VALUES (?1, ?2, ?3)
+    /// Remember which local message the relay called sequence `seq`.
+    pub fn record_relay_seq(&self, account_id: &str, seq: u64, message_id: &str) -> Result<()> {
+        let conn = self.db.connection();
+        conn.execute(
+            "INSERT INTO message_seqs (account_id, seq, message_id) VALUES (?1, ?2, ?3)
          ON CONFLICT (account_id, seq) DO UPDATE SET message_id = excluded.message_id",
-        params![account_id, seq as i64, message_id],
-    )
-    .map_err(map_sql)?;
-    Ok(())
-}
-
-/// The conversation a relay sequence belongs to, or None when this device has not seen it.
-pub fn thread_for_seq(&self, account_id: &str, seq: u64) -> Result<Option<String>> {
-    let conn = self.db.connection();
-    let mut stmt = conn
-        .prepare(
-            "SELECT m.thread_id FROM message_seqs s
-             JOIN messages m ON m.id = s.message_id
-             WHERE s.account_id = ?1 AND s.seq = ?2",
+            params![account_id, seq as i64, message_id],
         )
         .map_err(map_sql)?;
-    let row = stmt
-        .query_row(params![account_id, seq as i64], |row| row.get::<_, String>(0))
-        .optional()
-        .map_err(map_sql)?;
-    Ok(row)
-}
+        Ok(())
+    }
+
+    /// The conversation a relay sequence belongs to, or None when this device has not seen it.
+    pub fn thread_for_seq(&self, account_id: &str, seq: u64) -> Result<Option<String>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare(
+                "SELECT m.thread_id FROM message_seqs s
+             JOIN messages m ON m.id = s.message_id
+             WHERE s.account_id = ?1 AND s.seq = ?2",
+            )
+            .map_err(map_sql)?;
+        let row = stmt
+            .query_row(params![account_id, seq as i64], |row| {
+                row.get::<_, String>(0)
+            })
+            .optional()
+            .map_err(map_sql)?;
+        Ok(row)
+    }
 
     /// Return drafts left in `approved` to `pending_approval`.
     ///
