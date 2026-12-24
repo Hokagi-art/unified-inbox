@@ -851,6 +851,7 @@ impl AppState {
                 .map(|message| MessageRow {
                     id: message.id.as_str().into(),
                     text: message.text.clone().unwrap_or_default().into(),
+                    reactions: Self::reaction_line(&message.raw).into(),
                     time: format::message_time(message.sent_at).into(),
                     outbound: message.direction == Direction::Outbound,
                     failed: matches!(message.status, Some(unified_core::DeliveryStatus::Failed)),
@@ -867,6 +868,57 @@ impl AppState {
             }
         }
     }
+
+/// The reactions on one message, counted and in the order they first appeared.
+///
+/// The envelope carries the emoji, whether it was taken away, and when; it does not carry who
+/// reacted, so two people with the same emoji read as one count. That is a limit of what is
+/// stored, not of this function, and changing it would change the envelope.
+fn reaction_line(raw: &Option<serde_json::Value>) -> String {
+    let Some(list) = raw
+        .as_ref()
+        .and_then(|raw| raw.get("reactions"))
+        .and_then(|value| value.as_array())
+    else {
+        return String::new();
+    };
+    let mut order: Vec<String> = Vec::new();
+    let mut counts: Vec<i64> = Vec::new();
+    for entry in list {
+        let Some(emoji) = entry.get("emoji").and_then(|value| value.as_str()) else {
+            continue;
+        };
+        if emoji.is_empty() {
+            continue;
+        }
+        let removed = entry
+            .get("removed")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false);
+        match order.iter().position(|seen| seen == emoji) {
+            Some(index) => counts[index] += if removed { -1 } else { 1 },
+            // A removal with nothing before it is not a reaction anyone made.
+            None if removed => {}
+            None => {
+                order.push(emoji.to_owned());
+                counts.push(1);
+            }
+        }
+    }
+    order
+        .iter()
+        .zip(counts.iter())
+        .filter(|(_, count)| **count > 0)
+        .map(|(emoji, count)| {
+            if *count > 1 {
+                format!("{emoji} {count}")
+            } else {
+                emoji.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("  ")
+}
 
     /// The linked accounts.
     pub fn account_rows(&self) -> Vec<AccountRow> {

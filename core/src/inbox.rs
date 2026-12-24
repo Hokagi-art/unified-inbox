@@ -330,7 +330,7 @@ fn preview(message: &Message) -> Option<String> {
                 Some("[media]".to_owned())
             }
         }
-        (None, MessageKind::Reaction) => Some("[reaction]".to_owned()),
+        (None, MessageKind::Reaction) => Some("reacted to a message".to_owned()),
         (None, MessageKind::System) => Some("[system]".to_owned()),
         (None, _) => None,
     }

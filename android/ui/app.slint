@@ -58,6 +58,8 @@ export struct MessageRow {
     outbound: bool,
     failed: bool,
     status: string,
+    /// The reactions on this message, already counted: "👍 2 ❤️". Empty when there are none.
+    reactions: string,
 }
 
 export struct AccountRow {
@@ -1585,6 +1587,14 @@ export component AppWindow inherits Window {
                                     }
                                     Text {
                                         text: row.failed ? row.time + " - not sent" : row.time;
+                                        color: row.failed ? Theme.on_error : Theme.on_surface_variant;
+                                        font-size: Theme.font-label;
+                                        horizontal-alignment: row.outbound ? right : left;
+                                    }
+                                    // Reactions sit under the words, the way a messenger shows them,
+                                    // rather than turning into a row of their own.
+                                    if row.reactions != "" : Text {
+                                        text: row.reactions;
                                         color: row.failed ? Theme.on_error : Theme.on_surface_variant;
                                         font-size: Theme.font-label;
                                         horizontal-alignment: row.outbound ? right : left;
