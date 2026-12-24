@@ -537,6 +537,10 @@ export component AppWindow inherits Window {
     // care read this flag and swap order, alignment and padding themselves.
     in-out property <bool> rtl: false;
 
+    // True while the conversations on screen are the sample set that ships with a first run. The
+    // strip below the header reads from this, and it disappears the moment the data does.
+    in-out property <bool> sample-active: false;
+
     /// The account menu sheet: closed until the header's avatar is tapped.
     in-out property <bool> menu-open: false;
     /// The line that names the active account in words, from Rust.
@@ -615,6 +619,7 @@ export component AppWindow inherits Window {
     callback select-theme(string);
     callback set-mode(int);
     callback refresh();
+    callback clear-sample();
 
     VerticalLayout {
         spacing: 0px;
@@ -820,6 +825,39 @@ export component AppWindow inherits Window {
 
         // While a query is active the strip steps aside: three bands at once is a screen with no
         // hierarchy, and the result line says what the query did.
+        // ---------- Sample data strip ----------
+        //
+        // A person must never have to wonder whether a message in this list is real. The strip
+        // says so, and it is also where the data is removed, so the two are impossible to separate.
+        if root.screen == 0 && root.sample-active : Rectangle {
+            background: Theme.primary_container;
+            height: 56px;
+            HorizontalLayout {
+                padding-left: Theme.space-md;
+                padding-right: Theme.space-md;
+                spacing: Theme.space-sm;
+                alignment: center;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.rtl
+                        ? "بيانات تجريبية، ليست رسائل حقيقية"
+                        : "Sample data, not real messages";
+                    color: Theme.on_primary_container;
+                    font-size: Theme.font-label;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-alignment: root.rtl ? right : left;
+                    vertical-alignment: center;
+                }
+                TokenButton {
+                    label: root.rtl ? "حذف" : "Clear";
+                    filled: false;
+                    vertical-stretch: 0;
+                    clicked => { root.clear-sample(); }
+                }
+            }
+        }
+
         if root.screen == 0 && root.search-query != "" : Rectangle {
             min-height: 44px;
             max-height: 44px;

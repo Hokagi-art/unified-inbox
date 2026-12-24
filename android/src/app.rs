@@ -84,6 +84,8 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
                 return;
             }
         };
+        // The label travels with the data: while the sample set is on screen, the screen says so.
+        ui.set_sample_active(state.sample_active());
         let title = state
             .selected
             .as_ref()
@@ -790,6 +792,21 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     {
         let weak = ui.as_weak();
         let shared = state.clone();
+        let weak_clear = weak.clone();
+        let shared_clear = shared.clone();
+        ui.on_clear_sample(move || {
+            let Some(ui) = weak_clear.upgrade() else { return };
+            match lock(&shared_clear) {
+                Ok(mut state) => match state.clear_sample() {
+                    Ok(removed) => note(&ui, format!("Removed the sample data ({removed} accounts)")),
+                    Err(error) => note(&ui, format!("The sample data could not be removed: {error}")),
+                },
+                Err(error) => note(&ui, error.to_string()),
+            }
+            refresh(&ui, &shared_clear);
+            refresh_messages(&ui, &shared_clear);
+        });
+
         ui.on_refresh(move || {
             let Some(ui) = weak.upgrade() else { return };
             ui.set_busy(true);

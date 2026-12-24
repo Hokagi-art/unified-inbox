@@ -92,7 +92,11 @@ impl AppState {
     pub fn boot(data_dir: impl AsRef<Path>) -> Result<Self, AppError> {
         let data_dir = data_dir.as_ref().to_path_buf();
         let store = Store::open(data_dir.join("inbox.sqlite"))?;
-        let vault = Vault::open(&data_dir)?;
+        let mut vault = Vault::open(&data_dir)?;
+        // Before the sessions are read: a first run has to find the sample accounts in the vault.
+        if let Err(error) = crate::sample::seed_if_needed(&store, &mut vault, &data_dir) {
+            eprintln!("sample data could not be written: {error}");
+        }
 
         let mut sessions = HashMap::new();
         for record in vault.data().sessions.clone() {
@@ -601,6 +605,25 @@ impl AppState {
     }
 
     /// The messages of the open thread, oldest first.
+    /// Whether the conversations on screen are the sample set rather than real messages.
+    pub fn sample_active(&self) -> bool {
+        self.store
+            .meta(crate::sample::MARKER)
+            .ok()
+            .flatten()
+            .as_deref()
+            == Some("1")
+    }
+
+    /// Remove the sample data and reload, so the screen empties immediately.
+    pub fn clear_sample(&mut self) -> Result<usize, AppError> {
+        let removed = crate::sample::clear(&self.store, &mut self.vault)
+            .map_err(|error| AppError::Other(error.to_string()))?;
+        self.selected = None;
+        self.reload()?;
+        Ok(removed)
+    }
+
     pub fn message_rows(&self) -> Vec<MessageRow> {
         let Some(thread) = &self.selected else {
             return Vec::new();

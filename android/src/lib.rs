@@ -17,6 +17,7 @@ pub mod outbound;
 pub mod qr;
 pub mod relay;
 pub mod runtime;
+pub mod sample;
 pub mod state;
 pub mod theme;
 pub mod vault;

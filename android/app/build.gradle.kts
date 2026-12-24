@@ -40,10 +40,15 @@ android {
 
     buildTypes {
         release {
-            // R8 shrinks and obfuscates; the app has no Java of its own, so the keep rules only
-            // protect the Slint Java helper the Android backend injects.
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Debug signing for the test build: a release-signed APK would need the keystore, and
+            // this build exists so it can be installed and opened, not shipped.
+            signingConfig = signingConfigs.getByName("debug")
+            // R8 stays off. The only Java in the app is the Slint helper the Android backend
+            // injects, and a shrinker that removes a class nobody references from our own code
+            // produces an APK that installs and then dies at launch. Size is not worth that
+            // without a device to prove the shrunk build still runs.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
