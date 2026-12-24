@@ -409,6 +409,19 @@ impl AppState {
             .filter(|thread| !thread.archived)
             .count();
 
+        // The sample action is offered only when it can do something: nothing linked, and the
+        // sample set not already on screen. It used to be offered in every empty state, including
+        // the one the sample data itself produces, where pressing it could not change anything.
+        let sample_action = if self.sessions.is_empty() && !self.sample_active() {
+            if ar {
+                "تحميل بيانات تجريبية".to_owned()
+            } else {
+                "Load sample data".to_owned()
+            }
+        } else {
+            String::new()
+        };
+
         if accounts == 0 {
             return (
                 if ar { "لا حسابات بعد".to_owned() } else { "No accounts yet".to_owned() },
@@ -419,7 +432,7 @@ impl AppState {
                 },
                 if ar { "ربط حساب".to_owned() } else { "Link an account".to_owned() },
                 true,
-                if ar { "تحميل بيانات تجريبية".to_owned() } else { "Load sample data".to_owned() },
+                sample_action.clone(),
             );
         }
 
@@ -434,7 +447,7 @@ impl AppState {
                 },
                 if ar { "عرض الكل".to_owned() } else { "Show all".to_owned() },
                 false,
-                if ar { "تحميل بيانات تجريبية".to_owned() } else { "Load sample data".to_owned() },
+                sample_action.clone(),
             );
         }
 
@@ -449,7 +462,7 @@ impl AppState {
                 },
                 if ar { "عرض الكل".to_owned() } else { "Show all".to_owned() },
                 false,
-                if ar { "تحميل بيانات تجريبية".to_owned() } else { "Load sample data".to_owned() },
+                sample_action.clone(),
             );
         }
 
@@ -462,7 +475,7 @@ impl AppState {
             },
             if ar { "إدارة الحسابات".to_owned() } else { "Manage accounts".to_owned() },
             true,
-            if ar { "تحميل بيانات تجريبية".to_owned() } else { "Load sample data".to_owned() },
+            sample_action.clone(),
         )
     }
 
@@ -777,9 +790,13 @@ impl AppState {
     /// left a tester with an empty screen and nothing to look at. This is the way back, behind a
     /// visible button rather than a gesture nobody would guess.
     pub fn load_sample(&mut self) -> Result<(), AppError> {
-        crate::sample::seed_if_needed(&self.store, &mut self.vault, &self.data_dir)
+        let started = std::time::Instant::now();
+        crate::sample::reseed(&self.store, &mut self.vault, &self.data_dir)
             .map_err(|error| AppError::Other(error.to_string()))?;
         self.reload()?;
+        // How long the load took, in the log: it is the number that decides whether this can stay
+        // on the thread that draws, or has to move off it.
+        eprintln!("sample: load took {} ms", started.elapsed().as_millis());
         Ok(())
     }
 

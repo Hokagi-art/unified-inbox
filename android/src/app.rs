@@ -1271,15 +1271,29 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
 
         ui.on_load_sample(move || {
             let Some(ui) = weak_load.upgrade() else { return };
-            match lock(&shared_load) {
-                Ok(mut state) => {
-                    if let Err(error) = state.load_sample() {
-                        note(&ui, short_error(&error));
-                    }
-                    refresh(&ui, &shared_load);
-                }
-                Err(error) => note(&ui, short_error(&error)),
-            }
+            // This handler used to take the state lock and then call refresh while still holding
+            // it. refresh locks the same mutex, a std::sync::Mutex does not let one thread in
+            // twice, and so the UI thread waited on itself for good: the system killed the app
+            // for not responding, which looks exactly like a crash from the outside.
+            //
+            // The work now runs on a worker, and the guard is taken and dropped there, so the
+            // thread that draws never waits behind the seed. Seeding is not trivial: four account
+            // keys go through the Android Keystore and thirty-odd rows go into the store.
+            ui.set_busy(true);
+            note(&ui, phrase("بجيب بيانات التجربة…", "Loading sample data…"));
+            let shared = shared_load.clone();
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let failure = match lock(&shared) {
+                    Ok(mut state) => state.load_sample().err().map(|error| short_error(&error)),
+                    Err(error) => Some(short_error(&error)),
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    refresh(&ui, &shared);
+                    finish(&ui, failure.unwrap_or_default());
+                });
+            });
         });
         ui.on_clear_sample(move || {
             let Some(ui) = weak_clear.upgrade() else { return };
