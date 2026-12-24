@@ -169,6 +169,33 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_pairing_join_label(pairing.7.into());
     ui.set_pairing_join_button(pairing.8.into());
     ui.set_pairing_manage(pairing.9.into());
+    // The accounts screen is where the setup guide sends a new install, so it speaks the same
+    // language as the rest of the interface. One struct, not a twenty-item tuple: the pairing
+    // screen's tuple is already at the edge of readable.
+    let accounts = if rtl { AccountsCopy::AR } else { AccountsCopy::EN };
+    ui.set_accounts_title(accounts.title.into());
+    ui.set_accounts_heading(accounts.heading.into());
+    ui.set_accounts_empty_heading(accounts.empty_heading.into());
+    ui.set_accounts_empty_body(accounts.empty_body.into());
+    ui.set_accounts_add_heading(accounts.add_heading.into());
+    ui.set_accounts_channel_label(accounts.channel_label.into());
+    ui.set_form_provider_label(accounts.provider_label.into());
+    ui.set_form_provider_placeholder(accounts.provider_placeholder.into());
+    ui.set_form_name_label(accounts.name_label.into());
+    ui.set_form_name_placeholder(accounts.name_placeholder.into());
+    ui.set_form_relay_label(accounts.relay_label.into());
+    ui.set_form_relay_placeholder(accounts.relay_placeholder.into());
+    ui.set_form_token_label(accounts.token_label.into());
+    ui.set_form_token_placeholder(accounts.token_placeholder.into());
+    ui.set_form_secret_label(accounts.secret_label.into());
+    ui.set_form_secret_placeholder(accounts.secret_placeholder.into());
+    ui.set_form_verify_label(accounts.verify_label.into());
+    ui.set_form_verify_placeholder(accounts.verify_placeholder.into());
+    ui.set_accounts_save(accounts.save.into());
+    ui.set_accounts_vault_heading(accounts.vault_heading.into());
+    ui.set_accounts_vault_body(accounts.vault_body.into());
+    ui.set_draft_placeholder(if rtl { "اكتب رسالة".into() } else { "Message".into() });
+    ui.set_send_label(if rtl { "إرسال".into() } else { "Send".into() });
     ui.set_tab_inbox(if rtl { "رجوع".into() } else { "Back".into() });
     ui.set_tab_pair(if rtl { "اقتران".into() } else { "Pair".into() });
     let (empty_heading, empty_body, empty_action, empty_action_opens_accounts) = empty_copy;
@@ -284,6 +311,82 @@ fn set_devices(ui: &AppWindow, rows: Vec<DeviceRow>) {
     ui.set_devices(ModelRc::new(VecModel::from(rows)));
 }
 
+/// Every word on the accounts screen, in one place so a translator can see the whole screen at
+/// once and a reviewer can compare the two columns without hunting through the file.
+struct AccountsCopy {
+    title: &'static str,
+    heading: &'static str,
+    empty_heading: &'static str,
+    empty_body: &'static str,
+    add_heading: &'static str,
+    channel_label: &'static str,
+    provider_label: &'static str,
+    provider_placeholder: &'static str,
+    name_label: &'static str,
+    name_placeholder: &'static str,
+    relay_label: &'static str,
+    relay_placeholder: &'static str,
+    token_label: &'static str,
+    token_placeholder: &'static str,
+    secret_label: &'static str,
+    secret_placeholder: &'static str,
+    verify_label: &'static str,
+    verify_placeholder: &'static str,
+    save: &'static str,
+    vault_heading: &'static str,
+    vault_body: &'static str,
+}
+
+impl AccountsCopy {
+    const EN: Self = Self {
+        title: "Accounts",
+        heading: "Linked accounts",
+        empty_heading: "Nothing linked",
+        empty_body: "Create the first account on this device with the relay URL and the deployment's bootstrap token, or join an account another device already created.",
+        add_heading: "Add or update an account",
+        channel_label: "Channel",
+        provider_label: "Provider account id",
+        provider_placeholder: "phone number id, Page id, bot id...",
+        name_label: "Name on this device",
+        name_placeholder: "Work WhatsApp",
+        relay_label: "Relay URL",
+        relay_placeholder: "https://relay.example.workers.dev",
+        token_label: "Bootstrap token or provider token",
+        token_placeholder: "stored sealed in the vault",
+        secret_label: "App secret (Meta channels)",
+        secret_placeholder: "only used to verify webhooks",
+        verify_label: "Webhook verify token",
+        verify_placeholder: "the string you gave the provider",
+        save: "Save account",
+        vault_heading: "Where the tokens live",
+        vault_body: "Provider tokens stay on the device, sealed in the app vault. The relay only holds the account key it needs to seal incoming events, so sending goes straight from here to the provider.",
+    };
+
+    const AR: Self = Self {
+        title: "الحسابات",
+        heading: "الحسابات المربوطة",
+        empty_heading: "مفيش حساب مربوط",
+        empty_body: "اعمل أول حساب على الجهاز ده برابط السيرفر وتوكن التشغيل، أو انضم لحساب جهاز تاني عمله قبل كده.",
+        add_heading: "ضيف حساب أو حدّثه",
+        channel_label: "القناة",
+        provider_label: "معرّف الحساب عند المزوّد",
+        provider_placeholder: "رقم الموبايل، أو معرّف الصفحة، أو معرّف البوت...",
+        name_label: "الاسم على الجهاز ده",
+        name_placeholder: "واتساب الشغل",
+        relay_label: "رابط السيرفر",
+        relay_placeholder: "https://relay.example.workers.dev",
+        token_label: "توكن التشغيل أو توكن المزوّد",
+        token_placeholder: "متخزّن مقفول في الخزنة",
+        secret_label: "سر التطبيق (قنوات ميتا)",
+        secret_placeholder: "بيتستخدم بس للتحقق من الويب هوك",
+        verify_label: "توكن التحقق من الويب هوك",
+        verify_placeholder: "النص اللي ادّيته للمزوّد",
+        save: "احفظ الحساب",
+        vault_heading: "التوكنات بتتخزن فين",
+        vault_body: "توكنات المزوّد بتفضل على الجهاز، مقفولة في خزنة التطبيق. السيرفر بيشيل بس مفتاح الحساب اللي بيحتاجه يقفل بيه الرسايل اللي داخلة، فالإرسال بيروح من هنا للمزوّد على طول.",
+    };
+}
+
 /// Start the app: open the state, build the window, wire the callbacks.
 pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(Mutex::new(AppState::boot(&data_dir)?));
@@ -319,6 +422,14 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             refresh_messages(&ui, &state);
             refresh(&ui, &state);
             ui.set_screen(1);
+        }
+    }
+    // The review render can open any screen directly: 2 accounts, 3 pairing, 4 settings,
+    // 5 devices. Same idea as SEED_THREAD above, and the only way to photograph the accounts
+    // screen without a phone and a finger.
+    if let Ok(screen) = std::env::var("SEED_SCREEN") {
+        if let Ok(screen) = screen.trim().parse::<i32>() {
+            ui.set_screen(screen);
         }
     }
     crate::keyboard::start(ui.as_weak());
@@ -968,6 +1079,29 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    // What this device calls itself, and what the window actually came up as. Both go to the log
+    // once: a phone's own numbers end the guessing about widths.
+    crate::keyboard::log_device();
+    {
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    let size = ui.window().size();
+                    let scale = ui.window().scale_factor();
+                    eprintln!(
+                        "window: {:.0}x{:.0} dp ({}x{} px, scale {:.2})",
+                        size.width as f32 / scale,
+                        size.height as f32 / scale,
+                        size.width,
+                        size.height,
+                        scale
+                    );
+                }
+            });
+        });
+    }
     ui.run()?;
     Ok(())
 }

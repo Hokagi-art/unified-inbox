@@ -5,7 +5,7 @@
 // as minimums rather than fixed widths and heights, and a two-way binding (`<=>`) is what connects
 // a form field to the property Rust reads.
 
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme, TokenButton, ChannelChip } from "theme.slint";
 
 // The two bundled Arabic faces. Noto Naskh is the reading face (previews, message text,
@@ -95,6 +95,8 @@ component FormField inherits Rectangle {
     in property <string> label;
     in property <string> placeholder;
     in property <bool> secret: false;
+    /// Label and typed text follow the interface language: right-aligned in Arabic.
+    in property <bool> rtl: false;
     in-out property <string> value <=> input.text;
 
     background: transparent;
@@ -106,22 +108,43 @@ component FormField inherits Rectangle {
             text: root.label;
             color: Theme.on_surface_variant;
             font-size: Theme.font-label;
+            horizontal-alignment: root.rtl ? right : left;
         }
         Rectangle {
             min-height: 44px;
             border-radius: Theme.radius-sm;
             background: Theme.surface_variant;
             border-width: 1px;
-            border-color: Theme.outline;
-            input := LineEdit {
+            border-color: input.has-focus ? Theme.primary : Theme.outline;
+            // A plain TextInput with the hint drawn behind it, the same way the search field does
+            // it: the stock LineEdit takes its colours from the system palette, and its hint came
+            // out almost invisible on this field in both themes.
+            if root.value == "" : Text {
                 x: Theme.space-sm;
-                y: Theme.space-xs;
+                y: 0px;
                 width: parent.width - 2 * Theme.space-sm;
-                height: parent.height - 2 * Theme.space-xs;
-                text: "";
-                placeholder-text: root.placeholder;
-                input-type: root.secret ? password : text;
+                height: parent.height;
+                text: root.placeholder;
+                color: Theme.on_surface_variant;
                 font-size: Theme.font-body;
+                font-family: Theme.font-text-family;
+                vertical-alignment: center;
+                horizontal-alignment: root.rtl ? right : left;
+                overflow: elide;
+            }
+            input := TextInput {
+                x: Theme.space-sm;
+                y: 0px;
+                width: parent.width - 2 * Theme.space-sm;
+                height: parent.height;
+                text: "";
+                input-type: root.secret ? password : text;
+                single-line: true;
+                font-size: Theme.font-body;
+                font-family: Theme.font-text-family;
+                color: Theme.on_surface;
+                vertical-alignment: center;
+                horizontal-alignment: root.rtl ? right : left;
             }
         }
     }
@@ -131,6 +154,8 @@ component FormField inherits Rectangle {
 component Note inherits Rectangle {
     in property <string> heading;
     in property <string> body;
+    /// Text follows the interface language: right-aligned in Arabic.
+    in property <bool> rtl: false;
 
     background: Theme.surface;
     border-radius: Theme.radius-md;
@@ -147,12 +172,14 @@ component Note inherits Rectangle {
             text: root.heading;
             color: Theme.on_surface;
             font-weight: 600;
+            horizontal-alignment: root.rtl ? right : left;
         }
         Text {
             text: root.body;
             color: Theme.on_surface_variant;
             font-size: Theme.font-label;
             wrap: word-wrap;
+            horizontal-alignment: root.rtl ? right : left;
         }
     }
 }
@@ -503,10 +530,10 @@ export component AppWindow inherits Window {
 
     title: "unified-inbox";
     background: Theme.background;
-    // A floor on the window size. On the phone the screen decides; on a desktop render the window
-    // otherwise shrinks to the content's preferred height once a layout stacks from the top.
-    min-width: 360px;
-    min-height: 640px;
+    // No floor on the window size, deliberately. A 360px floor was wider than the phone can show:
+    // on his device the window laid out at 360 in a 332 point screen, and the overflow was clipped
+    // at both edges ("nked accounts", the Telegram chip cut off on the right). The window's own
+    // size is the only authority; the preferred size below is a hint a real screen overrides.
     default-font-size: Theme.font-body;
     preferred-width: 400px;
     preferred-height: 800px;
@@ -616,10 +643,36 @@ export component AppWindow inherits Window {
     in-out property <string> pairing-manage: "Manage devices";
     // The tab on the accounts, pairing and settings headers: it goes back to the inbox, so it is
     // labelled for the action. The second one opens pairing, and only shows on accounts.
+    // Every string on the accounts screen, set from Rust so the screen follows the interface
+    // language like the rest of the app does.
+    in-out property <string> accounts-title: "Accounts";
+    in-out property <string> accounts-heading: "Linked accounts";
+    in-out property <string> accounts-empty-heading: "Nothing linked";
+    in-out property <string> accounts-empty-body: "Create the first account on this device with the relay URL and the deployment's bootstrap token, or join an account another device already created.";
+    in-out property <string> accounts-add-heading: "Add or update an account";
+    in-out property <string> accounts-channel-label: "Channel";
+    in-out property <string> form-provider-label: "Provider account id";
+    in-out property <string> form-provider-placeholder: "phone number id, Page id, bot id...";
+    in-out property <string> form-name-label: "Name on this device";
+    in-out property <string> form-name-placeholder: "Work WhatsApp";
+    in-out property <string> form-relay-label: "Relay URL";
+    in-out property <string> form-relay-placeholder: "https://relay.example.workers.dev";
+    in-out property <string> form-token-label: "Bootstrap token or provider token";
+    in-out property <string> form-token-placeholder: "stored sealed in the vault";
+    in-out property <string> form-secret-label: "App secret (Meta channels)";
+    in-out property <string> form-secret-placeholder: "only used to verify webhooks";
+    in-out property <string> form-verify-label: "Webhook verify token";
+    in-out property <string> form-verify-placeholder: "the string you gave the provider";
+    in-out property <string> accounts-save: "Save account";
+    in-out property <string> accounts-vault-heading: "Where the tokens live";
+    in-out property <string> accounts-vault-body: "Provider tokens stay on the device, sealed in the app vault. The relay only holds the account key it needs to seal incoming events, so sending goes straight from here to the provider.";
     in-out property <string> tab-inbox: "Back";
     in-out property <string> tab-pair: "Pair";
     in-out property <image> pairing-qr;
     in-out property <string> claim-payload: "";
+    // The composer's hint and its button, set from Rust like the rest of the interface copy.
+    in-out property <string> draft-placeholder: "Message";
+    in-out property <string> send-label: "Send";
 
     callback open-thread(string);
     callback select-folder(string);
@@ -667,7 +720,7 @@ export component AppWindow inherits Window {
                 if root.screen != 0 :
                     Text {
                         text: root.screen == 1 ? root.thread-title
-                            : root.screen == 2 ? "Accounts"
+                            : root.screen == 2 ? root.accounts-title
                             : root.screen == 3 ? root.pairing-title
                             : root.screen == 4 ? "Settings"
                             : "Devices";
@@ -1530,19 +1583,38 @@ export component AppWindow inherits Window {
                             background: Theme.surface_variant;
                             border-width: 1px;
                             border-color: Theme.outline;
-                            LineEdit {
+                            // Same reason as FormField: the stock LineEdit's palette drew a light
+                            // grey box inside a dark composer. The hint is drawn here.
+                            if root.draft == "" : Text {
                                 x: Theme.space-sm;
-                                y: Theme.space-xs;
+                                y: 0px;
                                 width: parent.width - 2 * Theme.space-sm;
-                                height: parent.height - 2 * Theme.space-xs;
-                                text <=> root.draft;
-                                placeholder-text: "Message";
+                                height: parent.height;
+                                text: root.draft-placeholder;
+                                color: Theme.on_surface_variant;
                                 font-size: Theme.font-body;
+                                font-family: Theme.font-text-family;
+                                vertical-alignment: center;
+                                horizontal-alignment: root.rtl ? right : left;
+                                overflow: elide;
+                            }
+                            TextInput {
+                                x: Theme.space-sm;
+                                y: 0px;
+                                width: parent.width - 2 * Theme.space-sm;
+                                height: parent.height;
+                                text <=> root.draft;
+                                single-line: true;
+                                font-size: Theme.font-body;
+                                font-family: Theme.font-text-family;
+                                color: Theme.on_surface;
+                                vertical-alignment: center;
+                                horizontal-alignment: root.rtl ? right : left;
                             }
                         }
 
                         TokenButton {
-                            label: "Send";
+                            label: root.send-label;
                             filled: true;
                             vertical-stretch: 0;
                             min-height: 40px;
@@ -1569,17 +1641,19 @@ export component AppWindow inherits Window {
                             padding-bottom: Theme.space-md;
 
                             Text {
-                                text: "Linked accounts";
+                                text: root.accounts-heading;
                                 color: Theme.on_surface;
                                 font-size: Theme.font-title;
                                 font-weight: 600;
+                                horizontal-alignment: root.rtl ? right : left;
                             }
 
                             if root.accounts.length == 0 :
                                 HorizontalLayout {
                                     Note {
-                                        heading: "Nothing linked";
-                                        body: "Create the first account on this device with the relay URL and the deployment's bootstrap token, or join an account another device already created.";
+                                        heading: root.accounts-empty-heading;
+                                        body: root.accounts-empty-body;
+                                        rtl: root.rtl;
                                     }
                                 }
 
@@ -1620,16 +1694,18 @@ export component AppWindow inherits Window {
                             }
 
                             Text {
-                                text: "Add or update an account";
+                                text: root.accounts-add-heading;
                                 color: Theme.on_surface;
                                 font-size: Theme.font-title;
                                 font-weight: 600;
+                                horizontal-alignment: root.rtl ? right : left;
                             }
 
                             Text {
-                                text: "Channel";
+                                text: root.accounts-channel-label;
                                 color: Theme.on_surface_variant;
                                 font-size: Theme.font-label;
+                                horizontal-alignment: root.rtl ? right : left;
                             }
 
                             HorizontalLayout {
@@ -1662,47 +1738,54 @@ export component AppWindow inherits Window {
                             }
 
                             FormField {
-                                label: "Provider account id";
-                                placeholder: "phone number id, Page id, bot id...";
+                                label: root.form-provider-label;
+                                placeholder: root.form-provider-placeholder;
+                                rtl: root.rtl;
                                 value <=> root.form-external-id;
                             }
                             FormField {
-                                label: "Name on this device";
-                                placeholder: "Work WhatsApp";
+                                label: root.form-name-label;
+                                placeholder: root.form-name-placeholder;
+                                rtl: root.rtl;
                                 value <=> root.form-label;
                             }
                             FormField {
-                                label: "Relay URL";
-                                placeholder: "https://relay.example.workers.dev";
+                                label: root.form-relay-label;
+                                placeholder: root.form-relay-placeholder;
+                                rtl: root.rtl;
                                 value <=> root.form-relay-url;
                             }
                             FormField {
-                                label: "Bootstrap token or provider token";
-                                placeholder: "stored sealed in the vault";
+                                label: root.form-token-label;
+                                placeholder: root.form-token-placeholder;
+                                rtl: root.rtl;
                                 secret: true;
                                 value <=> root.form-token;
                             }
                             FormField {
-                                label: "App secret (Meta channels)";
-                                placeholder: "only used to verify webhooks";
+                                label: root.form-secret-label;
+                                placeholder: root.form-secret-placeholder;
+                                rtl: root.rtl;
                                 secret: true;
                                 value <=> root.form-secret;
                             }
                             FormField {
-                                label: "Webhook verify token";
-                                placeholder: "the string you gave the provider";
+                                label: root.form-verify-label;
+                                placeholder: root.form-verify-placeholder;
+                                rtl: root.rtl;
                                 value <=> root.form-verify;
                             }
 
                             TokenButton {
-                                label: "Save account";
+                                label: root.accounts-save;
                                 filled: true;
                                 clicked => { root.add-account(); }
                             }
 
                             Note {
-                                heading: "Where the tokens live";
-                                body: "Provider tokens stay on the device, sealed in the app vault. The relay only holds the account key it needs to seal incoming events, so sending goes straight from here to the provider.";
+                                heading: root.accounts-vault-heading;
+                                body: root.accounts-vault-body;
+                                rtl: root.rtl;
                             }
                         }
                     }
@@ -1777,6 +1860,7 @@ export component AppWindow inherits Window {
                             Note {
                                 heading: root.pairing-note-heading;
                                 body: root.pairing-note-body;
+                                rtl: root.rtl;
                             }
 
                             Text {
@@ -1789,6 +1873,7 @@ export component AppWindow inherits Window {
                             FormField {
                                 label: root.pairing-join-label;
                                 placeholder: root.pairing-join-placeholder;
+                                rtl: root.rtl;
                                 value <=> root.claim-payload;
                             }
 

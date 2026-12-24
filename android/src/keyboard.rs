@@ -41,10 +41,84 @@ pub fn start(ui: slint::Weak<crate::AppWindow>) {
 #[cfg(not(target_os = "android"))]
 pub fn start(_ui: slint::Weak<crate::AppWindow>) {}
 
-/// How often the insets are read. A change is only pushed to the UI when the height differs, so a
-/// closed keyboard costs one JNI call and no repaint.
+/// Say what this device actually is, once, at startup: the panel in pixels, its density, the size
+/// in points, and the locale.
+///
+/// Tonight every layout decision was made by guessing these from a screenshot: the phone was
+/// called 332 points wide when it is 375. One logcat line settles it instead.
 #[cfg(target_os = "android")]
-const POLL: std::time::Duration = std::time::Duration::from_millis(150);
+#[allow(unsafe_code)]
+pub fn log_device() {
+    let Some(app) = ACTIVITY.get().cloned() else {
+        return;
+    };
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }) else {
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else {
+        return;
+    };
+    // SAFETY: the activity outlives this call; it is owned by the Android runtime.
+    let activity =
+        unsafe { jni::objects::JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+    let mut line = String::from("device:");
+
+    if let Ok(res) = env
+        .call_method(&activity, "getResources", "()Landroid/content/res/Resources;", &[])
+        .and_then(|value| value.l())
+    {
+        if let Ok(metrics) = env
+            .call_method(&res, "getDisplayMetrics", "()Landroid/util/DisplayMetrics;", &[])
+            .and_then(|value| value.l())
+        {
+            let density = env.get_field(&metrics, "density", "F").ok().and_then(|v| v.f().ok());
+            let pixels_w = env.get_field(&metrics, "widthPixels", "I").ok().and_then(|v| v.i().ok());
+            let pixels_h = env.get_field(&metrics, "heightPixels", "I").ok().and_then(|v| v.i().ok());
+            if let (Some(density), Some(w), Some(h)) = (density, pixels_w, pixels_h) {
+                line.push_str(&format!(
+                    " {}x{} px, density {density:.2}, {:.0}x{:.0} dp",
+                    w,
+                    h,
+                    w as f32 / density,
+                    h as f32 / density
+                ));
+            }
+        }
+    }
+    if let Ok(locale) = env
+        .call_static_method("java/util/Locale", "getDefault", "()Ljava/util/Locale;", &[])
+        .and_then(|value| value.l())
+    {
+        if let Ok(tag) = env
+            .call_method(&locale, "toLanguageTag", "()Ljava/lang/String;", &[])
+            .and_then(|value| value.l())
+        {
+            if let Ok(text) = env.get_string((&tag).into()) {
+                line.push_str(&format!(", locale {}", text.to_string_lossy()));
+            }
+        }
+    }
+    // A pending exception would abort the process on the next JNI call; nothing here is worth
+    // that, so it is cleared and the line goes out with whatever was readable.
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    eprintln!("{line}");
+}
+
+/// Nothing to log off Android: the desktop render already knows its window size.
+#[cfg(not(target_os = "android"))]
+pub fn log_device() {}
+
+/// How often the insets are read. A change is only pushed to the UI when the height differs, so a
+/// closed keyboard costs three JNI calls and no repaint.
+///
+/// This is a poll because there is no listener to hook: `View.setOnApplyWindowInsetsListener`
+/// takes a Java object implementing the interface, and this app has no Java of its own. 250 ms is
+/// four reads a second of a value that changes when the keyboard animates, which is nothing next
+/// to a frame, and it is no longer the 150 ms exception-per-tick that filled his logcat.
+#[cfg(target_os = "android")]
+const POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]
@@ -109,6 +183,39 @@ fn describe_and_clear(env: &mut jni::JNIEnv, what: &str, error: &jni::errors::Er
     eprintln!("jni: {what} failed: {error}");
 }
 
+/// The activity's decor view, resolved once and then reused.
+///
+/// `getWindow()` and `getDecorView()` are two JNI calls that always answer the same object for the
+/// life of the activity, so they are made once rather than four times a second.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+fn decor_view(
+    env: &mut jni::JNIEnv,
+    activity: &jni::objects::JObject,
+) -> Result<jni::objects::JObject<'static>, jni::errors::Error> {
+    static DECOR: std::sync::OnceLock<jni::objects::GlobalRef> = std::sync::OnceLock::new();
+    if let Some(decor) = DECOR.get() {
+        // SAFETY: a GlobalRef is valid on any thread and is never dropped here.
+        return Ok(unsafe { jni::objects::JObject::from_raw(decor.as_obj().as_raw()) });
+    }
+    let window = env
+        .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
+        .l()?;
+    if window.is_null() {
+        return Err(jni::errors::Error::NullPtr("Activity.getWindow returned null"));
+    }
+    let decor = env
+        .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
+        .l()?;
+    if decor.is_null() {
+        return Err(jni::errors::Error::NullPtr("Window.getDecorView returned null"));
+    }
+    let global = env.new_global_ref(&decor)?;
+    let _ = DECOR.set(global);
+    // SAFETY: as above; the reference outlives this call.
+    Ok(unsafe { jni::objects::JObject::from_raw(decor.as_raw()) })
+}
+
 /// The IME's height in pixels, or `None` when the activity cannot be read right now.
 ///
 /// Every call below goes through `jni_try!`. A missing method or field is a degraded layout, never
@@ -144,51 +251,28 @@ macro_rules! jni_try {
         return Some(0);
     }
 
-    // The insets hang off the Window, not the Activity. `Activity.getRootWindowInsets` does not
-    // exist, and calling it by name is what aborted the process on his phone.
-    let window = jni_try!(
+    // `getRootWindowInsets` lives on View. It is not on Window, and it is not on the Activity:
+    // calling either by that name is a NoSuchMethodError, and on his phone it was one exception
+    // per poll, 1280 of them in three and a half minutes. Only the decor view is asked, once.
+    let decor = jni_try!(
         env,
-        "Activity.getWindow",
-        env.call_method(activity, "getWindow", "()Landroid/view/Window;", &[])
-    )
-    .l()
-    .unwrap_or_else(|_| jni::objects::JObject::null());
-    if window.is_null() {
-        eprintln!("jni: Activity.getWindow returned null, no keyboard inset");
+        "Activity.getWindow().getDecorView()",
+        decor_view(env, activity)
+    );
+    let Some(decor) = decor else {
         return Some(0);
-    }
+    };
 
     let insets = jni_try!(
         env,
-        "Window.getRootWindowInsets",
-        env.call_method(&window, "getRootWindowInsets", "()Landroid/view/WindowInsets;", &[])
+        "View.getRootWindowInsets",
+        env.call_method(&decor, "getRootWindowInsets", "()Landroid/view/WindowInsets;", &[])
     )
     .l()
     .unwrap_or_else(|_| jni::objects::JObject::null());
-
-    // Some devices answer null from the Window; the decor view is the documented fallback.
-    let insets = if insets.is_null() {
-        let decor = jni_try!(
-            env,
-            "Window.getDecorView",
-            env.call_method(&window, "getDecorView", "()Landroid/view/View;", &[])
-        )
-        .l()
-        .unwrap_or_else(|_| jni::objects::JObject::null());
-        if decor.is_null() {
-            return Some(0);
-        }
-        jni_try!(
-            env,
-            "View.getRootWindowInsets",
-            env.call_method(&decor, "getRootWindowInsets", "()Landroid/view/WindowInsets;", &[])
-        )
-        .l()
-        .unwrap_or_else(|_| jni::objects::JObject::null())
-    } else {
-        insets
-    };
     if insets.is_null() {
+        // Null here means the view is not attached to a window yet, which is a layout that is
+        // still coming rather than an error: the next poll reads it.
         return Some(0);
     }
 
