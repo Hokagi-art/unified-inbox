@@ -327,6 +327,58 @@ impl StoredMessage {
     }
 }
 
+/// A page of messages.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SyncResponse {
+    /// Messages after the cursor, oldest first.
+    pub messages: Vec<StoredMessage>,
+    /// The highest sequence in this page, or the cursor if nothing came back.
+    pub next_seq: u64,
+    /// True when more messages are waiting.
+    pub has_more: bool,
+}
+
+impl SyncResponse {
+    /// The cursor to store after this page.
+    pub fn cursor(&self, account: AccountId) -> SyncCursor {
+        SyncCursor {
+            version: SyncCursor::VERSION,
+            account_id: account,
+            seq: self.next_seq,
+            updated_at: Some(Utc::now()),
+        }
+    }
+}
+
+/// One device linked to an account, as the relay reports it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceInfo {
+    /// Relay issued id.
+    pub device_id: DeviceId,
+    /// User visible label.
+    pub label: String,
+    /// Platform.
+    pub platform: DevicePlatform,
+    /// Highest sequence this device has acknowledged.
+    pub last_seq: u64,
+    /// Last time it called the relay.
+    pub last_seen_at: Option<DateTime<Utc>>,
+    /// Revoked devices keep their local copy but receive nothing new.
+    pub revoked: bool,
+    /// Key version the device holds.
+    pub key_version: u32,
+}
+
+/// The account key sealed for one device, after a rotation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KeyEnvelope {
+    /// The new active key version.
+    pub key_version: u32,
+    /// The key, sealed under a key derived from the device's own token.
+    pub sealed_key: SealedEnvelope,
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -487,55 +539,4 @@ mod tests {
         let _ = MessageId::new("unused");
         let _ = Direction::Inbound;
     }
-}
-
-/// A page of messages.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SyncResponse {
-    /// Messages after the cursor, oldest first.
-    pub messages: Vec<StoredMessage>,
-    /// The highest sequence in this page, or the cursor if nothing came back.
-    pub next_seq: u64,
-    /// True when more messages are waiting.
-    pub has_more: bool,
-}
-
-impl SyncResponse {
-    /// The cursor to store after this page.
-    pub fn cursor(&self, account: AccountId) -> SyncCursor {
-        SyncCursor {
-            version: SyncCursor::VERSION,
-            account_id: account,
-            seq: self.next_seq,
-            updated_at: Some(Utc::now()),
-        }
-    }
-}
-
-/// One device linked to an account, as the relay reports it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DeviceInfo {
-    /// Relay issued id.
-    pub device_id: DeviceId,
-    /// User visible label.
-    pub label: String,
-    /// Platform.
-    pub platform: DevicePlatform,
-    /// Highest sequence this device has acknowledged.
-    pub last_seq: u64,
-    /// Last time it called the relay.
-    pub last_seen_at: Option<DateTime<Utc>>,
-    /// Revoked devices keep their local copy but receive nothing new.
-    pub revoked: bool,
-    /// Key version the device holds.
-    pub key_version: u32,
-}
-
-/// The account key sealed for one device, after a rotation.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct KeyEnvelope {
-    /// The new active key version.
-    pub key_version: u32,
-    /// The key, sealed under a key derived from the device's own token.
-    pub sealed_key: SealedEnvelope,
 }
