@@ -66,10 +66,22 @@ set -o pipefail
 # The build targets API 37, which the public repository does not carry yet; the
 # canary channel names the package android-37.0 and the Gradle plugin looks for
 # android-37, so the directory and its package.xml are renamed to match.
-if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+if [ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" ]; then
   "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 "platforms;android-37.0" "build-tools;37.0.0"
-  cp -r "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
-  sed -i 's#platforms;android-37.0#platforms;android-37#g' "$ANDROID_HOME/platforms/android-37/package.xml"
+  # Whatever the canary channel called it this time, it has to end up at the name the Gradle
+  # plugin looks for, with a package.xml that agrees.
+  src="$(ls -d "$ANDROID_HOME"/platforms/android-37* 2>/dev/null | grep -v '/android-37$' | head -1)"
+  if [ -n "$src" ]; then
+    rm -rf "$ANDROID_HOME/platforms/android-37"
+    cp -r "$src" "$ANDROID_HOME/platforms/android-37"
+    sed -i 's#platforms;android-37[^"<]*#platforms;android-37#g' "$ANDROID_HOME/platforms/android-37/package.xml"
+  fi
+fi
+# Fail here, with the directory listing, rather than in Gradle with "Failed to find target".
+if [ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" ]; then
+  echo "error: platforms/android-37 has no android.jar; what is installed:" >&2
+  ls -la "$ANDROID_HOME/platforms" >&2
+  exit 1
 fi
 
 # --- Rust Android target ------------------------------------------------------
