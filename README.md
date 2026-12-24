@@ -10,19 +10,20 @@ The project is MIT licensed and built so a new channel is a new crate plus one r
 line. Nothing in `core` knows about Meta, TikTok, or Telegram.
 
 **Status: milestone 2.** Milestone 1 (core, channel adapters, crypto, storage, relay, docs) is
-compiled and tested on a real toolchain: 148 Rust tests pass, `clippy -D warnings` is clean, and the
-relay passes 31 tests after `npm run build`. Milestone 2, the Android app, is written in Rust with
-Slint and **builds in GitHub Actions**: the CI job produces a signed release APK and attaches it to
-the version tag. It has not been installed on a device or an emulator yet. See
+compiled and tested on a real toolchain: the Rust workspace tests pass, `clippy -D warnings` is
+clean, and the relay passes 77 tests after `npm run build`. Milestone 2, the Android app, is written
+in Rust with Slint and **builds in GitLab CI**: the pipeline produces a release APK as an artifact.
+It has not been installed on a device or an emulator yet. See
 [Verification status](#verification-status).
 
-The app runs on **Android 8.0 (API 26) and newer, and targets Android 16 (API 36)**: `minSdk 26`,
-`targetSdk 36`, `compileSdk 36` in `android/app/build.gradle.kts`.
+The app runs on **Android 7.0 (API 24) and newer**: `minSdk 24` and `targetSdk 37` in
+`android/app/build.gradle.kts`.
 
-Android 17 (API 37) is the intended target, and the build is one line away from it, but the platform
-is not published in the Android SDK repository yet: `sdkmanager "platforms;android-37"` answers
-`Warning: Failed to find package 'platforms;android-37'`. Google Play requires an API 36 target
-today, so 36 is what ships until 37 is available.
+The target is Android 17 (API 37), but the platform only ships from the SDK's canary channel as
+`platforms;android-37.0`, and the Android Gradle Plugin cannot resolve the decimal version it
+declares. CI therefore compiles against the stable `android-36` platform with
+`-Punifiedinbox.compileSdk=36` and keeps the target at 37. The whole story is in
+[docs/android-build.md](docs/android-build.md).
 
 ## Read this first: it is not end to end encrypted
 
@@ -130,6 +131,36 @@ npx wrangler dev
 `docs/local-development.md` covers the local relay loop, including how to post a signed
 webhook without a Meta app.
 
+## Building it
+
+One Android app (Rust, Slint), a Rust core with one crate per channel, a small relay that runs on
+Cloudflare Workers, and an agent node that turns incoming messages into drafts with a local model.
+The relay is the only piece that sees provider webhooks; the account key it holds is what seals
+message bodies before they are stored.
+
+**CI is GitLab** (`.gitlab-ci.yml`), five jobs: `rust` (fmt, clippy with `-D warnings`, workspace
+tests), `design-tokens`, `worker` (relay build and its Node test suite), `windows-runner` (cross-
+builds `agent-runner.exe` with mingw and a static CRT, so nobody has to install Rust on Windows),
+and `android-apk` (the release APK, via `ci/gitlab-build-apk.sh`). A green pipeline on
+`fix/data-correctness` produces both binaries as artifacts.
+
+The Android build has one divergence worth knowing before you touch it: the app **targets API 37**
+but CI **compiles against API 36**, because the canary platform declares its level as `37.0` and the
+Android Gradle Plugin cannot resolve that. The build reads `-Punifiedinbox.compileSdk` for both
+values. Also: Gradle packages a prebuilt library from `android/app/src/main/jniLibs/` and does not
+compile the Rust crate, so a stale copy there produces a successful build of the wrong app. Both
+traps, the exact toolchain, and how to verify a package are in
+[docs/android-build.md](docs/android-build.md).
+
+Setting up the assistant on a Windows machine, in Egyptian Arabic, step by step:
+[docs/setup-guide-ar.md](docs/setup-guide-ar.md). It uses the sample knowledge base at
+`kb-sample.csv` (three products, for a first run) and the `agent-runner.exe` from the CI artifacts.
+
+**Credentials never go in this repository.** Provider tokens live in the app's sealed vault on the
+device; the relay's secrets (`MASTER_KEY`, `BOOTSTRAP_TOKEN`, the Meta and Telegram values) live in
+`.dev.vars` locally and in the deployment's secret store, never in a committed file. `.dev.vars` and
+`agent.env` are gitignored. If you are about to paste a token into a file that git tracks, stop.
+
 ## Verification status
 
 Honest accounting of what has actually been run:
@@ -139,7 +170,7 @@ Honest accounting of what has actually been run:
 | `relay/` TypeScript | Typechecked with `tsc`, unit tested with `node --test` against a real SQLite database through a small D1 shim |
 | `relay/migrations/0001_init.sql` | Applied to SQLite and exercised by the tests |
 | Rust workspace | Compiled and tested on rustc 1.100.1: 148 tests pass, `cargo fmt --check` and `clippy --all-targets -D warnings` clean |
-| Android app | **Builds in CI.** The GitHub Actions job compiles the Rust for three ABIs with cargo-ndk at API 26, packages it with Gradle and R8, signs it, and attaches the APK to the `v*` tag release. It has **not** been installed or launched on a device or emulator |
+| Android app | **Builds in CI.** The GitLab job compiles the Rust library for arm64 with the NDK's own clang, packages it with Gradle and R8, and publishes the APK as a job artifact. It has **not** been installed or launched on a device or emulator |
 | Real provider calls | None. No Meta, TikTok, or Telegram credentials were used, and no live endpoint was called |
 
 ## Publishing to Google Play

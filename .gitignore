@@ -37,3 +37,6 @@ android/build/
 *.swp
 /android/target/
 /android/build/
+
+# Written by `agent-runner --pair`: account id, device token and the account key. Never commit it.
+agent.env
