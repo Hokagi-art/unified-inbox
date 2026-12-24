@@ -54,7 +54,11 @@ if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
   rm -f "$TC/cmdline-tools.zip"
 fi
 SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
+# `yes` gets SIGPIPE the moment sdkmanager has read enough, and with pipefail on that turns into
+# exit 141 for the whole job. It is expected here, so it is tolerated on this line only.
+set +o pipefail
+yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null || true
+set -o pipefail
 "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
   "platform-tools" "platforms;$PLATFORM" "build-tools;$BUILD_TOOLS" \
   "ndk;$NDK_VERSION"
