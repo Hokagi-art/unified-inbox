@@ -11,6 +11,7 @@ const MIGRATIONS = [
   'migrations/0004_replies.sql',
   'migrations/0005_drafts.sql',
   'migrations/0006_poll_state.sql',
+  'migrations/0007_draft_envelopes.sql',
 ];
 
 /** A Worker environment backed by an in-memory database. */

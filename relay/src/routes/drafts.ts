@@ -62,16 +62,27 @@ export async function createDraftRoute(
   if (!REPLY_KINDS.includes(replyKind)) {
     return errorResponse(400, 'bad_reply_kind', `reply_kind must be one of ${REPLY_KINDS.join(', ')}`);
   }
-  const body = bounded(payload, 'body', 20000);
+  // The reply itself arrives sealed. The relay never sees the words: it stores the envelope and
+  // hands it back to a device that holds the account key, which is the same rule messages follow.
+  const envelope = asRecord(payload.envelope);
+  const envelopeOk =
+    envelope !== null &&
+    typeof envelope.ciphertext === 'string' &&
+    typeof envelope.nonce === 'string' &&
+    Number.isInteger(envelope.key_version);
+  if (!envelopeOk) {
+    return errorResponse(400, 'bad_envelope', 'envelope must carry nonce, ciphertext and key_version');
+  }
+  const keyVersion = Math.trunc(Number(envelope!.key_version));
   const modelId = bounded(payload, 'model_id');
   const modelSha = bounded(payload, 'model_sha256', 128);
   const promptVersion = bounded(payload, 'prompt_version', 64);
   const kbVersion = bounded(payload, 'kb_version', 64);
-  if (!body || !modelId || !modelSha || !promptVersion || !kbVersion) {
+  if (!modelId || !modelSha || !promptVersion || !kbVersion) {
     return errorResponse(
       400,
       'bad_body',
-      'body, model_id, model_sha256, prompt_version and kb_version are required',
+      'model_id, model_sha256, prompt_version and kb_version are required',
     );
   }
 
@@ -86,7 +97,10 @@ export async function createDraftRoute(
     reply_to_seq: replyToSeq,
     status: 'pending_approval',
     reply_kind: replyKind,
-    body,
+    // The column stays for the migration's sake and is written empty: nothing readable is stored.
+    body: '',
+    envelope: JSON.stringify(envelope),
+    key_version: keyVersion,
     model_id: modelId,
     model_sha256: modelSha,
     prompt_version: promptVersion,
@@ -137,7 +151,8 @@ export async function listDraftsRoute(
       reply_to_seq: row.reply_to_seq,
       status: row.status,
       reply_kind: row.reply_kind,
-      body: row.body,
+      envelope: JSON.parse(row.envelope ?? '{}'),
+      key_version: row.key_version,
       model_id: row.model_id,
       model_sha256: row.model_sha256,
       prompt_version: row.prompt_version,

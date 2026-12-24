@@ -111,6 +111,14 @@ impl AppState {
             }
         }
 
+        // A draft is marked approved before its send starts, so a double tap cannot send twice.
+        // The other side of that: if the app dies mid-send, the row would sit approved and unsent
+        // for ever. On boot, anything still approved goes back to pending, where a person can see
+        // it and decide again. Sends are recorded as sent when they succeed, so nothing is lost.
+        if let Err(error) = store.reopen_stranded_drafts() {
+            eprintln!("could not return stranded drafts to pending: {error}");
+        }
+
         // Read the language before the store moves into the state: the strip's "All" label and the
         // status line are worded from it.
         let rtl = store

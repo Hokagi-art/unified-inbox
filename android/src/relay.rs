@@ -127,6 +127,15 @@ pub async fn sync_account(
             else {
                 continue;
             };
+            // The relay holds only the sealed envelope; the words appear here, on the device that
+            // holds the account key, and nowhere else.
+            let body = match draft.open(&keyring) {
+                Ok(body) => body,
+                Err(error) => {
+                    eprintln!("skipping a draft this device cannot open: {error}");
+                    continue;
+                }
+            };
             let record = unified_storage::DraftRecord {
                 id: draft.id,
                 account_id: account.as_str().to_owned(),
@@ -134,7 +143,7 @@ pub async fn sync_account(
                 thread_id,
                 status: draft.status,
                 reply_kind: draft.reply_kind,
-                body: draft.body,
+                body,
                 model_id: draft.model_id,
                 model_sha256: draft.model_sha256,
                 vision_model: String::new(),

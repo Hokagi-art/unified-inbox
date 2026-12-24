@@ -656,7 +656,11 @@ export interface DraftRow {
   reply_to_seq: number;
   status: string;
   reply_kind: string;
+  /** Always empty now: the words live in `envelope`. Kept for the column's sake. */
   body: string;
+  /** The reply, sealed for the account. The relay cannot read it. */
+  envelope: string;
+  key_version: number;
   model_id: string;
   model_sha256: string;
   prompt_version: string;
@@ -684,9 +688,10 @@ export async function insertDraft(db: D1Database, draft: DraftRow): Promise<bool
     .run();
   const result = await db
     .prepare(
-      `INSERT INTO drafts (id, account_id, reply_to_seq, status, reply_kind, body, model_id,
-                           model_sha256, prompt_version, kb_version, generated_at, expires_at, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+      `INSERT INTO drafts (id, account_id, reply_to_seq, status, reply_kind, body, envelope,
+                           key_version, model_id, model_sha256, prompt_version, kb_version,
+                           generated_at, expires_at, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
        ON CONFLICT (id) DO NOTHING`,
     )
     .bind(
@@ -696,6 +701,8 @@ export async function insertDraft(db: D1Database, draft: DraftRow): Promise<bool
       draft.status,
       draft.reply_kind,
       draft.body,
+      draft.envelope,
+      draft.key_version,
       draft.model_id,
       draft.model_sha256,
       draft.prompt_version,

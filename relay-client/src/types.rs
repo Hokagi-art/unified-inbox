@@ -129,8 +129,11 @@ pub struct Draft {
     pub status: String,
     /// `text`, `media` or `template`.
     pub reply_kind: String,
-    /// The proposed reply, sealed for the account.
-    pub body: String,
+    /// The proposed reply, sealed for the account. The relay stores this and cannot read it; open
+    /// it with [`Draft::open`] on a device that holds the account key.
+    pub envelope: SealedEnvelope,
+    /// Which account key sealed the envelope.
+    pub key_version: u32,
     pub model_id: String,
     pub model_sha256: String,
     pub prompt_version: String,
@@ -139,12 +142,22 @@ pub struct Draft {
     pub expires_at: String,
 }
 
+impl Draft {
+    /// Read the proposed reply on a device that holds the account key.
+    pub fn open(&self, keyring: &unified_crypto::DeviceKeyRing) -> unified_core::Result<String> {
+        let plaintext = keyring.open(crate::client::DRAFT_CONTEXT, &self.envelope)?;
+        Ok(String::from_utf8_lossy(&plaintext).into_owned())
+    }
+}
+
 /// What a device sends when it proposes a draft.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DraftPush {
     pub reply_to_seq: u64,
     pub reply_kind: String,
-    pub body: String,
+    /// The reply, sealed with the account key before it leaves the device that produced it.
+    pub envelope: SealedEnvelope,
+    pub key_version: u32,
     pub model_id: String,
     pub model_sha256: String,
     pub prompt_version: String,
@@ -153,6 +166,42 @@ pub struct DraftPush {
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ttl_seconds: Option<u64>,
+}
+
+impl DraftPush {
+    /// Seal a proposed reply with the account key, ready to push.
+    ///
+    /// The words never leave the device in the clear: the relay only ever holds the envelope, which
+    /// is the same rule a message follows.
+    pub fn for_text(
+        keyring: &unified_crypto::DeviceKeyRing,
+        reply_to_seq: u64,
+        body: &str,
+        provenance: DraftProvenance,
+    ) -> unified_core::Result<Self> {
+        let envelope = keyring.seal(crate::client::DRAFT_CONTEXT, body.as_bytes())?;
+        Ok(Self {
+            reply_to_seq,
+            reply_kind: "text".to_owned(),
+            key_version: envelope.key_version,
+            envelope,
+            model_id: provenance.model_id,
+            model_sha256: provenance.model_sha256,
+            prompt_version: provenance.prompt_version,
+            kb_version: provenance.kb_version,
+            id: None,
+            ttl_seconds: None,
+        })
+    }
+}
+
+/// Which model, prompt and knowledge base produced a draft.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DraftProvenance {
+    pub model_id: String,
+    pub model_sha256: String,
+    pub prompt_version: String,
+    pub kb_version: String,
 }
 
 /// A page of drafts and the cursor to continue from.
@@ -273,6 +322,54 @@ impl StoredMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_sealed_draft_round_trips_and_only_under_its_own_context() {
+        use unified_crypto::{AccountKey, DeviceKeyRing};
+
+        let account_key = AccountKey::generate();
+        let keyring = DeviceKeyRing::with_active_version(account_key.clone(), 3);
+        let words = "أهلاً، المقاس ٢.٢٠ متاح بـ٤٧٠٠٠ جنيه.";
+
+        let push = DraftPush::for_text(
+            &keyring,
+            7,
+            words,
+            DraftProvenance {
+                model_id: "qwen2.5-7b-instruct-q4_k_m".to_owned(),
+                model_sha256: "a".repeat(64),
+                prompt_version: "draft-v1".to_owned(),
+                kb_version: "kb-1".to_owned(),
+            },
+        )
+        .unwrap();
+
+        // What the relay stores, and what a device pulls back, is the envelope: no words in it.
+        assert_eq!(push.key_version, 3);
+        let wire = serde_json::to_string(&push.envelope).unwrap();
+        assert!(!wire.contains("جنيه"));
+
+        let draft = Draft {
+            id: "draft-1".to_owned(),
+            reply_to_seq: 7,
+            status: "pending_approval".to_owned(),
+            reply_kind: "text".to_owned(),
+            envelope: push.envelope.clone(),
+            key_version: 3,
+            model_id: push.model_id.clone(),
+            model_sha256: push.model_sha256.clone(),
+            prompt_version: push.prompt_version.clone(),
+            kb_version: push.kb_version.clone(),
+            generated_at: "2026-12-24T00:00:00Z".to_owned(),
+            expires_at: "2026-12-24T00:15:00Z".to_owned(),
+        };
+        assert_eq!(draft.open(&keyring).unwrap(), words);
+
+        // A sealed draft is not a sealed message: the contexts differ, so neither can be replayed
+        // as the other.
+        let as_message = keyring.open(crate::client::MESSAGE_CONTEXT, &draft.envelope);
+        assert!(as_message.is_err());
+    }
+
     #[test]
     fn for_message_sets_the_outer_event_tag() {
         let message = Message::outbound(

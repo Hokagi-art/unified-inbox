@@ -448,6 +448,23 @@ pub fn thread_for_seq(&self, account_id: &str, seq: u64) -> Result<Option<String
     Ok(row)
 }
 
+    /// Return drafts left in `approved` to `pending_approval`.
+    ///
+    /// `approved` means "a send was starting". A draft still in that state at boot means the process
+    /// ended between marking it and recording the result, so the send either never happened or
+    /// happened without being recorded. Either way the person should see it again rather than have
+    /// it disappear into a state no screen shows.
+    pub fn reopen_stranded_drafts(&self) -> Result<usize> {
+        let conn = self.db.connection();
+        let changed = conn
+            .execute(
+                "UPDATE drafts SET status = 'pending_approval' WHERE status = 'approved'",
+                [],
+            )
+            .map_err(map_sql)?;
+        Ok(changed)
+    }
+
     pub fn remove_account(&self, id: &AccountId) -> Result<usize> {
         self.db
             .connection()

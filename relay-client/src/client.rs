@@ -19,6 +19,10 @@ use crate::types::{
 /// with HKDF-SHA256 over this string. Changing it invalidates every stored message.
 pub const MESSAGE_CONTEXT: &str = "relay-message-v1";
 
+/// The context string a draft body is sealed under. Different from a message's, so a sealed draft
+/// can never be replayed as a message or the other way round.
+pub const DRAFT_CONTEXT: &str = "relay-draft-v1";
+
 /// Default page size when pulling.
 pub const DEFAULT_PAGE_SIZE: u32 = 100;
 

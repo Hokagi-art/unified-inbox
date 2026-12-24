@@ -10,11 +10,20 @@ async function account(env, externalId) {
   return { first, seq };
 }
 
+// A sealed reply, as a device would send it. The relay never sees the words.
+const SEALED = {
+  v: 1,
+  alg: 'aes256_gcm',
+  key_version: 1,
+  nonce: 'AAAAAAAAAAAAAAAA',
+  ciphertext: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+};
+
 function draftBody(seq, overrides = {}) {
   return {
     reply_to_seq: seq,
     reply_kind: 'text',
-    body: 'أهلاً، العرض ساري حتى نهاية الشهر.',
+    envelope: SEALED,
     model_id: 'qwen2.5-7b-instruct-q4_k_m',
     model_sha256: 'a'.repeat(64),
     prompt_version: 'draft-v1',
@@ -43,6 +52,8 @@ test('a draft is stored with its provenance and pulled back', async () => {
   assert.equal(pulled.body.drafts.length, 1);
   const draft = pulled.body.drafts[0];
   assert.equal(draft.model_id, 'qwen2.5-7b-instruct-q4_k_m');
+  assert.deepEqual(draft.envelope, SEALED);
+  assert.equal(draft.body, undefined, 'the relay must not hand back a readable body');
   assert.equal(draft.model_sha256, 'a'.repeat(64));
   assert.equal(draft.prompt_version, 'draft-v1');
   assert.equal(draft.kb_version, 'kb-2026-12-24');
@@ -84,7 +95,7 @@ test('a second draft for the same message supersedes the first, leaving one pend
   const newer = await callJson(env, draftsUrl(first.account.id), {
     method: 'POST',
     headers: bearer(first.device_token),
-    body: JSON.stringify(draftBody(seq, { id: 'draft-new', body: 'نسخة أحدث' })),
+    body: JSON.stringify(draftBody(seq, { id: 'draft-new', envelope: { ...SEALED, ciphertext: 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC' } })),
   });
   assert.equal(newer.status, 200);
 

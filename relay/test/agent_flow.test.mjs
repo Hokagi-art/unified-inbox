@@ -55,7 +55,13 @@ test('claim, draft, approve, send, and no second answer', async () => {
     body: JSON.stringify({
       reply_to_seq: seq,
       reply_kind: 'text',
-      body: 'أهلاً بيك، السعر ٢٤٠٠ جنيه والتسليم يوم الخميس.',
+      envelope: {
+        v: 1,
+        alg: 'aes256_gcm',
+        key_version: 1,
+        nonce: 'AAAAAAAAAAAAAAAA',
+        ciphertext: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+      },
       model_id: 'qwen2.5-7b-instruct-q4_k_m',
       model_sha256: 'c'.repeat(64),
       prompt_version: 'draft-v1',
