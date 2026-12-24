@@ -105,19 +105,33 @@ diagnostics() {
 
 STAGE="system-image"
 INSTALLED_IMAGE=""
+IMAGE_OUTPUT=""
 for kind in "$IMAGE_KIND" default; do
-  if sdkmanager --install "system-images;android-$API;$kind;x86_64" >/dev/null 2>&1; then
-    INSTALLED_IMAGE="system-images;android-$API;$kind;x86_64"
+  package="system-images;android-$API;$kind;x86_64"
+  # The output is kept, not discarded: a leg that failed here once hid its own reason in
+  # /dev/null and cost a whole round trip. If the install fails, the last lines say why.
+  if IMAGE_OUTPUT=$(sdkmanager --install "$package" 2>&1); then
+    INSTALLED_IMAGE="$package"
     break
   fi
-  echo "system image system-images;android-$API;$kind;x86_64 is not available"
+  echo "$package is not available:"
+  echo "$IMAGE_OUTPUT" | tail -5
 done
-[ -n "$INSTALLED_IMAGE" ] || fail "system-image" "no x86_64 system image for API $API"
+if [ -z "$INSTALLED_IMAGE" ]; then
+  echo "== installed packages:"
+  sdkmanager --list_installed 2>&1 | tail -20 || true
+  fail "system-image" "no x86_64 system image for API $API"
+fi
 echo "using $INSTALLED_IMAGE"
 
 STAGE="avd-create"
-echo no | avdmanager create avd --force --name "$AVD_NAME" --package "$INSTALLED_IMAGE" \
-  --device "pixel_5" >/dev/null 2>&1 || fail "avd-create" "avdmanager could not create $AVD_NAME"
+AVD_OUTPUT=$(echo no | avdmanager create avd --force --name "$AVD_NAME" --package "$INSTALLED_IMAGE" \
+  --device "pixel_5" 2>&1) || {
+  echo "$AVD_OUTPUT" | tail -10
+  echo "== device profiles available:"
+  avdmanager list device 2>&1 | grep -E '^id:' | head -10 || true
+  fail "avd-create" "avdmanager could not create $AVD_NAME"
+}
 ls -l "$HOME/.android/avd" || true
 
 # ---------------------------------------------------------------------------------------------
