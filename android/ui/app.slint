@@ -768,6 +768,11 @@ export component AppWindow inherits Window {
 
     VerticalLayout {
         spacing: 0px;
+        // The gesture bar sits over the bottom of the window, and his phone reports 20 points of
+        // real inset for it. It is applied once here, on the window's own layout, so every screen
+        // inherits it instead of each one remembering. The conversation screen is the documented
+        // exception: its composer has to clear the keyboard, which can be taller.
+        padding-bottom: root.safe-area-insets.bottom;
 
         // ---------- Top bar ----------
         //
@@ -994,11 +999,10 @@ export component AppWindow inherits Window {
             background: Theme.primary_container;
             // The gesture bar sits over the bottom of the window on his phone: 20 points of real
             // inset, from his own log. Anything at the bottom edge pads itself by it.
-            height: 56px + root.safe-area-insets.bottom;
+            height: 56px;
             HorizontalLayout {
                 padding-left: Theme.space-md;
                 padding-right: Theme.space-md;
-                padding-bottom: root.safe-area-insets.bottom;
                 spacing: Theme.space-sm;
                 alignment: center;
                 Text {
@@ -1666,13 +1670,13 @@ export component AppWindow inherits Window {
                 // two is the one to clear. Slint reports the bars in `safe-area-insets`; the keyboard
                 // height arrives through `Theme.keyboard-inset` from the Android side.
                 Rectangle {
-                    min-height: 64px + root.bottom-inset;
+                    min-height: 64px + Math.max(0px, Theme.keyboard-inset - root.safe-area-insets.bottom);
                     background: Theme.surface;
                     HorizontalLayout {
                         padding-left: Theme.space-md;
                         padding-right: Theme.space-md;
                         padding-top: Theme.space-sm;
-                        padding-bottom: Theme.space-sm + root.bottom-inset;
+                        padding-bottom: Theme.space-sm + Math.max(0px, Theme.keyboard-inset - root.safe-area-insets.bottom);
                         spacing: Theme.space-sm;
                         // No alignment here on purpose: a centred alignment packs children at their
                         // preferred width and ignores stretch, which collapsed the composer field to
