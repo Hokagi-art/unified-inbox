@@ -794,6 +794,75 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         let shared = state.clone();
         let weak_clear = weak.clone();
         let shared_clear = shared.clone();
+        // Approving a draft sends its words. The draft is marked approved before the send, so a
+        // second tap cannot send the same reply twice; it is marked sent only when the send
+        // succeeded, so a failure leaves something a person can see and retry.
+        let weak_approve = ui.as_weak();
+        let shared_approve = state.clone();
+        ui.on_draft_approve(move || {
+            let Some(ui) = weak_approve.upgrade() else { return };
+            let (thread, draft) = match lock(&shared_approve) {
+                Ok(mut state) => {
+                    let Some(thread) = state.selected.clone() else { return };
+                    match state.approve_draft(thread.as_str()) {
+                        Ok((draft_id, body)) => (thread, (draft_id, body)),
+                        Err(error) => {
+                            note(&ui, error.to_string());
+                            return;
+                        }
+                    }
+                }
+                Err(error) => {
+                    note(&ui, error.to_string());
+                    return;
+                }
+            };
+
+            ui.set_busy(true);
+            note(&ui, "Sending the approved reply...");
+            let weak = weak_approve.clone();
+            let shared = shared_approve.clone();
+            runtime::spawn(async move {
+                let result = outbound::send_text(shared.clone(), thread.clone(), draft.1.clone()).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok(()) => {
+                            if let Ok(state) = lock(&shared) {
+                                let _ = state.mark_draft_sent(&draft.0);
+                            }
+                            refresh(&ui, &shared);
+                            refresh_messages(&ui, &shared);
+                            finish(&ui, "Sent.");
+                        }
+                        Err(error) => {
+                            // Back to pending: the words are still the person's to send or drop.
+                            if let Ok(state) = lock(&shared) {
+                                let _ = state.store.set_draft_status(&draft.0, "pending_approval");
+                            }
+                            refresh(&ui, &shared);
+                            finish(&ui, format!("Not sent: {error}"));
+                        }
+                    }
+                });
+            });
+        });
+
+        let weak_reject = ui.as_weak();
+        let shared_reject = state.clone();
+        ui.on_draft_reject(move || {
+            let Some(ui) = weak_reject.upgrade() else { return };
+            if let Ok(mut state) = lock(&shared_reject) {
+                if let Some(thread) = state.selected.clone() {
+                    if let Err(error) = state.reject_draft(thread.as_str()) {
+                        note(&ui, error.to_string());
+                    }
+                }
+            }
+            refresh(&ui, &shared_reject);
+            refresh_messages(&ui, &shared_reject);
+        });
+
         ui.on_clear_sample(move || {
             let Some(ui) = weak_clear.upgrade() else { return };
             match lock(&shared_clear) {

@@ -91,6 +91,15 @@ pub async fn sync_account(
             // `keys` succeeds will pick it up.
             match stored.open(&keyring) {
                 Ok(event) => {
+                    // The relay's sequence is how a draft names the message it answers, so the
+                    // mapping is kept as the events land.
+                    if let unified_core::WebhookEvent::Message(message) = &event {
+                        let _ = state.store.record_relay_seq(
+                            account.as_str(),
+                            stored.seq,
+                            message.id.as_str(),
+                        );
+                    }
                     if state.apply_event(&event)? {
                         applied += 1;
                     }
@@ -103,6 +112,40 @@ pub async fn sync_account(
         state
             .store
             .store_cursor(&response.cursor(account.clone()))?;
+        state.reload()?;
+    }
+
+    // Drafts the agent proposed for this account. Their bodies come from the relay in the clear,
+    // and each one names the relay sequence it answers; a draft whose message this device has not
+    // seen yet is skipped rather than filed under a guess.
+    if let Ok(page) = client.pull_drafts(&account, "").await {
+        let mut state = lock(&shared)?;
+        for draft in page.drafts {
+            let Some(thread_id) = state
+                .store
+                .thread_for_seq(account.as_str(), draft.reply_to_seq)?
+            else {
+                continue;
+            };
+            let record = unified_storage::DraftRecord {
+                id: draft.id,
+                account_id: account.as_str().to_owned(),
+                reply_to_seq: draft.reply_to_seq as i64,
+                thread_id,
+                status: draft.status,
+                reply_kind: draft.reply_kind,
+                body: draft.body,
+                model_id: draft.model_id,
+                model_sha256: draft.model_sha256,
+                vision_model: String::new(),
+                prompt_version: draft.prompt_version,
+                kb_version: draft.kb_version,
+                used_rows: String::new(),
+                generated_at: draft.generated_at,
+                expires_at: draft.expires_at,
+            };
+            let _ = state.store.save_draft(&record);
+        }
         state.reload()?;
     }
 

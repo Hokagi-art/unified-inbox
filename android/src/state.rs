@@ -624,6 +624,39 @@ impl AppState {
         Ok(removed)
     }
 
+    /// Approve the pending draft for a thread: hand back its id and the words to send.
+    ///
+    /// The draft is marked approved before the send starts, so a second tap cannot send the same
+    /// reply twice. If the send fails the row says so and the person can retry from the thread.
+    pub fn approve_draft(&mut self, thread_id: &str) -> Result<(String, String), AppError> {
+        let draft = self
+            .store
+            .pending_draft(thread_id)?
+            .ok_or_else(|| AppError::Other("there is no draft waiting for this conversation".to_owned()))?;
+        if draft.status != "pending_approval" {
+            return Err(AppError::Other(format!(
+                "that draft is already {}",
+                draft.status
+            )));
+        }
+        self.store.set_draft_status(&draft.id, "approved")?;
+        Ok((draft.id, draft.body))
+    }
+
+    /// Mark a draft as sent once the message actually went out.
+    pub fn mark_draft_sent(&self, draft_id: &str) -> Result<(), AppError> {
+        self.store.set_draft_status(draft_id, "sent")?;
+        Ok(())
+    }
+
+    /// Reject the pending draft for a thread, so the card goes away and nothing is sent.
+    pub fn reject_draft(&mut self, thread_id: &str) -> Result<(), AppError> {
+        if let Some(draft) = self.store.pending_draft(thread_id)? {
+            self.store.set_draft_status(&draft.id, "rejected")?;
+        }
+        Ok(())
+    }
+
     pub fn message_rows(&self) -> Vec<MessageRow> {
         let Some(thread) = &self.selected else {
             return Vec::new();
