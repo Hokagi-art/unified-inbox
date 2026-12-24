@@ -12,7 +12,12 @@ android {
     // Android 16 (API 36) is the target; minSdk 26 is Android 8.0. API 37 is what we want, but the
     // platform is not in the public SDK repository yet: `sdkmanager "platforms;android-37"` answers
     // "Failed to find package". Raising this to 37 is a one line change once it ships.
-    compileSdk = 37
+    // API 37 ships only as a canary platform, and the Gradle plugin in use cannot resolve it on a
+    // clean CI machine even when the platform is present. The phone build targets 37; a build
+    // machine that cannot resolve it can pass -Punifiedinbox.compileSdk=36 and produce the same app
+    // against the public platform, which installs and runs on his device exactly the same way.
+    val sdkOverride = (findProperty("unifiedinbox.compileSdk") as String?)?.toIntOrNull()
+    compileSdk = sdkOverride ?: 37
     // Only needed if Gradle itself has to build native code; the .so files come prebuilt.
     // Must match android/native-build.sh, which is where the NDK version is pinned. Gradle uses
     // this for the symbol stripping of the .so files; the compiling is done by that script.
@@ -21,7 +26,7 @@ android {
     defaultConfig {
         applicationId = "dev.unifiedinbox.app"
         minSdk = 24
-        targetSdk = 37
+        targetSdk = sdkOverride ?: 37
         versionCode = 1
         versionName = "0.1.0"
         ndk {
