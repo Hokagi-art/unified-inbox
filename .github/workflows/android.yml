@@ -7,9 +7,11 @@
 # thread it was on, whether the activity stops tearing itself down - are still read off his logcat.
 name: android
 
+# Manual only. This workflow cannot produce a usable APK without ANDROID_DEBUG_KEYSTORE_BASE64,
+# and that secret is not set, so every push to main turned the repository red at a step nobody
+# could act on. It is kept because a signed release build is what it is for; run it by hand once
+# the secret exists.
 on:
-  push:
-    branches: ["fix/data-correctness", "main"]
   workflow_dispatch:
 
 jobs:

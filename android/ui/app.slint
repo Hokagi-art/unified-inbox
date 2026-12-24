@@ -1089,8 +1089,12 @@ export component AppWindow inherits Window {
         // screen. Each pill carries the folder's name and its two numbers.
         if root.screen == 0 && root.folders.length > 0 && root.search-query == "" :
             Rectangle {
-                min-height: 56px;
-                max-height: 56px;
+                // The box is exactly as tall as the row it holds: a 36px pill with Theme.gap above
+                // and below it. It used to be 56px against 60px of content, which left four pixels
+                // for a Flickable to pan on, so a diagonal drag moved the strip up and down, and
+                // the bottom of every pill was clipped even when nobody touched it.
+                min-height: 36px + 2 * Theme.gap;
+                max-height: 36px + 2 * Theme.gap;
                 background: Theme.surface;
 
                 // The strip hugs the trailing edge and scrolls sideways. Anchoring it by
