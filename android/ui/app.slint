@@ -1502,11 +1502,16 @@ export component AppWindow inherits Window {
                     vertical-stretch: 1;
                     background: Theme.background;
 
-                    ScrollView {
+                    scroll := ScrollView {
                         // The list takes every pixel the composer does not, which is what keeps the
                         // composer on the bottom edge instead of floating under the last message.
                         vertical-stretch: 1;
                         width: parent.width;
+                        // A conversation opens on its newest message, not on its oldest. The offset
+                        // is 0 at the top and (visible - content) at the end, so the end is the
+                        // smaller of the two. Scrolling by hand replaces this binding, which is what
+                        // lets a person read back without the view pulling itself down again.
+                        content-y: Math.min(0px, self.visible-height - self.content-height);
                         VerticalLayout {
                             width: parent.width;
                             // Stacked from the top: a layout left to distribute the space spread
