@@ -206,11 +206,12 @@ pub struct SyncReport {
     pub failures: Vec<String>,
 }
 
-/// Ask the relay for a pairing ticket and return the QR payload to show on screen.
+/// Ask the relay for a pairing ticket and return what the screen shows: the QR payload and the six
+/// characters for a machine that cannot scan.
 pub async fn start_pairing(
     shared: Arc<Mutex<AppState>>,
     account_id: String,
-) -> Result<String, AppError> {
+) -> Result<(String, String), AppError> {
     let (client, account) = {
         let state = lock(&shared)?;
         let session = state
@@ -223,7 +224,7 @@ pub async fn start_pairing(
         )
     };
     let ticket = client.create_pairing(&account, PAIRING_TTL_SECONDS).await?;
-    Ok(ticket.qr_payload)
+    Ok((ticket.qr_payload, ticket.code))
 }
 
 /// Claim a pairing payload produced by another device.

@@ -125,6 +125,11 @@ impl RelayClient {
         let pairing_id = string_field(&response, "pairing_id")?;
         let pairing_secret = string_field(&response, "pairing_secret")?;
         let expires_at = string_field(&response, "expires_at")?;
+        let code = response
+            .get("code")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
         let expires_at = chrono::DateTime::parse_from_rfc3339(&expires_at)
             .map_err(|error| Error::InvalidPayload(format!("bad expires_at: {error}")))?
             .with_timezone(&chrono::Utc);
@@ -134,6 +139,7 @@ impl RelayClient {
             pairing_secret,
             expires_at,
             qr_payload: String::new(),
+            code,
         };
         ticket.qr_payload = qr_payload(&self.base_url, account, &ticket);
         Ok(ticket)

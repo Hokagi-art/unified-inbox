@@ -224,6 +224,9 @@ pub struct PairingTicket {
     pub expires_at: DateTime<Utc>,
     /// The exact string to encode in the QR code.
     pub qr_payload: String,
+    /// Six characters a person can read off this screen and type on the other machine.
+    #[serde(default)]
+    pub code: String,
 }
 
 /// What a new device sends to claim a pairing ticket.

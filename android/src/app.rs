@@ -340,6 +340,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         ui.on_open_pairing(move || {
             let Some(ui) = weak.upgrade() else { return };
             ui.set_pairing_payload("".into());
+            ui.set_pairing_code("".into());
             ui.set_pairing_qr(slint::Image::default());
             ui.set_claim_payload("".into());
             refresh(&ui, &shared);
@@ -599,13 +600,15 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(ui) = weak.upgrade() else { return };
                     match result {
-                        Ok(payload) => match qr::render(&payload) {
+                        Ok((payload, code)) => match qr::render(&payload) {
                             Ok(image) => {
+                                ui.set_pairing_code(code.into());
                                 ui.set_pairing_payload(payload.into());
                                 ui.set_pairing_qr(image);
-                                finish(&ui, "Scan this on the other device.");
+                                finish(&ui, "Type this on the computer, or scan it on another phone.");
                             }
                             Err(error) => {
+                                ui.set_pairing_code(code.into());
                                 ui.set_pairing_payload(payload.into());
                                 finish(&ui, format!("Could not draw the code: {error}"));
                             }

@@ -599,6 +599,8 @@ export component AppWindow inherits Window {
 
     // Pairing
     in-out property <string> pairing-payload: "";
+    // The six characters from the same ticket, for a machine that cannot scan a QR.
+    in-out property <string> pairing-code: "";
     in-out property <image> pairing-qr;
     in-out property <string> claim-payload: "";
 
@@ -1734,6 +1736,14 @@ export component AppWindow inherits Window {
                                             padding-top: Theme.space-md;
                                             padding-bottom: Theme.space-md;
                                             spacing: Theme.space-sm;
+                                            if root.pairing-code != "" : Text {
+                                                text: root.pairing-code;
+                                                color: Theme.on_surface;
+                                                font-size: 34px;
+                                                font-weight: 700;
+                                                letter-spacing: 6px;
+                                                horizontal-alignment: center;
+                                            }
                                             Image {
                                                 source: root.pairing-qr;
                                                 min-width: 200px;
