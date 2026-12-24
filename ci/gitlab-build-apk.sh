@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Build the arm64 APK on a GitLab runner.
+#
+# The same steps this box needed by hand: JDK 17, Gradle 8.7, the SDK platform the
+# build targets, the pinned NDK, the Rust Android target, and then the native
+# library through the NDK's clang directly. cargo-ndk is deliberately not used: its
+# prebuilt binary needs a newer glibc than the images carry, and the NDK clang call
+# is three environment variables and one cargo build.
+#
+# Everything it downloads lives under $CI_PROJECT_DIR/.toolchain, which is cached, so
+# the second build only pays for the compile.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TC="$ROOT/.toolchain"
+NDK_VERSION="30.0.16248370"
+PLATFORM="android-36"
+BUILD_TOOLS="36.0.0"
+
+mkdir -p "$TC"
+
+# --- JDK 17 -------------------------------------------------------------------
+if [ ! -d "$TC/jdk" ]; then
+  echo "installing JDK 17"
+  curl -sSL -o "$TC/jdk.tar.gz" \
+    "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse"
+  mkdir -p "$TC/jdk"
+  tar xf "$TC/jdk.tar.gz" -C "$TC/jdk" --strip-components=1
+  rm -f "$TC/jdk.tar.gz"
+fi
+export JAVA_HOME="$TC/jdk"
+export PATH="$JAVA_HOME/bin:$PATH"
+
+# --- Gradle -------------------------------------------------------------------
+if [ ! -d "$TC/gradle" ]; then
+  echo "installing Gradle 8.7"
+  curl -sSL -o "$TC/gradle.zip" "https://services.gradle.org/distributions/gradle-8.7-bin.zip"
+  unzip -q "$TC/gradle.zip" -d "$TC"
+  mv "$TC/gradle-8.7" "$TC/gradle"
+  rm -f "$TC/gradle.zip"
+fi
+
+# --- Android SDK --------------------------------------------------------------
+export ANDROID_HOME="$TC/android-sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+  echo "installing the SDK command-line tools"
+  curl -sSL -o "$TC/cmdline-tools.zip" \
+    "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+  mkdir -p "$ANDROID_HOME/cmdline-tools"
+  unzip -q "$TC/cmdline-tools.zip" -d "$ANDROID_HOME/cmdline-tools"
+  mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+  rm -f "$TC/cmdline-tools.zip"
+fi
+SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
+"$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+  "platform-tools" "platforms;$PLATFORM" "build-tools;$BUILD_TOOLS" \
+  "ndk;$NDK_VERSION"
+
+# The build targets API 37, which the public repository does not carry yet; the
+# canary channel names the package android-37.0 and the Gradle plugin looks for
+# android-37, so the directory and its package.xml are renamed to match.
+if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+  "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 "platforms;android-37.0" "build-tools;37.0.0"
+  cp -r "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+  sed -i 's#platforms;android-37.0#platforms;android-37#g' "$ANDROID_HOME/platforms/android-37/package.xml"
+fi
+
+# --- Rust Android target ------------------------------------------------------
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+export PATH="$CARGO_HOME/bin:$PATH"
+rustup target add aarch64-linux-android
+
+# --- native library -----------------------------------------------------------
+NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+export ANDROID_NDK_HOME="$NDK"
+export CC_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android24-clang"
+export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android24-clang"
+# Skia is C++ and the loader only loads what DT_NEEDED names.
+export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,--no-as-needed -C link-arg=-lc++_shared"
+
+cargo build --release --target aarch64-linux-android --manifest-path "$ROOT/android/Cargo.toml"
+
+JNI="$ROOT/android/app/src/main/jniLibs/arm64-v8a"
+mkdir -p "$JNI"
+cp "$ROOT/android/target/aarch64-linux-android/release/libunified_inbox_app.so" "$JNI/"
+cp "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$JNI/"
+
+# --- APK ----------------------------------------------------------------------
+cd "$ROOT/android"
+"$TC/gradle/bin/gradle" --no-daemon :app:assembleRelease -Punifiedinbox.abis=arm64-v8a
+cp app/build/outputs/apk/release/app-release.apk "$ROOT/unified-inbox-release-arm64.apk"
+ls -l "$ROOT/unified-inbox-release-arm64.apk"

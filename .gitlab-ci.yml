@@ -1,99 +1,33 @@
-# GitLab CI for the unified inbox.
-#
-# Mirrors .github/workflows/ci.yml: the Rust workspace, the Cloudflare relay and the design
-# tokens run on every push; the Android APK job runs only when ENABLE_ANDROID_BUILD is set,
-# because it needs the signing secrets and has not been built successfully yet.
-#
-# Android signing variables (Settings > CI/CD > Variables, masked):
-#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
-# Repository variable: ENABLE_ANDROID_BUILD = "true"
+# Builds the installable arm64 APK. The heavy toolchain lives in a cache, so the
+# first pipeline pays for the downloads and later ones pay for the compile.
+stages: [build]
 
-stages:
-  - test
-  - package
-
-default:
-  interruptible: true
-
-variables:
-  CARGO_TERM_COLOR: always
-  CARGO_HOME: $CI_PROJECT_DIR/.cargo
-
-cache: &cargo_cache
-  key: cargo-$CI_COMMIT_REF_SLUG
-  paths:
-    - .cargo/registry/index
-    - .cargo/registry/cache
-    - .cargo/git/db
-    - target/
-
-rust:
-  stage: test
-  image: rust:1.83-bookworm
-  cache: *cargo_cache
-  before_script:
-    - rustup component add rustfmt clippy
-  script:
-    - cargo fmt --all -- --check
-    - cargo clippy --workspace --all-targets -- -D warnings
-    - cargo test --workspace
-
-worker:
-  stage: test
-  image: node:22-bookworm
-  cache:
-    key: npm-$CI_COMMIT_REF_SLUG
-    paths:
-      - relay/node_modules/
-  script:
-    - cd relay
-    - npm install
-    - npm run build
-    - npm test
-
-design-tokens:
-  stage: test
-  image: node:22-bookworm
-  script:
-    - node design/validate-themes.mjs --verbose
-
-android-apk:
-  stage: package
-  image: ghcr.io/cirruslabs/android-sdk:35
-  # Deliberately gated: nothing in android/ has been compiled yet, and the job needs secrets.
-  rules:
-    - if: '$ENABLE_ANDROID_BUILD == "true"'
+build-apk:
+  stage: build
+  image: ubuntu:24.04
+  timeout: 2h
   variables:
-    GRADLE_USER_HOME: $CI_PROJECT_DIR/.gradle
+    CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
+    GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+    GIT_DEPTH: "1"
   cache:
-    key: android-$CI_COMMIT_REF_SLUG
+    key: toolchain-v1
     paths:
-      - .gradle/caches/
-      - .cargo/registry/
-      - target/
+      - .toolchain
+      - .cargo
+      - .gradle
+      - android/target
+      - target
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends curl unzip git build-essential pkg-config libssl-dev ca-certificates > /dev/null
-    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
-    - . "$HOME/.cargo/env"
-    - rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-    - cargo install cargo-ndk --locked
-    - yes | sdkmanager --licenses > /dev/null || true
-    - sdkmanager "ndk;27.0.12077973" "platforms;android-35" "build-tools;35.0.0"
-    - curl -sSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip && unzip -q /tmp/gradle.zip -d /opt && export PATH="/opt/gradle-8.7/bin:$PATH"
-    - java -version
-    - gradle --version
+    - apt-get update -qq
+    - apt-get install -y -qq curl unzip git build-essential pkg-config cmake fontconfig libfontconfig-dev > /dev/null
+    - curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.83.0
   script:
-    - echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/keystore.jks
-    - cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o android/app/src/main/jniLibs build --release --manifest-path android/Cargo.toml
-    - |
-      cd android
-      gradle --no-daemon :app:assembleRelease \
-        -Pandroid.injected.signing.store.file="$PWD/keystore.jks" \
-        -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-        -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-        -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+    - bash ci/gitlab-build-apk.sh
   artifacts:
-    name: "unified-inbox-$CI_COMMIT_SHORT_SHA"
+    name: "unified-inbox-arm64-$CI_COMMIT_SHORT_SHA"
     paths:
-      - android/app/build/outputs/apk/release/*.apk
-    expire_in: 30 days
+      - unified-inbox-release-arm64.apk
+    expire_in: 1 week
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "fix/data-correctness" || $CI_COMMIT_BRANCH == "main"'
