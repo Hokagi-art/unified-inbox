@@ -124,21 +124,34 @@ pub async fn sync_account(
 }
 
 /// Sync every linked account once.
-pub async fn sync_all(shared: Arc<Mutex<AppState>>) -> Result<usize, AppError> {
-    let accounts: Vec<String> = {
+pub async fn sync_all(shared: Arc<Mutex<AppState>>) -> Result<SyncReport, AppError> {
+    let accounts: Vec<(String, String)> = {
         let state = lock(&shared)?;
-        let mut ids: Vec<String> = state.sessions.keys().cloned().collect();
-        ids.sort();
-        ids
+        let mut pairs: Vec<(String, String)> = state
+            .sessions
+            .iter()
+            .map(|(id, session)| (id.clone(), session.record.relay_url.clone()))
+            .collect();
+        pairs.sort();
+        pairs
     };
-    let mut applied = 0usize;
-    for account in accounts {
+    let mut report = SyncReport::default();
+    for (account, relay_url) in accounts {
         match sync_account(shared.clone(), account.clone()).await {
-            Ok(count) => applied += count,
-            Err(error) => eprintln!("sync failed for {account}: {error}"),
+            Ok(count) => report.applied += count,
+            // A failed account is a fact the screen has to state. Swallowing it here is how an
+            // unreachable relay came out as "Up to date." with nothing to explain the empty list.
+            Err(error) => report.failures.push(format!("{relay_url}: {error}")),
         }
     }
-    Ok(applied)
+    Ok(report)
+}
+
+/// What one sync pass did: how many events landed, and which relays refused to answer.
+#[derive(Default, Debug, Clone)]
+pub struct SyncReport {
+    pub applied: usize,
+    pub failures: Vec<String>,
 }
 
 /// Ask the relay for a pairing ticket and return the QR payload to show on screen.

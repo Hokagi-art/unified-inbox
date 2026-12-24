@@ -821,17 +821,28 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(ui) = weak.upgrade() else { return };
                     match result {
-                        Ok(0) => {
+                        Ok(report) if !report.failures.is_empty() => {
+                            // Say which relay could not be reached and why, rather than a bare
+                            // "up to date" over a list that did not change.
+                            refresh(&ui, &shared);
+                            refresh_messages(&ui, &shared);
+                            let reason = report.failures.join("; ");
+                            let line = format!("Cannot reach the relay: {reason}");
+                            ui.set_inbox_state(2);
+                            ui.set_inbox_error(line.clone().into());
+                            finish(&ui, line);
+                        }
+                        Ok(report) if report.applied == 0 => {
                             refresh(&ui, &shared);
                             refresh_messages(&ui, &shared);
                             ui.set_inbox_state(0);
                             finish(&ui, "Up to date.");
                         }
-                        Ok(count) => {
+                        Ok(report) => {
                             refresh(&ui, &shared);
                             refresh_messages(&ui, &shared);
                             ui.set_inbox_state(0);
-                            finish(&ui, format!("{count} new events."));
+                            finish(&ui, format!("{} new events.", report.applied));
                         }
                         Err(error) => {
                             ui.set_inbox_state(2);
