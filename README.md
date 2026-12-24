@@ -187,4 +187,4 @@ Two facts that shape the timeline, recorded so nobody is surprised later:
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+AGPL-3.0, see [LICENSE](LICENSE). Running a modified version as a network service means offering its source to the people using it, which is the point of the licence rather than a side effect.
