@@ -54,7 +54,36 @@ struct Config {
 }
 
 impl Config {
+    /// Read a settings file, then let the real environment win over it.
+    ///
+    /// The file exists because setting eight environment variables in PowerShell is not something a
+    /// person should have to do twice, and getting one wrong looks identical to a broken relay. The
+    /// format is one KEY=VALUE per line; blank lines and lines starting with # are ignored.
+    fn load_env_file(path: &std::path::Path) {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return;
+        };
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let key = key.trim();
+            let value = value.trim().trim_matches('"');
+            // A real environment variable wins: the file is a convenience, not a lock.
+            if std::env::var_os(key).is_none() {
+                std::env::set_var(key, value);
+            }
+        }
+    }
+
     fn from_env() -> Result<Self, String> {
+        // `AGENT_ENV` names the file; otherwise `agent.env` beside where the process was started.
+        let file = std::env::var("AGENT_ENV").unwrap_or_else(|_| "agent.env".to_owned());
+        Self::load_env_file(std::path::Path::new(&file));
         let need = |name: &str| std::env::var(name).map_err(|_| format!("{name} is not set"));
         let account_key = {
             let raw = need("ACCOUNT_KEY")?;
@@ -172,9 +201,76 @@ impl unified_agent_node::run::EscalationSink for StderrEscalations {
     }
 }
 
+/// Check the three things this process depends on, and say which one is wrong.
+///
+/// A first run on someone else's machine should not be a silent loop that does nothing. Each check
+/// names what it asked and what came back.
+fn check(
+    config: &Config,
+    kb: &Result<Kb, String>,
+    model: &LlamaServer,
+    client: &RelayClient,
+    runtime: &tokio::runtime::Runtime,
+) -> Result<(), String> {
+    let mut failures = Vec::new();
+
+    match runtime.block_on(client.health()) {
+        Ok(_) => println!("relay  ok      {}", config.relay_url),
+        Err(error) => {
+            println!("relay  FAILED  {}: {error}", config.relay_url);
+            failures.push("relay");
+        }
+    }
+
+    match model.generate("Reply with the single word: ok") {
+        Ok(_) => println!("model  ok      {}", model.identity().id),
+        Err(error) => {
+            println!("model  FAILED  {}: {error}", model.identity().id);
+            failures.push("model");
+        }
+    }
+
+    match kb {
+        Ok(kb) if kb.rows.is_empty() => {
+            println!("kb     FAILED  {} has no rows", config.kb_path.display());
+            failures.push("knowledge base");
+        }
+        Ok(kb) => println!(
+            "kb     ok      {} rows, version {}",
+            kb.rows.len(),
+            kb.version
+        ),
+        Err(error) => {
+            println!("kb     FAILED  {}", error);
+            failures.push("knowledge base");
+        }
+    }
+
+    // The key is already parsed by this point; what is worth stating is that it is a full key and
+    // which version drafts will be sealed under.
+    println!(
+        "key    ok      {} bytes, version {}",
+        config.account_key.as_bytes().len(),
+        config.key_version
+    );
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("not ready: {}", failures.join(", ")))
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env().map_err(|error| format!("configuration: {error}"))?;
-    let kb = Kb::load(&config.kb_path)?;
+    let checking = std::env::args().any(|arg| arg == "--check");
+    // In check mode a bad knowledge base is one of the things being checked, so it must not stop
+    // the run before the other checks have said anything.
+    let kb = match Kb::load(&config.kb_path) {
+        Ok(kb) => Ok(kb),
+        Err(error) if checking => Err(error.to_string()),
+        Err(error) => return Err(error.into()),
+    };
     let model = LlamaServer::from_env()
         .ok_or("AGENT_MODEL_URL, AGENT_MODEL_ID and AGENT_MODEL_SHA256 must all be set")?;
     // A missing vision server is not fatal: image messages escalate, text keeps working.
@@ -206,7 +302,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let escalations = StderrEscalations;
 
+    // `--check` answers "is this machine ready" and stops, instead of pulling in a loop that
+    // silently does nothing while a person wonders whether it is working.
+    if checking {
+        check(&config, &kb, &model, &client, &runtime).map_err(|error| {
+            format!(
+                "{error} (account {}, kb {})",
+                config.account_id.as_str(),
+                config.kb_path.display()
+            )
+        })?;
+        return Ok(());
+    }
+
     // Bound before the runner borrows it: a temporary would be dropped at the end of the statement.
+    let kb = kb.map_err(|error| format!("knowledge base: {error}"))?;
     let vision = vision_or_stub(vision);
     let runner = Runner {
         model: &model,
