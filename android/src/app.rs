@@ -172,28 +172,28 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     // The accounts screen is where the setup guide sends a new install, so it speaks the same
     // language as the rest of the interface. One struct, not a twenty-item tuple: the pairing
     // screen's tuple is already at the edge of readable.
-    let accounts = if rtl { AccountsCopy::AR } else { AccountsCopy::EN };
-    ui.set_accounts_title(accounts.title.into());
-    ui.set_accounts_heading(accounts.heading.into());
-    ui.set_accounts_empty_heading(accounts.empty_heading.into());
-    ui.set_accounts_empty_body(accounts.empty_body.into());
-    ui.set_accounts_add_heading(accounts.add_heading.into());
-    ui.set_accounts_channel_label(accounts.channel_label.into());
-    ui.set_form_provider_label(accounts.provider_label.into());
-    ui.set_form_provider_placeholder(accounts.provider_placeholder.into());
-    ui.set_form_name_label(accounts.name_label.into());
-    ui.set_form_name_placeholder(accounts.name_placeholder.into());
-    ui.set_form_relay_label(accounts.relay_label.into());
-    ui.set_form_relay_placeholder(accounts.relay_placeholder.into());
-    ui.set_form_token_label(accounts.token_label.into());
-    ui.set_form_token_placeholder(accounts.token_placeholder.into());
-    ui.set_form_secret_label(accounts.secret_label.into());
-    ui.set_form_secret_placeholder(accounts.secret_placeholder.into());
-    ui.set_form_verify_label(accounts.verify_label.into());
-    ui.set_form_verify_placeholder(accounts.verify_placeholder.into());
-    ui.set_accounts_save(accounts.save.into());
-    ui.set_accounts_vault_heading(accounts.vault_heading.into());
-    ui.set_accounts_vault_body(accounts.vault_body.into());
+    let accounts_copy = if rtl { AccountsCopy::AR } else { AccountsCopy::EN };
+    ui.set_accounts_title(accounts_copy.title.into());
+    ui.set_accounts_heading(accounts_copy.heading.into());
+    ui.set_accounts_empty_heading(accounts_copy.empty_heading.into());
+    ui.set_accounts_empty_body(accounts_copy.empty_body.into());
+    ui.set_accounts_add_heading(accounts_copy.add_heading.into());
+    ui.set_accounts_channel_label(accounts_copy.channel_label.into());
+    ui.set_form_provider_label(accounts_copy.provider_label.into());
+    ui.set_form_provider_placeholder(accounts_copy.provider_placeholder.into());
+    ui.set_form_name_label(accounts_copy.name_label.into());
+    ui.set_form_name_placeholder(accounts_copy.name_placeholder.into());
+    ui.set_form_relay_label(accounts_copy.relay_label.into());
+    ui.set_form_relay_placeholder(accounts_copy.relay_placeholder.into());
+    ui.set_form_token_label(accounts_copy.token_label.into());
+    ui.set_form_token_placeholder(accounts_copy.token_placeholder.into());
+    ui.set_form_secret_label(accounts_copy.secret_label.into());
+    ui.set_form_secret_placeholder(accounts_copy.secret_placeholder.into());
+    ui.set_form_verify_label(accounts_copy.verify_label.into());
+    ui.set_form_verify_placeholder(accounts_copy.verify_placeholder.into());
+    ui.set_accounts_save(accounts_copy.save.into());
+    ui.set_accounts_vault_heading(accounts_copy.vault_heading.into());
+    ui.set_accounts_vault_body(accounts_copy.vault_body.into());
     ui.set_draft_placeholder(if rtl { "اكتب رسالة".into() } else { "Message".into() });
     ui.set_send_label(if rtl { "إرسال".into() } else { "Send".into() });
     ui.set_tab_inbox(if rtl { "رجوع".into() } else { "Back".into() });
@@ -403,7 +403,14 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     let ui = AppWindow::new()?;
 
     ui.set_themes(ModelRc::new(VecModel::from(theme_layer::catalog())));
-    ui.set_channels(ModelRc::new(VecModel::from(channel_options())));
+    {
+        let channels = channel_options();
+        let split = channels.len().min(3);
+        let (first, rest) = channels.split_at(split);
+        ui.set_channels_row_one(ModelRc::new(VecModel::from(first.to_vec())));
+        ui.set_channels_row_two(ModelRc::new(VecModel::from(rest.to_vec())));
+        ui.set_channels(ModelRc::new(VecModel::from(channels)));
+    }
     ui.set_pairing_qr(slint::Image::default());
     refresh(&ui, &state);
     if seed_thread {
@@ -422,6 +429,17 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             refresh_messages(&ui, &state);
             refresh(&ui, &state);
             ui.set_screen(1);
+        }
+    }
+    // A review render sets the window size explicitly. The desktop build otherwise opens at its
+    // preferred 400x800 whatever the screen behind it is, and the whole point of the render is to
+    // see what fits at a phone's width.
+    if let (Ok(width), Ok(height)) = (
+        std::env::var("PREVIEW_WIDTH"),
+        std::env::var("PREVIEW_HEIGHT"),
+    ) {
+        if let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) {
+            ui.window().set_size(slint::PhysicalSize::new(width, height));
         }
     }
     // The review render can open any screen directly: 2 accounts, 3 pairing, 4 settings,
