@@ -825,6 +825,21 @@ export component AppWindow inherits Window {
 
         // While a query is active the strip steps aside: three bands at once is a screen with no
         // hierarchy, and the result line says what the query did.
+        // Temporary, and to be deleted once it has answered its question: does the Android backend
+        // already publish the system bars through Slint's own safe-area-insets? Non-zero on a real
+        // phone means yes, and then every line of our own JNI inset code can go.
+        if root.screen == 0 : Rectangle {
+            height: 20px;
+            background: Theme.background;
+            Text {
+                text: "insets t=\{root.safe-area-insets.top / 1px} b=\{root.safe-area-insets.bottom / 1px} l=\{root.safe-area-insets.left / 1px} r=\{root.safe-area-insets.right / 1px}";
+                color: Theme.on_surface_variant;
+                font-size: Theme.font-label;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
         // ---------- Sample data strip ----------
         //
         // A person must never have to wonder whether a message in this list is real. The strip
