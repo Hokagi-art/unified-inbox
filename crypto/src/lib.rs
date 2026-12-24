@@ -23,6 +23,7 @@
 //! - `HKDF-SHA256` for subkeys, with the purpose string as `info` and the account or
 //!   pairing id as salt.
 
+pub mod account_keypair;
 pub mod device_key;
 pub mod envelope;
 pub mod hierarchy;

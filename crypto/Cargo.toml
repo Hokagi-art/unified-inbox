@@ -11,6 +11,7 @@ description = "Sealed envelopes, key derivation and device key rotation for unif
 aes-gcm.workspace = true
 base64.workspace = true
 chacha20poly1305.workspace = true
+x25519-dalek.workspace = true
 hkdf.workspace = true
 rand.workspace = true
 serde.workspace = true
