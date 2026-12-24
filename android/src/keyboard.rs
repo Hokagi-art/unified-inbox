@@ -21,6 +21,12 @@ pub fn remember(_app: &()) {}
 #[cfg(target_os = "android")]
 static ACTIVITY: std::sync::OnceLock<slint::android::AndroidApp> = std::sync::OnceLock::new();
 
+/// The activity, for the modules that need to call into Java (see `keystore`).
+#[cfg(target_os = "android")]
+pub(crate) fn android_app() -> Option<slint::android::AndroidApp> {
+    ACTIVITY.get().cloned()
+}
+
 /// Say what this device actually is, once, at startup: the panel in pixels, its density, the size
 /// in points, and the locale the app is using.
 ///

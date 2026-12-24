@@ -811,11 +811,12 @@ impl AppState {
             .map(|metadata| metadata.len())
             .unwrap_or(0);
         format!(
-            "{} accounts, {} threads, {} messages, {} on disk. {at_rest}. Provider tokens are sealed in the vault, not in the database.",
+            "{} accounts, {} threads, {} messages, {} on disk. {at_rest}. Provider tokens are sealed in the vault, not in the database, and the vault key is held by {}.",
             stats.accounts,
             stats.threads,
             stats.messages,
-            format::bytes(file_size)
+            format::bytes(file_size),
+            self.vault.key_protection()
         )
     }
 

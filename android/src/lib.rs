@@ -13,6 +13,10 @@ pub mod app;
 pub mod format;
 #[allow(unsafe_code)]
 pub mod keyboard;
+/// The Android Keystore bridge. Android only: the desktop build has no Keystore.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub mod keystore;
 pub mod outbound;
 pub mod qr;
 pub mod relay;

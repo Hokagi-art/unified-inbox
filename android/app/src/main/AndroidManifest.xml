@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  No Java or Kotlin code: android.app.NativeActivity loads libunified_inbox_app.so, which exports
-  android_main. The library name here must match the cdylib name in Cargo.toml.
+  android.app.NativeActivity loads libunified_inbox_app.so, which exports android_main. The library
+  name here must match the cdylib name in Cargo.toml.
+
+  hasCode is true because of exactly one class: dev.unifiedinbox.app.KeystoreBox, the Android
+  Keystore calls that have no C API (see android/src/keystore.rs). Everything else in the app is
+  Rust.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -10,7 +14,7 @@
 
     <application
         android:label="unified-inbox"
-        android:hasCode="false"
+        android:hasCode="true"
         android:allowBackup="false"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">

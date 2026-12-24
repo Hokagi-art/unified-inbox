@@ -1,9 +1,20 @@
 //! The app's own secret store: account keys, device tokens and provider credentials.
 //!
 //! Everything here is sealed with one vault key before it touches the filesystem, so a copy of the
-//! app's data directory without that key is useless. The vault key is a 32 byte file in app-private
-//! storage; on Android it should be wrapped by the keystore, which is the one piece of this module
-//! that needs platform code and is not written yet (see android/README.md).
+//! app's data directory without that key is useless.
+//!
+//! The vault key itself is the thing that has to be protected, and how depends on the platform:
+//!
+//! - On Android it is wrapped by a key inside the Android Keystore, hardware backed where the phone
+//!   has a StrongBox. The Keystore never exports its key, so the wrapped file beside the vault is
+//!   useless to anyone who copies the app's data directory.
+//! - Everywhere else, and as a fallback when the Keystore is unusable, it is a plain 32 byte file in
+//!   app-private storage. That is the older behaviour and it is kept deliberately: a device that
+//!   cannot wrap must still open its vault rather than look wiped.
+//!
+//! A vault written by an older build has the plain file and no wrapped one, so the first start after
+//! the upgrade migrates it: wrap, read the blob back, and only then remove the plain file. If any of
+//! that fails the plain file stays and the app keeps working from it.
 //!
 //! What lives here, and why:
 //!
@@ -28,6 +39,75 @@ pub const VAULT_CONTEXT: &str = "app-vault-v1";
 
 /// The vault format version.
 pub const VAULT_VERSION: u32 = 1;
+
+/// The vault key, wrapped by whatever protects it on this device.
+const WRAPPED_KEY_FILE: &str = "vault.key.wrapped";
+
+/// The vault key as a plain file: what builds before the Keystore wrap wrote, and the fallback.
+const PLAIN_KEY_FILE: &str = "vault.key";
+
+/// What protects the vault key on this device.
+///
+/// The point of the trait is that the migration is ordinary Rust that a test can drive: the Keystore
+/// half is three JNI calls and cannot be tested off a phone, so everything that decides whether a
+/// key is safe to delete lives here instead.
+pub trait KeyGuard: std::fmt::Debug {
+    /// Seal the raw 32 byte key into a blob that is safe to write to the filesystem.
+    fn wrap(&self, key: &[u8]) -> Result<Vec<u8>>;
+    /// Recover the raw key from such a blob.
+    fn unwrap(&self, blob: &[u8]) -> Result<Vec<u8>>;
+    /// One short phrase for the log and the Settings line: what holds the key here.
+    fn describe(&self) -> String;
+}
+
+/// The key is stored as it is. Used off Android, and as the fallback when the Keystore fails.
+#[derive(Debug, Default)]
+pub struct FileGuard;
+
+impl KeyGuard for FileGuard {
+    fn wrap(&self, key: &[u8]) -> Result<Vec<u8>> {
+        Ok(key.to_vec())
+    }
+
+    fn unwrap(&self, blob: &[u8]) -> Result<Vec<u8>> {
+        Ok(blob.to_vec())
+    }
+
+    fn describe(&self) -> String {
+        "a plain file in app-private storage".to_owned()
+    }
+}
+
+/// The Android Keystore holds a wrapping key that it will not export.
+#[cfg(target_os = "android")]
+#[derive(Debug, Default)]
+pub struct KeystoreGuard;
+
+#[cfg(target_os = "android")]
+impl KeyGuard for KeystoreGuard {
+    fn wrap(&self, key: &[u8]) -> Result<Vec<u8>> {
+        crate::keystore::wrap(key)
+    }
+
+    fn unwrap(&self, blob: &[u8]) -> Result<Vec<u8>> {
+        crate::keystore::unwrap(blob)
+    }
+
+    fn describe(&self) -> String {
+        "a key in the Android Keystore".to_owned()
+    }
+}
+
+/// What this build can use on this device.
+pub fn platform_guard() -> Box<dyn KeyGuard> {
+    #[cfg(target_os = "android")]
+    {
+        if crate::keystore::available() {
+            return Box::new(KeystoreGuard);
+        }
+    }
+    Box::new(FileGuard)
+}
 
 /// Provider credentials for one account. They never leave the device.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -100,6 +180,8 @@ pub struct Vault {
     dir: PathBuf,
     key: AccountKey,
     data: VaultData,
+    /// What protects the key here, for the Settings line. Says what is true on this device.
+    protection: String,
 }
 
 impl std::fmt::Debug for Vault {
@@ -114,11 +196,16 @@ impl std::fmt::Debug for Vault {
 impl Vault {
     /// Open the vault in `dir`, creating the key and an empty vault on first run.
     pub fn open(dir: impl AsRef<Path>) -> Result<Self> {
+        Self::open_with(dir, platform_guard().as_ref())
+    }
+
+    /// Open the vault with a specific guard. Tests use this to drive the migration.
+    pub fn open_with(dir: impl AsRef<Path>, guard: &dyn KeyGuard) -> Result<Self> {
         let dir = dir.as_ref().to_path_buf();
         fs::create_dir_all(&dir)
             .map_err(|error| Error::Storage(format!("cannot create {}: {error}", dir.display())))?;
 
-        let key = load_or_create_key(&dir)?;
+        let (key, protection) = load_or_create_key(&dir, guard)?;
         let path = dir.join("vault.json");
 
         let data = if path.exists() {
@@ -142,7 +229,17 @@ impl Vault {
             VaultData::default()
         };
 
-        Ok(Self { dir, key, data })
+        Ok(Self {
+            dir,
+            key,
+            data,
+            protection,
+        })
+    }
+
+    /// What protects the vault key on this device, in a phrase for the Settings line.
+    pub fn key_protection(&self) -> &str {
+        &self.protection
     }
 
     /// Read the vault contents.
@@ -206,17 +303,101 @@ impl Vault {
     }
 }
 
-fn load_or_create_key(dir: &Path) -> Result<AccountKey> {
-    let path = dir.join("vault.key");
-    if path.exists() {
-        let bytes = fs::read(&path)
+fn load_or_create_key(dir: &Path, guard: &dyn KeyGuard) -> Result<(AccountKey, String)> {
+    let wrapped_path = dir.join(WRAPPED_KEY_FILE);
+    let plain_path = dir.join(PLAIN_KEY_FILE);
+
+    // The normal path: a key that is already sealed by whatever protects it here.
+    if wrapped_path.exists() {
+        let blob = fs::read(&wrapped_path)
             .map_err(|error| Error::Storage(format!("cannot read the vault key: {error}")))?;
-        return AccountKey::from_slice(&bytes);
+        let raw = guard.unwrap(&blob).map_err(|error| {
+            // Deliberately not recoverable by starting again: a new key would open an empty vault
+            // and the app would look like every account had been wiped. Say what happened instead.
+            Error::Storage(format!(
+                "the vault key is sealed with {} and this device cannot open it ({error}). The \
+                 accounts in this vault need that key; nothing has been deleted.",
+                guard.describe()
+            ))
+        })?;
+        return Ok((AccountKey::from_slice(&raw)?, guard.describe()));
     }
+
+    // An older build kept the key as a plain file. Wrap it, prove the blob opens, then remove it.
+    if plain_path.exists() {
+        let raw = fs::read(&plain_path)
+            .map_err(|error| Error::Storage(format!("cannot read the vault key: {error}")))?;
+        let key = AccountKey::from_slice(&raw)?;
+        match wrap_and_store(dir, guard, &key) {
+            Ok(()) => {
+                scrub_and_remove(&plain_path);
+                eprintln!(
+                    "vault: the key is now sealed with {}, the plain file is gone",
+                    guard.describe()
+                );
+                return Ok((key, guard.describe()));
+            }
+            Err(error) => {
+                // Keeping the old file is the whole point: an upgrade that loses the vault is
+                // worse than an upgrade that wraps later.
+                eprintln!(
+                    "vault: the key could not be sealed with {} ({error}); it stays a plain file \
+                     and the app keeps working",
+                    guard.describe()
+                );
+                return Ok((key, FileGuard.describe()));
+            }
+        }
+    }
+
+    // First run.
     let key = AccountKey::generate();
-    fs::write(&path, key.as_bytes())
+    match wrap_and_store(dir, guard, &key) {
+        Ok(()) => Ok((key, guard.describe())),
+        Err(error) => {
+            eprintln!(
+                "vault: a new key could not be sealed with {} ({error}); storing it as a plain \
+                 file so the app works",
+                guard.describe()
+            );
+            fs::write(&plain_path, key.as_bytes())
+                .map_err(|error| Error::Storage(format!("cannot write the vault key: {error}")))?;
+            Ok((key, FileGuard.describe()))
+        }
+    }
+}
+
+/// Wrap `key`, read the blob back, and only then write it.
+///
+/// The read-back is the point: a blob that was written but cannot be opened is worse than no blob
+/// at all, because the plain file it replaced is already gone by the time anyone finds out.
+fn wrap_and_store(dir: &Path, guard: &dyn KeyGuard, key: &AccountKey) -> Result<()> {
+    let blob = guard.wrap(key.as_bytes())?;
+    let check = guard.unwrap(&blob)?;
+    if check != key.as_bytes() {
+        return Err(Error::Storage(
+            "the sealed vault key did not survive a round trip".to_owned(),
+        ));
+    }
+    let path = dir.join(WRAPPED_KEY_FILE);
+    let temporary = dir.join("vault.key.wrapped.tmp");
+    fs::write(&temporary, &blob)
         .map_err(|error| Error::Storage(format!("cannot write the vault key: {error}")))?;
-    Ok(key)
+    fs::rename(&temporary, &path)
+        .map_err(|error| Error::Storage(format!("cannot replace the vault key: {error}")))?;
+    Ok(())
+}
+
+/// Overwrite the old key file before unlinking it.
+///
+/// On flash storage this is not a guarantee, since the old blocks may survive the overwrite. It is
+/// still worth doing: the alternative is leaving 32 readable bytes named `vault.key` on disk for
+/// the life of the install.
+fn scrub_and_remove(path: &Path) {
+    if let Ok(metadata) = fs::metadata(path) {
+        let _ = fs::write(path, vec![0u8; metadata.len() as usize]);
+    }
+    let _ = fs::remove_file(path);
 }
 
 #[cfg(test)]
@@ -228,6 +409,148 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("unified-inbox-vault-{name}"));
         let _ = fs::remove_dir_all(&dir);
         dir
+    }
+
+    /// A guard that really transforms the key, so a test can tell a wrapped blob from a raw one.
+    #[derive(Debug, Default)]
+    struct XorGuard;
+
+    const XOR_TAG: &[u8] = b"wrapped:";
+
+    impl KeyGuard for XorGuard {
+        fn wrap(&self, key: &[u8]) -> Result<Vec<u8>> {
+            let mut blob = XOR_TAG.to_vec();
+            blob.extend(key.iter().map(|byte| byte ^ 0xa5));
+            Ok(blob)
+        }
+
+        fn unwrap(&self, blob: &[u8]) -> Result<Vec<u8>> {
+            let body = blob
+                .strip_prefix(XOR_TAG)
+                .ok_or_else(|| Error::Storage("not a wrapped key".to_owned()))?;
+            Ok(body.iter().map(|byte| byte ^ 0xa5).collect())
+        }
+
+        fn describe(&self) -> String {
+            "a test guard".to_owned()
+        }
+    }
+
+    /// A guard that cannot wrap at all, which is what a phone with a broken Keystore looks like.
+    #[derive(Debug, Default)]
+    struct BrokenGuard;
+
+    impl KeyGuard for BrokenGuard {
+        fn wrap(&self, _key: &[u8]) -> Result<Vec<u8>> {
+            Err(Error::Crypto("the keystore refused".to_owned()))
+        }
+
+        fn unwrap(&self, _blob: &[u8]) -> Result<Vec<u8>> {
+            Err(Error::Crypto("the keystore refused".to_owned()))
+        }
+
+        fn describe(&self) -> String {
+            "a broken keystore".to_owned()
+        }
+    }
+
+    #[test]
+    fn a_new_vault_seals_its_key_and_reopens() {
+        let dir = temp_dir("wrapped-new");
+        let guard = XorGuard;
+        let mut vault = Vault::open_with(&dir, &guard).unwrap();
+        vault.data_mut().theme = ThemeSelection::new("midnight", ThemeMode::Dark).unwrap();
+        vault.save().unwrap();
+
+        let blob = fs::read(dir.join(WRAPPED_KEY_FILE)).unwrap();
+        assert!(blob.starts_with(XOR_TAG), "the key must be sealed, not raw");
+        assert!(!dir.join(PLAIN_KEY_FILE).exists(), "no plain key may be written");
+        assert_eq!(vault.key_protection(), "a test guard");
+
+        let reopened = Vault::open_with(&dir, &guard).unwrap();
+        assert_eq!(reopened.data().theme.theme_id, "midnight");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_plain_key_from_an_older_build_is_migrated_without_losing_the_vault() {
+        let dir = temp_dir("wrapped-migrate");
+        // What the previous build left behind: a raw key file and a vault sealed with it.
+        let key = AccountKey::generate();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(PLAIN_KEY_FILE), key.as_bytes()).unwrap();
+        let plaintext = serde_json::to_vec(&VaultData::default()).unwrap();
+        let envelope = SealedEnvelope::seal(&key, VAULT_VERSION, VAULT_CONTEXT, &plaintext).unwrap();
+        fs::write(dir.join("vault.json"), serde_json::to_string(&envelope).unwrap()).unwrap();
+
+        let vault = Vault::open_with(&dir, &XorGuard).unwrap();
+
+        // The vault opened with the same key, so its contents are intact rather than recreated.
+        assert_eq!(vault.data().theme.theme_id, "default");
+        assert_eq!(vault.key_protection(), "a test guard");
+        // And the plain file is gone, replaced by a blob that is not the raw key.
+        assert!(!dir.join(PLAIN_KEY_FILE).exists(), "the plain key must be removed");
+        let blob = fs::read(dir.join(WRAPPED_KEY_FILE)).unwrap();
+        assert!(blob.starts_with(XOR_TAG));
+        assert_ne!(&blob[XOR_TAG.len()..], key.as_bytes());
+
+        // A second open reads the wrapped key, so the migration is done once.
+        let again = Vault::open_with(&dir, &XorGuard).unwrap();
+        assert_eq!(again.data().theme.theme_id, "default");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_migration_that_cannot_wrap_keeps_the_plain_key_and_the_app_still_opens() {
+        let dir = temp_dir("wrapped-broken");
+        let key = AccountKey::generate();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(PLAIN_KEY_FILE), key.as_bytes()).unwrap();
+        let plaintext = serde_json::to_vec(&VaultData::default()).unwrap();
+        let envelope = SealedEnvelope::seal(&key, VAULT_VERSION, VAULT_CONTEXT, &plaintext).unwrap();
+        fs::write(dir.join("vault.json"), serde_json::to_string(&envelope).unwrap()).unwrap();
+
+        let vault = Vault::open_with(&dir, &BrokenGuard).unwrap();
+
+        assert_eq!(vault.data().theme.theme_id, "default");
+        assert_eq!(vault.key_protection(), FileGuard.describe());
+        assert!(dir.join(PLAIN_KEY_FILE).exists(), "the plain key must survive");
+        assert!(!dir.join(WRAPPED_KEY_FILE).exists(), "nothing sealed was written");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_unwrapped_stops_the_app_instead_of_starting_empty() {
+        let dir = temp_dir("wrapped-unreadable");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(WRAPPED_KEY_FILE), b"not a key this device can open").unwrap();
+        fs::write(dir.join("vault.json"), "{}").unwrap();
+
+        let error = Vault::open_with(&dir, &XorGuard).unwrap_err();
+        let message = format!("{error}");
+        assert!(message.contains("cannot open it"), "got: {message}");
+        assert!(message.contains("nothing has been deleted"), "got: {message}");
+        // Nothing was created in its place: no new key, no new vault.
+        assert_eq!(
+            fs::read(dir.join(WRAPPED_KEY_FILE)).unwrap(),
+            b"not a key this device can open"
+        );
+        assert!(!dir.join(PLAIN_KEY_FILE).exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_first_run_that_cannot_wrap_still_gives_a_working_vault() {
+        let dir = temp_dir("wrapped-first-broken");
+        let mut vault = Vault::open_with(&dir, &BrokenGuard).unwrap();
+        vault.data_mut().theme = ThemeSelection::new("midnight", ThemeMode::Dark).unwrap();
+        vault.save().unwrap();
+
+        assert!(dir.join(PLAIN_KEY_FILE).exists());
+        assert_eq!(vault.key_protection(), FileGuard.describe());
+        let reopened = Vault::open_with(&dir, &BrokenGuard).unwrap();
+        assert_eq!(reopened.data().theme.theme_id, "midnight");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
