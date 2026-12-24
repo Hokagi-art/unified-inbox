@@ -23,6 +23,14 @@ use crate::vault::{Credentials, SessionRecord, Vault};
 /// The meta key that says whether this install has been through a first run.
 pub const MARKER: &str = "sample.data";
 
+/// Whether an account id belongs to the sample set.
+///
+/// Sample accounts point at a relay that does not exist and carry no provider token on purpose, so
+/// anything outbound has to finish on the device instead of trying to reach a provider.
+pub fn is_sample_account(id: &str) -> bool {
+    id.starts_with("sample-")
+}
+
 /// The name the sample knowledge base carries in a draft's provenance. It is a token, so a screen
 /// must never print it: `state::draft_card` turns it into words.
 pub const MARKER_NAME: &str = "sample";

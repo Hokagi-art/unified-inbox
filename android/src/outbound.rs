@@ -107,7 +107,7 @@ pub async fn send_text(
     }
 
     let adapter = {
-        let state = lock(&shared)?;
+        let mut state = lock(&shared)?;
         let summary = state
             .threads
             .iter()
@@ -117,6 +117,23 @@ pub async fn send_text(
             .sessions
             .get(summary.account.account_id.as_str())
             .ok_or_else(|| AppError::Other("the account for that thread is gone".to_owned()))?;
+        // A sample account exists to show the app on a first run. It has no provider token and
+        // its relay does not exist, so a send finishes here: the message appears in the thread as
+        // sent, and nothing is attempted against a provider that was never linked.
+        if crate::sample::is_sample_account(summary.account.account_id.as_str()) {
+            let message = Message::outbound(
+                summary.account.clone(),
+                ConversationId::new(summary.peer_id.clone()),
+                summary.account.external_id.clone(),
+            )
+            .with_provider_id(format!("sample-out-{}", chrono::Utc::now().timestamp_millis()))
+            .with_text(text)
+            .with_status(DeliveryStatus::Sent)
+            .at(chrono::Utc::now());
+            state.store.apply_message(&message)?;
+            state.reload()?;
+            return Ok(());
+        }
         let peer_id = summary.peer_id.clone();
         let prepared = unified_service::queue_text(
             &state.store,

@@ -118,11 +118,22 @@ fn short_error(error: &impl std::fmt::Display) -> String {
         || text.contains("Cannot reach the relay")
         || text.contains("error sending request")
         || text.contains("dns error");
-    match (unreachable, APP_RTL.load(std::sync::atomic::Ordering::Relaxed)) {
-        (true, true) => "مش قادر أوصل للسيرفر. جرب تاني.".to_owned(),
-        (true, false) => "Cannot reach the server. Try again.".to_owned(),
-        (false, true) => "حصل خطأ. التفاصيل في السجل.".to_owned(),
-        (false, false) => "Something went wrong. The details are in the log.".to_owned(),
+    // The one failure a person can act on without reading a log: the account is linked but this
+    // device has no provider token for it, so sending cannot work until one is added.
+    let no_token = text.contains("no provider token");
+    match (
+        unreachable,
+        no_token,
+        APP_RTL.load(std::sync::atomic::Ordering::Relaxed),
+    ) {
+        (_, true, true) => "الحساب ده مش عليه توكن، ضيفه من شاشة الحسابات.".to_owned(),
+        (_, true, false) => {
+            "This account has no provider token. Add one on the accounts screen.".to_owned()
+        }
+        (true, _, true) => "مش قادر أوصل للسيرفر. جرب تاني.".to_owned(),
+        (true, _, false) => "Cannot reach the server. Try again.".to_owned(),
+        (false, _, true) => "حصل خطأ. التفاصيل في السجل.".to_owned(),
+        (false, _, false) => "Something went wrong. The details are in the log.".to_owned(),
     }
 }
 
