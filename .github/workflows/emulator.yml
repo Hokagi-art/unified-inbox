@@ -159,13 +159,22 @@ jobs:
           mv /tmp/keep.apk apk/unified-inbox-x86_64.apk
           ls -l apk
 
+      # The runner image already carries the emulator and platform-tools. Installing them again is
+      # only a repair step, and it must not be the thing that fails the leg: the first run of this
+      # workflow lost all thirteen levels here, before a single emulator started, because this
+      # command's output went to /dev/null and its exit code was the job's.
       - name: Ensure the emulator and platform-tools are installed
         run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "emulator" "platform-tools" > /dev/null
-          emulator -version | head -2
-          adb version
+          if ! command -v emulator > /dev/null || ! command -v adb > /dev/null; then
+            echo "emulator or adb is missing, asking sdkmanager to install them"
+            sdkmanager "emulator" "platform-tools" || echo "sdkmanager could not install them; continuing with what is present"
+          else
+            echo "emulator and adb are already on the image"
+          fi
+          emulator -version | head -2 || echo "emulator is not runnable"
+          adb version || echo "adb is not runnable"
 
       - name: Enable KVM
         run: |
