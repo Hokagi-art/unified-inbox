@@ -254,14 +254,16 @@ macro_rules! jni_try {
     // `getRootWindowInsets` lives on View. It is not on Window, and it is not on the Activity:
     // calling either by that name is a NoSuchMethodError, and on his phone it was one exception
     // per poll, 1280 of them in three and a half minutes. Only the decor view is asked, once.
+    // The macro already returns None (a degraded reading) when the call fails, so this binds the
+    // object itself; a null decor view is the only thing left to check.
     let decor = jni_try!(
         env,
         "Activity.getWindow().getDecorView()",
         decor_view(env, activity)
     );
-    let Some(decor) = decor else {
+    if decor.is_null() {
         return Some(0);
-    };
+    }
 
     let insets = jni_try!(
         env,
