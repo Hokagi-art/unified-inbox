@@ -1,0 +1,101 @@
+# Build the arm64 APK on a GitHub runner.
+#
+# The point of this file is the machine, not the checks: this project's own build box has one core
+# and cannot finish a Slint release build inside a single command's time limit. A runner can.
+#
+# It builds, it does not test. The things that need a phone - whether the app comes back to the
+# thread it was on, whether the activity stops tearing itself down - are still read off his logcat.
+name: android
+
+on:
+  push:
+    branches: ["fix/data-correctness", "main"]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Rust target
+        run: |
+          rustup target add aarch64-linux-android
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "CC_aarch64_linux_android=aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=llvm-ar" >> "$GITHUB_ENV"
+          echo "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+
+      # The signing key, and the one thing in this file that can quietly break an install.
+      #
+      # Every APK he has installed so far is signed with the Android debug key that was generated on
+      # the build box, SHA-256 35:4E:B1:2B:C9:A8:3B:9E:B1:13:27:40:99:E2:47:D3:ED:E9:D6:2C:12:AE:38:D3:15:B3:4D:CA:E8:C1:09:E1.
+      # The same key is put here as a repository secret and written to the path Gradle's debug
+      # signing config already reads, so nothing in the project has to change and the certificate
+      # keeps matching the app on his phone. A new key would mean "App not installed" and an
+      # uninstall, which takes his data with it.
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 is not set; the APK would be signed with a different key and could not install over the existing app."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+
+      - name: Build the native library
+        run: cargo build --release --manifest-path android/Cargo.toml --target aarch64-linux-android
+
+      - name: Stage the libraries
+        run: |
+          cp target/aarch64-linux-android/release/libunified_inbox_app.so android/app/src/main/jniLibs/arm64-v8a/
+          cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" android/app/src/main/jniLibs/arm64-v8a/
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Package
+        run: gradle -p android :app:assembleRelease -Punifiedinbox.abis=arm64-v8a -Punifiedinbox.compileSdk=36
+
+      # A build that signs with the wrong key is worse than a failed build: it looks fine here and
+      # refuses to install on his phone. This is the check that says the certificate is the one his
+      # installed app already has.
+      - name: Verify the signer
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          digest=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" \
+            | sed -n 's/.*SHA-256 digest: //p' | head -1)
+          echo "signer SHA-256: $digest"
+          expected=354eb12bc9a83b9eb113274099e247d3ede9d62c12ae38d315b34dcae8c109e1
+          if [ "$digest" != "$expected" ]; then
+            echo "::error::The APK is signed with $digest, not the key his installed app has ($expected). It would not install over it."
+            exit 1
+          fi
+          md5sum "$apk" | tee apk-md5.txt
+          ls -l "$apk" | tee -a apk-md5.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unified-inbox-arm64-apk
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            apk-md5.txt
+          if-no-files-found: error
