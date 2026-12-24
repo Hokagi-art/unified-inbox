@@ -28,6 +28,17 @@ const SCREEN_PAIRING: i32 = 3;
 const SCREEN_SETTINGS: i32 = 4;
 const SCREEN_DEVICES: i32 = 5;
 
+/// Move to a screen and remember it, so an activity that is rebuilt comes back here instead of at
+/// the inbox. The place lives in the store, because nothing on the Android side saves it.
+fn go(ui: &AppWindow, shared: &Arc<Mutex<AppState>>, screen: i32) {
+    if let Ok(mut state) = lock(shared) {
+        if let Err(error) = state.remember_place(screen, ui.get_draft().as_str()) {
+            eprintln!("error: ui place not saved: {error}");
+        }
+    }
+    ui.set_screen(screen);
+}
+
 fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppError> {
     shared
         .lock()
@@ -496,7 +507,45 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             refresh_messages(&ui, &state);
             refresh(&ui, &state);
             ui.set_screen(1);
+            // A review render leaves the same trail a real visit does, so the restore path can be
+            // exercised by starting the app again without SEED_THREAD.
+            if let Ok(mut state) = lock(&state) {
+                let _ = state.remember_place(1, ui.get_draft().as_str());
+            }
         }
+    }
+    // Come back to where the person was. The activity is torn down and rebuilt under them, and
+    // nothing on the Android side saves this because the app has no Java, so the place is read from
+    // the store and applied before the first frame: no flash of the inbox first.
+    let (place_screen, place_draft) = lock(&state)
+        .map(|mut state| state.restore_place())
+        .unwrap_or((SCREEN_INBOX, String::new()));
+    if !place_draft.is_empty() {
+        ui.set_draft(place_draft.as_str().into());
+    }
+    match place_screen {
+        SCREEN_THREAD => {
+            refresh_messages(&ui, &state);
+            refresh(&ui, &state);
+            ui.set_screen(SCREEN_THREAD);
+        }
+        SCREEN_ACCOUNTS | SCREEN_PAIRING | SCREEN_SETTINGS | SCREEN_DEVICES => {
+            ui.set_screen(place_screen);
+        }
+        _ => {}
+    }
+    // The composer keeps its text as it is typed, so a teardown mid-sentence does not lose it.
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_draft_edited(move |_text| {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Ok(mut state) = lock(&shared) {
+                if let Err(error) = state.remember_place(ui.get_screen(), ui.get_draft().as_str()) {
+                    eprintln!("error: ui place not saved: {error}");
+                }
+            }
+        });
     }
     // A review render sets the window size explicitly. The desktop build otherwise opens at its
     // preferred 400x800 whatever the screen behind it is, and the whole point of the render is to
@@ -552,7 +601,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
             refresh_messages(&ui, &shared);
             refresh(&ui, &shared);
-            ui.set_screen(SCREEN_THREAD);
+            go(&ui, &shared, SCREEN_THREAD);
         });
     }
 

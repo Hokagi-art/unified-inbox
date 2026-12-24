@@ -87,6 +87,11 @@ impl std::fmt::Debug for AppState {
     }
 }
 
+/// Where the person was, in the store's meta table. See `AppState::remember_place`.
+const PLACE_SCREEN: &str = "ui.place.screen";
+const PLACE_THREAD: &str = "ui.place.thread";
+const PLACE_DRAFT: &str = "ui.place.draft";
+
 impl AppState {
     /// Open the database and vault, and register every linked account with the store.
     pub fn boot(data_dir: impl AsRef<Path>) -> Result<Self, AppError> {
@@ -423,10 +428,23 @@ impl AppState {
         // hash to the Arabic word before it and the space between them disappears.
         // Two lines rather than one: the model id is long enough to eat the product row, and the
         // product row is the part a person needs to see whole.
+        // The sample set's name is an internal token, not something a person should read. The card
+        // says what the list is, in words, when the list is the trial one.
+        let trial = draft.kb_version == crate::sample::MARKER_NAME;
         let meta = if ar {
-            format!("قاعدة المعرفة \u{2066}{}\u{2069}\n{rows}", draft.kb_version)
+            let list = if trial {
+                "قاعدة تجريبية".to_owned()
+            } else {
+                format!("قاعدة المعرفة \u{2066}{}\u{2069}", draft.kb_version)
+            };
+            format!("{list}\n{rows}")
         } else {
-            format!("KB {}\n{rows}", draft.kb_version)
+            let list = if trial {
+                "trial price list".to_owned()
+            } else {
+                format!("KB {}", draft.kb_version)
+            };
+            format!("{list}\n{rows}")
         };
         Some((draft.body, meta, expired))
     }
@@ -618,6 +636,45 @@ impl AppState {
     }
 
     /// The messages of the open thread, oldest first.
+    /// Where the person was: the screen, the conversation, and what they had typed but not sent.
+    ///
+    /// The system tears the activity down and builds it again, and this app has no Java, so
+    /// Android's own saved state is empty: it reported a saved-state size of 0 on every create.
+    /// Keeping the place in the store instead survives both an activity rebuild and a full process
+    /// death, which is the case that loses the most.
+    pub fn remember_place(&mut self, screen: i32, draft: &str) -> Result<(), AppError> {
+        self.store.set_meta(PLACE_SCREEN, &screen.to_string())?;
+        let thread = self
+            .selected
+            .as_ref()
+            .map(|id| id.as_str().to_owned())
+            .unwrap_or_default();
+        self.store.set_meta(PLACE_THREAD, &thread)?;
+        self.store.set_meta(PLACE_DRAFT, draft)?;
+        Ok(())
+    }
+
+    /// The screen, conversation and unsent text from last time.
+    ///
+    /// A conversation that no longer exists is dropped rather than restored: an empty thread screen
+    /// would look like the app had lost the messages.
+    pub fn restore_place(&mut self) -> (i32, String) {
+        let read = |key: &str| self.store.meta(key).ok().flatten().unwrap_or_default();
+        let screen: i32 = read(PLACE_SCREEN).trim().parse().unwrap_or(0);
+        let draft = read(PLACE_DRAFT);
+        let thread = read(PLACE_THREAD);
+        if !thread.is_empty() {
+            let exists = self.thread_rows().iter().any(|row| row.id == thread);
+            if exists {
+                self.selected = Some(ThreadId::new(thread));
+            }
+        }
+        if self.selected.is_none() && screen == 1 {
+            return (0, draft);
+        }
+        (screen, draft)
+    }
+
     /// Whether the conversations on screen are the sample set rather than real messages.
     pub fn sample_active(&self) -> bool {
         self.store

@@ -731,6 +731,8 @@ export component AppWindow inherits Window {
     in-out property <string> claim-payload: "";
     // The composer's hint and its button, set from Rust like the rest of the interface copy.
     in-out property <string> draft-placeholder: "Message";
+    /// Fired on every edit of the composer, so the text can be kept across a teardown.
+    callback draft-edited(string);
     in-out property <string> send-label: "Send";
     in-out property <string> back-label: "Back";
 
@@ -1737,6 +1739,9 @@ export component AppWindow inherits Window {
                                 width: parent.width - 2 * Theme.space-sm;
                                 height: parent.height;
                                 text <=> root.draft;
+                                // Every keystroke is remembered, so a teardown in the middle of
+                                // writing a message does not take the sentence with it.
+                                edited => { root.draft-edited(self.text); }
                                 single-line: true;
                                 font-size: Theme.font-body;
                                 font-family: Theme.font-text-family;

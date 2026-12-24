@@ -24,6 +24,10 @@ use crate::vault::{Credentials, SessionRecord, Vault};
 /// The meta key that says whether this install has been through a first run.
 pub const MARKER: &str = "sample.data";
 
+/// The name the sample knowledge base carries in a draft's provenance. It is a token, so a screen
+/// must never print it: `state::draft_card` turns it into words.
+pub const MARKER_NAME: &str = "sample";
+
 /// Seed the sample data when this is a fresh install. Returns whether anything was written.
 pub fn seed_if_needed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<bool, Box<dyn std::error::Error>> {
     // Any value at all, "1" or "0", means the decision was already made once.
