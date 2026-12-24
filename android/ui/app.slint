@@ -1612,10 +1612,12 @@ export component AppWindow inherits Window {
                         padding-top: Theme.space-sm;
                         padding-bottom: Theme.space-sm + root.bottom-inset;
                         spacing: Theme.space-sm;
-                        alignment: center;
-
+                        // No alignment here on purpose: a centred alignment packs children at their
+                        // preferred width and ignores stretch, which collapsed the composer field to
+                        // nothing once it stopped being a stock LineEdit with its own 160px floor.
                         Rectangle {
                             horizontal-stretch: 1;
+                            min-width: 120px;
                             min-height: 44px;
                             border-radius: Theme.radius-sm;
                             background: Theme.surface_variant;
