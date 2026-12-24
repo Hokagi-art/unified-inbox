@@ -66,7 +66,11 @@ pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
         eprintln!("slint android init failed: {error}");
         return;
     }
-    if let Err(error) = app::run(data_dir) {
-        eprintln!("unified-inbox failed to start: {error}");
+    // If this line is ever the last thing in the log before an activity destroy, the teardown came
+    // from inside the app: the Slint backend finishes the activity when `android_main` returns.
+    // Without it there is no way to tell that apart from the system taking the activity away.
+    match app::run(data_dir) {
+        Ok(()) => eprintln!("lifecycle: android_main returned Ok, the app asked for its own end"),
+        Err(error) => eprintln!("lifecycle: android_main returned an error: {error}"),
     }
 }

@@ -734,9 +734,21 @@ impl AppState {
             // `row.id` is the Slint string type, not a Rust String: compare through &str.
             let exists = self.thread_rows().iter().any(|row| row.id.as_str() == thread);
             if exists {
-                self.selected = Some(ThreadId::new(thread));
+                self.selected = Some(ThreadId::new(thread.clone()));
             }
         }
+        // One line, because the feature is otherwise invisible: from a logcat there was no way to
+        // tell whether the restore ran, found anything, or dropped a conversation that had gone.
+        let outcome = match (thread.is_empty(), self.selected.is_some()) {
+            (true, _) => "no thread was saved",
+            (false, true) => "thread restored",
+            (false, false) => "thread no longer exists, dropped",
+        };
+        eprintln!(
+            "restore: saved screen={screen} thread={thread} draft={} chars, {outcome}",
+            draft.chars().count()
+        );
+
         if self.selected.is_none() && screen == 1 {
             return (0, draft);
         }

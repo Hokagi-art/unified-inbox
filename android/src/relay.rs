@@ -75,6 +75,10 @@ pub async fn sync_account(
             .sessions
             .get(&account_id)
             .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+        // Defence in depth: a sample account has no relay, so a direct call must not try either.
+        if is_sample(&session.record) {
+            return Ok(0);
+        }
         (
             client_for(&session.record)?,
             session.keyring.clone(),
@@ -178,6 +182,18 @@ pub async fn sync_account(
     Ok(applied)
 }
 
+/// The relay address the sample accounts point at. It cannot resolve, on purpose.
+const SAMPLE_RELAY: &str = "https://relay.invalid";
+
+/// Whether this session is one of the sample accounts.
+///
+/// They exist to show the interface with something in it, and they have no relay. They must never
+/// enter the sync path: attempting it produced eight "sync failed" lines per pass, nineteen
+/// seconds after launch, for accounts that are working exactly as intended.
+pub fn is_sample(record: &crate::vault::SessionRecord) -> bool {
+    record.relay_url.trim_end_matches('/') == SAMPLE_RELAY
+}
+
 /// Sync every linked account once.
 pub async fn sync_all(shared: Arc<Mutex<AppState>>) -> Result<SyncReport, AppError> {
     let accounts: Vec<(String, String)> = {
@@ -185,6 +201,7 @@ pub async fn sync_all(shared: Arc<Mutex<AppState>>) -> Result<SyncReport, AppErr
         let mut pairs: Vec<(String, String)> = state
             .sessions
             .iter()
+            .filter(|(_, session)| !is_sample(&session.record))
             .map(|(id, session)| (id.clone(), session.record.relay_url.clone()))
             .collect();
         pairs.sort();
