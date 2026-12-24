@@ -268,6 +268,28 @@ mod tests {
 
     const CONTEXT: &str = "relay-message-v1";
 
+    /// The defect the plan exists to remove, written down as a test.
+    ///
+    /// The relay seals an inbound provider payload with the account key, and the relay is the
+    /// party that holds that key. So the same key that seals can open, which is why a database dump
+    /// plus the relay's own secrets is readable. When sealing moves to a public key this test
+    /// should stop compiling, which is the point of it.
+    #[test]
+    fn the_relay_can_open_what_it_seals_today() {
+        let relay_holds_this_key = AccountKey::generate();
+        let envelope = SealedEnvelope::seal(
+            &relay_holds_this_key,
+            1,
+            CONTEXT,
+            b"plaintext from the provider",
+        )
+        .unwrap();
+        assert_eq!(
+            envelope.open(&relay_holds_this_key, CONTEXT).unwrap(),
+            b"plaintext from the provider"
+        );
+    }
+
     /// The reaction question, answered in bytes rather than by reading the code.
     ///
     /// A reaction travels as a `NormalizedEvent` of kind `reaction` and is sealed the same way a

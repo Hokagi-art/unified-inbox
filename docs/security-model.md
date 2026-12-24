@@ -22,12 +22,23 @@ What that means in practice:
   protected at rest on the device, and not yet protected from the service that
   moves them.
 
-## What recovery does
+## What recovery does today, and what it will do
 
-A 24-word phrase wraps a master key that never changes. With the phrase you can
-open your account on a new phone without an email address or a phone number, and
-without asking anyone for permission. The phrase is shown once and stored
-nowhere.
+**Today, device loss is account loss.** The recovery phrase is designed and not
+built: there is no phrase screen, no key derivation from a phrase, and no recovery
+blob on the relay. `docs/key-recovery.md` holds the approved design and says the
+same thing in its second paragraph. If the phone is lost before that work lands,
+the conversations on it are gone, and the relay's 72 hour window means anything
+older than that was only ever on the phone.
+
+When it is built: a 24-word BIP39 phrase derives, through Argon2id, a key that
+wraps the master key. The master never rotates and never leaves a device
+unwrapped, and the wrapped copy lives on the relay as a recovery blob bound to the
+account id. With the phrase you can open the account on a new phone without an
+email address or a phone number. What comes back is what the relay still holds
+inside the retention window, not an archive: anything older lived only on the lost
+device. The phrase is shown once and stored nowhere, and the app says so at the
+moment it shows it.
 
 Revoking a lost device stops it reading messages written after the revocation. It
 does not erase what that device already holds. If the phone was unlocked and

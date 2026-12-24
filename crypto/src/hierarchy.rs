@@ -104,6 +104,39 @@ impl MasterKey {
 mod tests {
     use super::*;
 
+    /// Revoking a device by incrementing the version does not revoke anything.
+    ///
+    /// The message key for every version is derived from the same master, so a device that still
+    /// holds the master derives the next version for itself. This test exists so that nobody reads
+    /// "rotate the key" in a design document and believes a stolen phone has been cut off.
+    #[test]
+    fn incrementing_the_version_does_not_stop_a_device_that_holds_the_master() {
+        let master = MasterKey::generate();
+        let stolen_phone = master.clone();
+        let before = master.message_key("acc-1", 1);
+        // The owner revokes the device and moves to version 2.
+        let after = master.message_key("acc-1", 2);
+        assert_ne!(before.as_bytes(), after.as_bytes());
+        // The device that still holds the master reads it anyway.
+        assert_eq!(
+            stolen_phone.message_key("acc-1", 2).as_bytes(),
+            after.as_bytes()
+        );
+    }
+
+    /// Replacing the master is what actually cuts a device off.
+    #[test]
+    fn replacing_the_master_stops_a_device_that_only_holds_the_old_one() {
+        let old_master = MasterKey::generate();
+        let stolen_phone = old_master.clone();
+        let new_master = MasterKey::generate();
+        let written_after = new_master.message_key("acc-1", 1);
+        assert_ne!(
+            stolen_phone.message_key("acc-1", 1).as_bytes(),
+            written_after.as_bytes()
+        );
+    }
+
     /// Generated, not derived.
     ///
     /// Two boots draw two masters, so nothing about the key material comes from a phrase. A master
