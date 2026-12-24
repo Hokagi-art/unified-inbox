@@ -664,7 +664,8 @@ impl AppState {
         let draft = read(PLACE_DRAFT);
         let thread = read(PLACE_THREAD);
         if !thread.is_empty() {
-            let exists = self.thread_rows().iter().any(|row| row.id == thread);
+            // `row.id` is the Slint string type, not a Rust String: compare through &str.
+            let exists = self.thread_rows().iter().any(|row| row.id.as_str() == thread);
             if exists {
                 self.selected = Some(ThreadId::new(thread));
             }

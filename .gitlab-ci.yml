@@ -89,7 +89,11 @@ android-apk:
   # pinned NDK called through its own clang. cargo-ndk is not used: its prebuilt binary wants a
   # newer glibc than this image has, and it is one cargo build with three environment variables.
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "fix/data-correctness"'
+    # Only when the signing key exists: without it the script stops on purpose, and a job that can
+    # only stop is a wasted runner minute. The namespace has a small monthly allowance and each
+    # build spends about ten minutes of it.
+    - if: '$CI_COMMIT_BRANCH == "main" && $ANDROID_KEYSTORE_BASE64'
+    - if: '$CI_COMMIT_BRANCH == "fix/data-correctness" && $ANDROID_KEYSTORE_BASE64'
   variables:
     CARGO_HOME: $CI_PROJECT_DIR/.cargo
     GRADLE_USER_HOME: $CI_PROJECT_DIR/.gradle
