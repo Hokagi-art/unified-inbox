@@ -106,7 +106,9 @@ impl<'a, M: Model, V: VisionModel, D: DraftSink, L: LeasePort, E: EscalationSink
     fn answer(&self, inbound: &Inbound, kb: &Kb, now: DateTime<Utc>) -> Outcome {
         // The KB here is the crate's own type; the prompt module's KB is built from the matched
         // rows, so a draft can only quote what retrieval handed it.
-        if let Some(escalation) = escalation_for(&inbound.text, inbound.image.is_some(), &kb.as_prompt_kb()) {
+        if let Some(escalation) =
+            escalation_for(&inbound.text, inbound.image.is_some(), &kb.as_prompt_kb())
+        {
             let _ = self.escalations.escalate(escalation.clone());
             return Outcome::Escalated {
                 reason: escalation.reason,
@@ -118,9 +120,10 @@ impl<'a, M: Model, V: VisionModel, D: DraftSink, L: LeasePort, E: EscalationSink
         let (query, vision) = match &inbound.image {
             None => (inbound.text.clone(), None),
             Some(image) => match self.vision.describe(image, VISION_PROMPT) {
-                Ok(description) if !description.trim().is_empty() => {
-                    (format!("{}\n{}", inbound.text, description), Some(self.vision.identity()))
-                }
+                Ok(description) if !description.trim().is_empty() => (
+                    format!("{}\n{}", inbound.text, description),
+                    Some(self.vision.identity()),
+                ),
                 _ => {
                     // Down, or nothing useful: a person looks at the picture.
                     let escalation = Escalation {
@@ -310,13 +313,17 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let escalations = Escalations::default();
         let lease = Lease::new(true);
         let vision = crate::model::StubVision::new("");
-        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
-
-        let outcome = runner.process(
-            &text_inbound(7, "كنبة ثلاثية كام؟"),
-            &kb(),
-            Utc::now(),
+        let runner = Runner::new(
+            &model,
+            &vision,
+            &drafts,
+            &lease,
+            &escalations,
+            "acc-1",
+            "draft-v1",
         );
+
+        let outcome = runner.process(&text_inbound(7, "كنبة ثلاثية كام؟"), &kb(), Utc::now());
 
         assert!(matches!(outcome, Outcome::Drafted { .. }));
         let pushed = drafts.0.borrow();
@@ -337,13 +344,17 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let escalations = Escalations::default();
         let lease = Lease::new(true);
         let vision = crate::model::StubVision::new("");
-        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
-
-        let outcome = runner.process(
-            &text_inbound(8, "كنبة ثلاثية كام؟"),
-            &kb(),
-            Utc::now(),
+        let runner = Runner::new(
+            &model,
+            &vision,
+            &drafts,
+            &lease,
+            &escalations,
+            "acc-1",
+            "draft-v1",
         );
+
+        let outcome = runner.process(&text_inbound(8, "كنبة ثلاثية كام؟"), &kb(), Utc::now());
 
         assert_eq!(
             outcome,
@@ -363,13 +374,17 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let escalations = Escalations::default();
         let lease = Lease::new(false);
         let vision = crate::model::StubVision::new("");
-        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
-
-        let outcome = runner.process(
-            &text_inbound(9, "كنبة ثلاثية كام؟"),
-            &kb(),
-            Utc::now(),
+        let runner = Runner::new(
+            &model,
+            &vision,
+            &drafts,
+            &lease,
+            &escalations,
+            "acc-1",
+            "draft-v1",
         );
+
+        let outcome = runner.process(&text_inbound(9, "كنبة ثلاثية كام؟"), &kb(), Utc::now());
         assert_eq!(outcome, Outcome::SkippedLeaseHeld);
         assert!(drafts.0.borrow().is_empty());
         assert!(escalations.0.borrow().is_empty());
@@ -382,7 +397,15 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let escalations = Escalations::default();
         let lease = Lease::new(true);
         let vision = crate::model::StubVision::new("");
-        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+        let runner = Runner::new(
+            &model,
+            &vision,
+            &drafts,
+            &lease,
+            &escalations,
+            "acc-1",
+            "draft-v1",
+        );
 
         let outcome = runner.process(
             &Inbound::with_image(10, "عايز ده", vec![1, 2, 3]),
@@ -407,7 +430,15 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let escalations = Escalations::default();
         let lease = Lease::new(true);
         let vision = crate::model::StubVision::new("كنبة ثلاثية رمادية بمسندين");
-        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+        let runner = Runner::new(
+            &model,
+            &vision,
+            &drafts,
+            &lease,
+            &escalations,
+            "acc-1",
+            "draft-v1",
+        );
 
         let outcome = runner.process(
             &Inbound::with_image(12, "عايز ده", vec![9, 9, 9]),
@@ -429,7 +460,15 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let escalations = Escalations::default();
         let lease = Lease::new(true);
         let vision = crate::model::StubVision::unavailable();
-        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
+        let runner = Runner::new(
+            &model,
+            &vision,
+            &drafts,
+            &lease,
+            &escalations,
+            "acc-1",
+            "draft-v1",
+        );
 
         // An image escalates rather than blocking.
         let image = runner.process(
@@ -457,13 +496,17 @@ K-100,كنبة ثلاثية,47000,200x90,رمادي,متاح,5 أيام,\n";
         let escalations = Escalations::default();
         let lease = Lease::new(true);
         let vision = crate::model::StubVision::new("");
-        let runner = Runner::new(&model, &vision, &drafts, &lease, &escalations, "acc-1", "draft-v1");
-
-        let outcome = runner.process(
-            &text_inbound(11, "هل عندكم نجف؟"),
-            &kb(),
-            Utc::now(),
+        let runner = Runner::new(
+            &model,
+            &vision,
+            &drafts,
+            &lease,
+            &escalations,
+            "acc-1",
+            "draft-v1",
         );
+
+        let outcome = runner.process(&text_inbound(11, "هل عندكم نجف؟"), &kb(), Utc::now());
         assert_eq!(
             outcome,
             Outcome::Escalated {

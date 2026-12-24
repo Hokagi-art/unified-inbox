@@ -284,12 +284,7 @@ impl RelayClient {
     }
 
     /// Give a lease back before it expires.
-    pub async fn release_lease(
-        &self,
-        account: &AccountId,
-        seq: u64,
-        lease_id: &str,
-    ) -> Result<()> {
+    pub async fn release_lease(&self, account: &AccountId, seq: u64, lease_id: &str) -> Result<()> {
         let mut body = serde_json::Map::new();
         body.insert("action".to_owned(), serde_json::json!("release"));
         body.insert("lease_id".to_owned(), serde_json::json!(lease_id));

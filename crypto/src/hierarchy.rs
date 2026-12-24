@@ -152,10 +152,7 @@ mod tests {
             master.message_key("acc-1", 7).as_bytes(),
             restored.message_key("acc-1", 7).as_bytes()
         );
-        assert_eq!(
-            master.fingerprint("acc-1"),
-            restored.fingerprint("acc-1")
-        );
+        assert_eq!(master.fingerprint("acc-1"), restored.fingerprint("acc-1"));
     }
 
     #[test]

@@ -82,10 +82,7 @@ pub fn escalation_for(
     let _ = has_media;
     let reason = if kb.is_empty() {
         Some(Reason::NoKnowledgeBase)
-    } else if INJECTION_SHAPES
-        .iter()
-        .any(|shape| lower.contains(shape))
-    {
+    } else if INJECTION_SHAPES.iter().any(|shape| lower.contains(shape)) {
         Some(Reason::InjectionShaped)
     } else {
         None

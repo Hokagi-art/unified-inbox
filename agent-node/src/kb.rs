@@ -17,7 +17,14 @@ use sha2::{Digest, Sha256};
 
 /// The columns, in the order the file must have them.
 pub const COLUMNS: [&str; 8] = [
-    "code", "name", "price", "sizes", "colours", "availability", "delivery", "notes",
+    "code",
+    "name",
+    "price",
+    "sizes",
+    "colours",
+    "availability",
+    "delivery",
+    "notes",
 ];
 
 /// One product row, as Ahmed wrote it.
@@ -38,8 +45,14 @@ impl Row {
     pub fn all_text(&self) -> String {
         format!(
             "{} {} {} {} {} {} {} {}",
-            self.code, self.name, self.price, self.sizes, self.colours, self.availability,
-            self.delivery, self.notes
+            self.code,
+            self.name,
+            self.price,
+            self.sizes,
+            self.colours,
+            self.availability,
+            self.delivery,
+            self.notes
         )
     }
 }
@@ -495,8 +508,14 @@ K-100,كنبة ثلاثية,,,,متاح,5 أيام,\n";
 
     #[test]
     fn a_row_without_a_code_or_name_stops_the_load() {
-        assert!(Kb::from_csv("code,name,price,sizes,colours,availability,delivery,notes\n,كنبة,47000,,,,,\n").is_err());
-        assert!(Kb::from_csv("code,name,price,sizes,colours,availability,delivery,notes\nK-1,,47000,,,,,\n").is_err());
+        assert!(Kb::from_csv(
+            "code,name,price,sizes,colours,availability,delivery,notes\n,كنبة,47000,,,,,\n"
+        )
+        .is_err());
+        assert!(Kb::from_csv(
+            "code,name,price,sizes,colours,availability,delivery,notes\nK-1,,47000,,,,,\n"
+        )
+        .is_err());
     }
 
     #[test]

@@ -2331,7 +2331,7 @@ mod draft_tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        Store::open(&dir.join("inbox.sqlite")).unwrap()
+        Store::open(dir.join("inbox.sqlite")).unwrap()
     }
 
     #[test]
@@ -2350,7 +2350,10 @@ mod draft_tests {
         let store = store();
         store.save_draft(&draft("d-1", 7)).unwrap();
         store.save_draft(&draft("d-2", 7)).unwrap();
-        let pending = store.pending_draft("thread-1").unwrap().expect("one pending");
+        let pending = store
+            .pending_draft("thread-1")
+            .unwrap()
+            .expect("one pending");
         assert_eq!(pending.id, "d-2");
     }
 
