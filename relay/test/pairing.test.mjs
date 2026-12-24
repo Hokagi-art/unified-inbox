@@ -158,3 +158,48 @@ test('an unknown pairing id is a 404', async () => {
   });
   assert.equal(claim.status, 404);
 });
+
+test('a PC can join with the six characters instead of the QR payload', async () => {
+  const env = makeEnv();
+  const first = await bootstrapAccount(env, { channel: 'whatsapp', externalId: 'pn-code-claim' });
+  const ticket = await callJson(env, `/v1/accounts/${first.account.id}/pairing`, {
+    method: 'POST',
+    headers: bearer(first.device_token),
+    body: JSON.stringify({ ttl_seconds: 300 }),
+  });
+  assert.equal(ticket.status, 200);
+  assert.equal(typeof ticket.body.code, 'string');
+  assert.equal(ticket.body.code.length, 6);
+  // No look-alike characters: a person reads this off a screen and types it.
+  assert.doesNotMatch(ticket.body.code, /[IO01]/);
+
+  const claim = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      code: ticket.body.code,
+      device: { label: 'Studio PC', platform: 'desktop' },
+    }),
+  });
+  assert.equal(claim.status, 200);
+  assert.equal(claim.body.pairing_id, ticket.body.pairing_id, 'the salt the key was sealed with');
+  assert.ok(claim.body.device_token.length > 20);
+
+  // Single use: the same code cannot join a second machine.
+  const again = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code: ticket.body.code, device: { label: 'other', platform: 'linux' } }),
+  });
+  assert.equal(again.status, 409);
+});
+
+test('an unknown code claims nothing', async () => {
+  const env = makeEnv();
+  const claim = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code: 'ZZZZZZ', device: { label: 'x', platform: 'linux' } }),
+  });
+  assert.equal(claim.status, 404);
+});

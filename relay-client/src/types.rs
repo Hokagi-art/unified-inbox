@@ -233,6 +233,9 @@ pub struct PairingClaim {
     pub pairing_id: String,
     /// The secret from the QR code.
     pub pairing_secret: String,
+    /// The six characters shown on the phone, when a person is typing instead of scanning.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     /// How the device describes itself.
     pub device: DeviceRegistration,
 }
@@ -279,6 +282,8 @@ pub struct BootstrapResult {
 /// What the relay returns after a successful claim.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PairingResult {
+    /// The ticket that was claimed. The sealed key uses it as salt.
+    pub pairing_id: String,
     /// Relay issued device id.
     pub device_id: DeviceId,
     /// Bearer token for this device. Shown once, stored in the Android keystore.

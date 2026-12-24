@@ -241,6 +241,7 @@ pub async fn claim_pairing(
         .claim_pairing(&PairingClaim {
             pairing_id: parsed.pairing_id.clone(),
             pairing_secret: parsed.pairing_secret.clone(),
+            code: None,
             device: DeviceRegistration {
                 label: label.clone(),
                 platform: DevicePlatform::Android,

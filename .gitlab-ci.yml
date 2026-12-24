@@ -27,6 +27,28 @@ cache: &cargo_cache
     - .cargo/git/db
     - target/
 
+# The person who will run this has never opened a terminal, so he must not be asked to install
+# Rust. This cross-builds the PC runner on Linux with mingw, statically, so the download is a
+# single .exe with no DLLs beside it.
+windows-runner:
+  stage: test
+  image: rust:1.83-bookworm
+  cache: *cargo_cache
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq gcc-mingw-w64-x86-64
+    - rustup target add x86_64-pc-windows-gnu
+  script:
+    - export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc
+    - export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+    - export RUSTFLAGS="-C target-feature=+crt-static"
+    - cargo build --release --target x86_64-pc-windows-gnu --bin agent-runner
+    - ls -l target/x86_64-pc-windows-gnu/release/agent-runner.exe
+  artifacts:
+    name: agent-runner-windows
+    paths:
+      - target/x86_64-pc-windows-gnu/release/agent-runner.exe
+    expire_in: 1 month
+
 rust:
   stage: test
   image: rust:1.83-bookworm

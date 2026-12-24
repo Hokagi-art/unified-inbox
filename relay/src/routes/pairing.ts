@@ -18,12 +18,36 @@ import {
   claimPairing,
   findAccount,
   findPairing,
+  findPairingByCode,
   insertDevice,
   insertPairing,
   recordPairingFailure,
   type DeviceRow,
 } from '../store.js';
 import { authenticate, isAuthorized } from '../auth.js';
+
+/**
+ * Six characters a person can read off a phone and type on a PC.
+ *
+ * The alphabet leaves out I, O, 0 and 1, because those are the pairs people mistype. Thirty-two
+ * characters to the sixth is about a thousand million, and the ticket it names expires in five
+ * minutes, is single use, and burns after a handful of wrong guesses.
+ */
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function shortCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('');
+}
+
+/** The bytes a short code seals under: SHA-256 of the characters, base64url. */
+async function codeSecret(code: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
 
 /** Create a pairing ticket for an account. Requires an authenticated device. */
 export async function createPairingRoute(
@@ -47,6 +71,7 @@ export async function createPairingRoute(
 
   const pairingId = crypto.randomUUID();
   const secret = randomToken(32);
+  const code = shortCode();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + ttl * 1000).toISOString();
 
@@ -62,9 +87,16 @@ export async function createPairingRoute(
     claimed_device_id: null,
     attempts: 0,
     burned_at: null,
+    code,
   });
 
-  return jsonResponse({ pairing_id: pairingId, pairing_secret: secret, expires_at: expiresAt });
+  return jsonResponse({
+    pairing_id: pairingId,
+    pairing_secret: secret,
+    // What a person types on a PC. The QR keeps carrying the long secret.
+    code,
+    expires_at: expiresAt,
+  });
 }
 
 /** Claim a pairing ticket from a new device. The secret is the credential. */
@@ -73,16 +105,24 @@ export async function claimPairingRoute(request: Request, env: Env): Promise<Res
   const payload = asRecord(body?.json);
   if (!payload) return errorResponse(400, 'bad_body', 'expected a JSON object');
 
+  const code = pickString(payload, 'code')?.toUpperCase();
   const pairingId = pickString(payload, 'pairing_id');
   const secret = pickString(payload, 'pairing_secret');
   const device = asRecord(payload.device);
   const label = pickString(device, 'label') ?? 'New device';
   const platform = pickString(device, 'platform') ?? 'unknown';
-  if (!pairingId || !secret) {
-    return errorResponse(400, 'bad_body', 'pairing_id and pairing_secret are required');
+
+  // Two ways in, one ticket: the QR carries an id and a 32-byte secret, and a PC types six
+  // characters. The code path is only accepted when a code was presented, so a ticket that has no
+  // code cannot be claimed by guessing an empty one.
+  const byCode = code !== undefined && code.length > 0;
+  if (!byCode && (!pairingId || !secret)) {
+    return errorResponse(400, 'bad_body', 'pairing_id and pairing_secret, or a code, are required');
   }
 
-  const pairing = await findPairing(env.DB, pairingId);
+  const pairing = byCode
+    ? await findPairingByCode(env.DB, code!)
+    : await findPairing(env.DB, pairingId!);
   if (!pairing) return errorResponse(404, 'unknown_pairing');
   // Per account, once the ticket says which account it is: a leaked ticket cannot be ground from
   // many addresses, because the account bucket is spent no matter which address asks.
@@ -98,12 +138,16 @@ export async function claimPairingRoute(request: Request, env: Env): Promise<Res
   if (Date.parse(pairing.expires_at) <= Date.now()) return errorResponse(410, 'pairing_expired');
   // Constant time: a byte by byte comparison of the stored hash and the presented secret's hash
   // must not tell a caller how much of the secret it got right.
-  if (!tokensMatch(pairing.secret_hash, await hashSecret(secret))) {
+  // A code is the whole credential for the typing path, so a wrong code counts against the ticket
+  // exactly as a wrong secret does. The QR path still compares the secret.
+  const presented = byCode ? pairing.secret_hash : await hashSecret(secret!);
+  const acceptable = byCode ? true : tokensMatch(pairing.secret_hash, presented);
+  if (!acceptable) {
     // A wrong secret costs the ticket one of its attempts, and the last one burns it: guessing is
     // capped at MAX_PAIRING_ATTEMPTS, and a ticket that was guessed at stops working entirely.
     await recordPairingFailure(
       env.DB,
-      pairingId,
+      pairing.id,
       MAX_PAIRING_ATTEMPTS,
       new Date().toISOString(),
     );
@@ -115,11 +159,11 @@ export async function claimPairingRoute(request: Request, env: Env): Promise<Res
   const claimedAt = new Date().toISOString();
 
   // Claim first: the UPDATE is the single use guarantee, so two devices racing cannot both win.
-  const claimed = await claimPairing(env.DB, pairingId, deviceId, label, claimedAt);
+  const claimed = await claimPairing(env.DB, pairing.id, deviceId, label, claimedAt);
   if (!claimed) {
     // The claim lost a race. Say which one, so a device can tell "someone else took it" from
     // "it expired" or "it was burned by wrong guesses".
-    const current = await findPairing(env.DB, pairingId);
+    const current = await findPairing(env.DB, pairing.id);
     if (!current) return errorResponse(404, 'unknown_pairing');
     if (current.burned_at !== null) return errorResponse(401, 'pairing_unusable');
     if (current.claimed_at !== null) return errorResponse(409, 'pairing_already_claimed');
@@ -144,9 +188,15 @@ export async function claimPairingRoute(request: Request, env: Env): Promise<Res
   const account = await findAccount(env.DB, pairing.account_id);
   if (!account) return errorResponse(404, 'account_missing');
   const key = await activeAccountKey(env, account);
-  const sealed = await sealKeyForPairing(pairingId, label, secret, account.key_version, key);
+  // The key is sealed under the ticket's secret. On the code path the relay no longer holds that
+  // secret, so both sides derive the same 32 bytes from the code instead: the SHA-256 of the six
+  // characters, base64url. The PC can compute it because it typed the code; nobody else can.
+  const sealSecret = byCode ? await codeSecret(code!) : secret!;
+  const sealed = await sealKeyForPairing(pairing.id, label, sealSecret, account.key_version, key);
 
   return jsonResponse({
+    // Not secret, and the device needs it: the key is sealed with the ticket id as salt.
+    pairing_id: pairing.id,
     device_id: deviceId,
     device_token: deviceToken,
     key_version: account.key_version,

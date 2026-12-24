@@ -28,11 +28,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use unified_core::ids::AccountId;
+use unified_core::sync::DevicePlatform;
 use unified_core::transport::ReqwestTransport;
 use unified_core::SyncCursor;
 use unified_core::WebhookEvent;
-use unified_crypto::{AccountKey, DeviceKeyRing};
-use unified_relay_client::types::{DraftProvenance, DraftPush};
+use unified_crypto::{unwrap_account_key, AccountKey, DeviceKeyRing, PairingSecret};
+use unified_relay_client::types::{DeviceRegistration, DraftProvenance, DraftPush, PairingClaim};
 use unified_relay_client::RelayClient;
 
 use unified_agent_node::draft::DraftRequest;
@@ -261,7 +262,76 @@ fn check(
     }
 }
 
+/// Join an account by typing the six characters the phone shows.
+///
+/// This is the whole reason the code exists: the PC never has to be told an account id, a device
+/// token and a key by hand. It asks the relay to claim the ticket, and the relay hands back the
+/// sealed account key, which is opened here with the same six characters and then written into
+/// agent.env, where the run loop reads it.
+fn pair(code: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let relay_url =
+        std::env::var("RELAY_URL").unwrap_or_else(|_| "http://localhost:8787".to_owned());
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    let transport = Arc::new(ReqwestTransport::new());
+    let client = RelayClient::new(relay_url.clone(), transport)?;
+
+    let claim = PairingClaim {
+        pairing_id: String::new(),
+        pairing_secret: String::new(),
+        code: Some(code.to_uppercase()),
+        device: DeviceRegistration {
+            label: "Studio PC".to_owned(),
+            platform: DevicePlatform::Desktop,
+        },
+    };
+    let result = runtime.block_on(client.claim_pairing(&claim))?;
+
+    // The key is sealed under the SHA-256 of the six characters, which both sides can compute and
+    // nobody else can.
+    let secret = PairingSecret::from_base64(&code_secret(code))?;
+    let (key, version) =
+        unwrap_account_key(&secret, &result.pairing_id, "Studio PC", &result.sealed_key)?;
+
+    let mut file = String::new();
+    file.push_str(&format!("RELAY_URL={relay_url}\n"));
+    file.push_str(&format!("ACCOUNT_ID={}\n", result.account.id.as_str()));
+    file.push_str(&format!("DEVICE_TOKEN={}\n", result.device_token));
+    file.push_str(&format!("ACCOUNT_KEY={}\n", key.to_base64()));
+    file.push_str(&format!("ACCOUNT_KEY_VERSION={version}\n"));
+    file.push_str("KB_PATH=kb-sample.csv\n");
+    file.push_str("AGENT_MODEL_URL=http://localhost:11434\n");
+    file.push_str("AGENT_MODEL_ID=qwen2.5:7b-instruct-q4_K_M\n");
+    file.push_str("AGENT_MODEL_SHA256=qwen2.5-7b\n");
+    std::fs::write("agent.env", &file)?;
+
+    println!(
+        "paired: account {} joined, settings written to agent.env",
+        result.account.id.as_str()
+    );
+    println!("next: agent-runner --check");
+    Ok(())
+}
+
+/// The bytes a short code seals under: SHA-256 of the characters, base64url without padding.
+fn code_secret(code: &str) -> String {
+    use base64::Engine;
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(code.to_uppercase().as_bytes());
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // `--pair CODE` joins an account and stops; it needs nothing else configured.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(index) = args.iter().position(|arg| arg == "--pair") {
+        let code = args
+            .get(index + 1)
+            .ok_or("--pair needs the six characters from the phone")?;
+        return pair(code);
+    }
+
     let config = Config::from_env().map_err(|error| format!("configuration: {error}"))?;
     let checking = std::env::args().any(|arg| arg == "--check");
     // In check mode a bad knowledge base is one of the things being checked, so it must not stop
@@ -379,5 +449,19 @@ fn vision_or_stub(vision: Option<LlamaVision>) -> Box<dyn VisionModel> {
     match vision {
         Some(vision) => Box::new(vision),
         None => Box::new(unified_agent_node::model::StubVision::unavailable()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The PC and the relay must derive the same bytes from the same six characters, or the key
+    /// does not open. This fixture was computed independently with Python's hashlib.
+    #[test]
+    fn code_secret_matches_the_relay_derivation() {
+        assert_eq!(
+            super::code_secret("ABC234"),
+            "jGQMTnH5AWCys2Fa-Gc55rFd3Id6554Yqtp1NWX3VsQ"
+        );
+        assert_eq!(super::code_secret("abc234"), super::code_secret("ABC234"));
     }
 }

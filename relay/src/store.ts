@@ -56,6 +56,8 @@ export interface PairingRow {
   attempts: number;
   /** Set when too many attempts burned the ticket; it never works again. */
   burned_at: string | null;
+  /** Six characters a person can type on a PC. Null on tickets created before this existed. */
+  code?: string | null;
 }
 
 /** One stored message. */
@@ -279,8 +281,8 @@ export async function insertPairing(db: D1Database, pairing: PairingRow): Promis
   await db
     .prepare(
       `INSERT INTO pairings (id, account_id, secret_hash, device_label, key_version, created_at,
-                             expires_at, claimed_at, claimed_device_id)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, NULL)`,
+                             expires_at, claimed_at, claimed_device_id, code)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, NULL, ?8)`,
     )
     .bind(
       pairing.id,
@@ -290,6 +292,7 @@ export async function insertPairing(db: D1Database, pairing: PairingRow): Promis
       pairing.key_version,
       pairing.created_at,
       pairing.expires_at,
+      pairing.code ?? null,
     )
     .run();
 }
@@ -297,6 +300,17 @@ export async function insertPairing(db: D1Database, pairing: PairingRow): Promis
 /** One pairing ticket. */
 export async function findPairing(db: D1Database, id: string): Promise<PairingRow | null> {
   return db.prepare('SELECT * FROM pairings WHERE id = ?1').bind(id).first<PairingRow>();
+}
+
+/** A pairing ticket by the short code a person typed on their PC. */
+export async function findPairingByCode(
+  db: D1Database,
+  code: string,
+): Promise<PairingRow | null> {
+  return db
+    .prepare('SELECT * FROM pairings WHERE code = ?1')
+    .bind(code)
+    .first<PairingRow>();
 }
 
 /**
