@@ -58,6 +58,15 @@ fn short_error(error: &impl std::fmt::Display) -> String {
     }
 }
 
+/// Pick the sentence for the interface language, for the few places that need one.
+fn phrase(ar: &str, en: &str) -> String {
+    if APP_RTL.load(std::sync::atomic::Ordering::Relaxed) {
+        ar.to_owned()
+    } else {
+        en.to_owned()
+    }
+}
+
 /// Show a message and leave the busy flag alone.
 fn note(ui: &AppWindow, message: impl Into<String>) {
     ui.set_status_text(message.into().into());
@@ -223,7 +232,11 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_back_label(if rtl { "رجوع".into() } else { "Back".into() });
     ui.set_tab_inbox(if rtl { "رجوع".into() } else { "Back".into() });
     ui.set_tab_pair(if rtl { "اقتران".into() } else { "Pair".into() });
-    let (empty_heading, empty_body, empty_action, empty_action_opens_accounts) = empty_copy;
+    let (empty_heading, empty_body, empty_action, empty_action_opens_accounts, empty_sample_action) =
+        empty_copy;
+    ui.set_empty_sample_action(empty_sample_action.into());
+    ui.set_inbox_error_heading(phrase("تعذّر التحديث", "Could not refresh").into());
+    ui.set_inbox_retry_label(phrase("حاول تاني", "Try again").into());
     ui.set_empty_heading(empty_heading.into());
     ui.set_empty_body(empty_body.into());
     ui.set_empty_action(empty_action.into());
@@ -482,6 +495,15 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         if let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) {
             ui.window().set_size(slint::PhysicalSize::new(width, height));
         }
+    }
+    // A review render can empty the inbox on purpose, which is the only way to photograph the
+    // empty state: the app seeds the sample data on a first run, so a fresh data directory is not
+    // empty.
+    if std::env::var("PREVIEW_EMPTY").is_ok() {
+        if let Ok(mut state) = lock(&state) {
+            let _ = state.clear_sample();
+        }
+        refresh(&ui, &state);
     }
     // The review render can open any screen directly: 2 accounts, 3 pairing, 4 settings,
     // 5 devices. Same idea as SEED_THREAD above, and the only way to photograph the accounts
@@ -1005,6 +1027,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     {
         let weak = ui.as_weak();
         let shared = state.clone();
+        let weak_load = weak.clone();
+        let shared_load = shared.clone();
         let weak_clear = weak.clone();
         let shared_clear = shared.clone();
         // Approving a draft sends its words. The draft is marked approved before the send, so a
@@ -1076,6 +1100,18 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             refresh_messages(&ui, &shared_reject);
         });
 
+        ui.on_load_sample(move || {
+            let Some(ui) = weak_load.upgrade() else { return };
+            match lock(&shared_load) {
+                Ok(mut state) => {
+                    if let Err(error) = state.load_sample() {
+                        note(&ui, short_error(&error));
+                    }
+                    refresh(&ui, &shared_load);
+                }
+                Err(error) => note(&ui, short_error(&error)),
+            }
+        });
         ui.on_clear_sample(move || {
             let Some(ui) = weak_clear.upgrade() else { return };
             match lock(&shared_clear) {
@@ -1106,27 +1142,50 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     let Some(ui) = weak.upgrade() else { return };
                     match result {
                         Ok(report) if !report.failures.is_empty() => {
-                            // Say which relay could not be reached and why, rather than a bare
-                            // "up to date" over a list that did not change.
                             refresh(&ui, &shared);
                             refresh_messages(&ui, &shared);
-                            let reason = report.failures.join("; ");
-                            let line = format!("Cannot reach the relay: {reason}");
-                            ui.set_inbox_state(2);
-                            ui.set_inbox_error(line.clone().into());
-                            finish(&ui, line);
+                            // The detail is for the log, never for the screen: it carries the relay
+                            // URL, the pagination cursor and the transport's own words, once per
+                            // account.
+                            for failure in &report.failures {
+                                eprintln!("error: sync failed: {failure}");
+                            }
+                            let sample =
+                                lock(&shared).map(|state| state.sample_active()).unwrap_or(false);
+                            if sample {
+                                // The sample accounts point at a relay that does not exist. That
+                                // is the sample set doing what it says, not a fault worth a screen.
+                                ui.set_inbox_state(0);
+                                finish(&ui, String::new());
+                            } else {
+                                ui.set_inbox_state(2);
+                                ui.set_inbox_error(
+                                    phrase(
+                                        "مش قادر أوصل للسيرفر. جرب تاني.",
+                                        "Cannot reach the server. Try again.",
+                                    )
+                                    .into(),
+                                );
+                                finish(&ui, String::new());
+                            }
                         }
                         Ok(report) if report.applied == 0 => {
                             refresh(&ui, &shared);
                             refresh_messages(&ui, &shared);
                             ui.set_inbox_state(0);
-                            finish(&ui, "Up to date.");
+                            finish(&ui, phrase("كل حاجة محدّثة.", "Up to date."));
                         }
                         Ok(report) => {
                             refresh(&ui, &shared);
                             refresh_messages(&ui, &shared);
                             ui.set_inbox_state(0);
-                            finish(&ui, format!("{} new events.", report.applied));
+                            finish(
+                                &ui,
+                                phrase(
+                                    &format!("{} جديد.", report.applied),
+                                    &format!("{} new events.", report.applied),
+                                ),
+                            );
                         }
                         Err(error) => {
                             ui.set_inbox_state(2);

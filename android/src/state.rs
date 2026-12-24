@@ -325,7 +325,10 @@ impl AppState {
     /// different buttons: nothing linked at all, an account linked with nothing in it yet, and a
     /// folder that is empty while other folders are not. Every word is here, in the language the
     /// app is set to, so nothing is written twice and nothing is translated in the UI.
-    pub fn empty_copy(&self) -> (String, String, String, bool) {
+    /// The words for the empty state, plus the label of the second action: bringing the sample
+    /// data back. Offered whenever the inbox has nothing in it, because that is exactly when a
+    /// tester needs something to look at.
+    pub fn empty_copy(&self) -> (String, String, String, bool, String) {
         let ar = self.rtl;
         let accounts = self.sessions.len();
         let in_other_folders = self
@@ -344,6 +347,7 @@ impl AppState {
                 },
                 if ar { "ربط حساب".to_owned() } else { "Link an account".to_owned() },
                 true,
+                if ar { "تحميل بيانات تجريبية".to_owned() } else { "Load sample data".to_owned() },
             );
         }
 
@@ -358,6 +362,7 @@ impl AppState {
                 },
                 if ar { "عرض الكل".to_owned() } else { "Show all".to_owned() },
                 false,
+                if ar { "تحميل بيانات تجريبية".to_owned() } else { "Load sample data".to_owned() },
             );
         }
 
@@ -372,6 +377,7 @@ impl AppState {
                 },
                 if ar { "عرض الكل".to_owned() } else { "Show all".to_owned() },
                 false,
+                if ar { "تحميل بيانات تجريبية".to_owned() } else { "Load sample data".to_owned() },
             );
         }
 
@@ -384,6 +390,7 @@ impl AppState {
             },
             if ar { "إدارة الحسابات".to_owned() } else { "Manage accounts".to_owned() },
             true,
+            if ar { "تحميل بيانات تجريبية".to_owned() } else { "Load sample data".to_owned() },
         )
     }
 
@@ -622,6 +629,18 @@ impl AppState {
     }
 
     /// Remove the sample data and reload, so the screen empties immediately.
+    /// Put the sample conversations back, deliberately, when the person asks for them.
+    ///
+    /// The first run seeds them on its own; once they are removed there was no way back, which
+    /// left a tester with an empty screen and nothing to look at. This is the way back, behind a
+    /// visible button rather than a gesture nobody would guess.
+    pub fn load_sample(&mut self) -> Result<(), AppError> {
+        crate::sample::seed_if_needed(&self.store, &mut self.vault, &self.data_dir)
+            .map_err(|error| AppError::Other(error.to_string()))?;
+        self.reload()?;
+        Ok(())
+    }
+
     pub fn clear_sample(&mut self) -> Result<usize, AppError> {
         let removed = crate::sample::clear(&self.store, &mut self.vault)
             .map_err(|error| AppError::Other(error.to_string()))?;

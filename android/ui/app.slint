@@ -315,8 +315,12 @@ component InboxEmpty inherits VerticalLayout {
     in property <string> action;
     /// Which button to offer: true opens the accounts screen, false switches to All.
     in property <bool> action-opens-accounts: true;
+    /// A second action, offered when there is nothing on screen to look at: bringing the sample
+    /// data back. An empty string means no button.
+    in property <string> sample-action;
     callback open-accounts();
     callback show-all();
+    callback load-sample();
     alignment: center;
     spacing: Theme.space-md;
     padding-left: Theme.space-xxl;
@@ -352,6 +356,10 @@ component InboxEmpty inherits VerticalLayout {
                 }
             }
         }
+    }
+    if root.sample-action != "" : TokenButton {
+        label: root.sample-action;
+        clicked => { root.load-sample(); }
     }
 }
 
@@ -393,6 +401,11 @@ component InboxLoading inherits VerticalLayout {
 
 component InboxError inherits VerticalLayout {
     in property <string> message;
+    /// The heading and the button, set from Rust so this state follows the interface language like
+    /// everything else. They were English inside an Arabic app.
+    in property <string> heading: "Could not refresh";
+    in property <string> retry-label: "Try again";
+    in property <bool> rtl: false;
     callback retry();
     alignment: center;
     spacing: Theme.space-md;
@@ -400,7 +413,7 @@ component InboxError inherits VerticalLayout {
     padding-right: Theme.space-xxl;
     HorizontalLayout { alignment: center; IconAlert { } }
     Text {
-        text: "Could not refresh";
+        text: root.heading;
         color: Theme.on_surface;
         font-size: Theme.font-title;
         font-weight: 600;
@@ -415,7 +428,7 @@ component InboxError inherits VerticalLayout {
     }
     Rectangle { height: Theme.space-xs; background: transparent; }
     PrimaryButton {
-        label: "Try again";
+        label: root.retry-label;
         clicked => { root.retry(); }
     }
 }
@@ -651,6 +664,11 @@ export component AppWindow inherits Window {
     in-out property <string> empty-body: "";
     in-out property <string> empty-action: "";
     in-out property <bool> empty-action-opens-accounts: true;
+    /// The label of the empty state's second action: bringing the sample data back.
+    in-out property <string> empty-sample-action: "";
+    /// The failed-refresh state: one short sentence, its heading, and the retry button.
+    in-out property <string> inbox-error-heading: "Could not refresh";
+    in-out property <string> inbox-retry-label: "Try again";
     /// The letter on the account avatar in the header: the first linked account, or a person glyph.
     in-out property <string> account-initial: "•";
     /// The screen's own name. "Inbox" in English, "الوارد" when the app is in Arabic.
@@ -731,6 +749,7 @@ export component AppWindow inherits Window {
     callback set-mode(int);
     callback refresh();
     callback clear-sample();
+    callback load-sample();
     // The safe-area insets, read once at startup and written to the log. They answer the question
     // the on-screen line used to: does the Android backend fill them, or does our own JNI reader
     // have to?
@@ -908,6 +927,9 @@ export component AppWindow inherits Window {
                 background: Theme.surface_variant;
                 border-width: 1px;
                 border-color: Theme.outline;
+                // The text caret was painting below the pill as a small green drop: the field's
+                // cursor is taller than the pill and nothing stopped it drawing outside.
+                clip: true;
 
                 // A magnifier drawn rather than shipped as an image: it scales with the type and
                 // takes the theme's colour like everything else.
@@ -970,10 +992,13 @@ export component AppWindow inherits Window {
         // says so, and it is also where the data is removed, so the two are impossible to separate.
         if root.screen == 0 && root.sample-active : Rectangle {
             background: Theme.primary_container;
-            height: 56px;
+            // The gesture bar sits over the bottom of the window on his phone: 20 points of real
+            // inset, from his own log. Anything at the bottom edge pads itself by it.
+            height: 56px + root.safe-area-insets.bottom;
             HorizontalLayout {
                 padding-left: Theme.space-md;
                 padding-right: Theme.space-md;
+                padding-bottom: root.safe-area-insets.bottom;
                 spacing: Theme.space-sm;
                 alignment: center;
                 Text {
@@ -1150,6 +1175,9 @@ export component AppWindow inherits Window {
                             padding-right: Theme.space-xl;
                             InboxError {
                                 message: root.inbox-error;
+                                heading: root.inbox-error-heading;
+                                retry-label: root.inbox-retry-label;
+                                rtl: root.rtl;
                                 retry => { root.refresh(); }
                             }
                         }
@@ -1163,6 +1191,8 @@ export component AppWindow inherits Window {
                                 body: root.empty-body;
                                 action: root.empty-action;
                                 action-opens-accounts: root.empty-action-opens-accounts;
+                                sample-action: root.empty-sample-action;
+                                load-sample => { root.load-sample(); }
                                 open-accounts => { root.open-accounts(); }
                                 show-all => { root.select-folder("all"); }
                             }
