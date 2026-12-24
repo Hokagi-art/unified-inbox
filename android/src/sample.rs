@@ -16,7 +16,6 @@ use std::path::Path;
 use unified_core::domain::ChannelId;
 use unified_core::ids::AccountId;
 use unified_core::{AccountRef, ConversationId, Message};
-use unified_crypto::wrap_for_device_token;
 use unified_storage::{AccountRecord, DraftRecord, Store};
 
 use crate::vault::{Credentials, SessionRecord, Vault};
@@ -188,7 +187,9 @@ fn seed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<(), Box<dyn std:
         let account_key = unified_crypto::AccountKey::generate();
         let device_token = format!("sample-device-token-{index}");
         let device_id = format!("sample-device-{index}");
-        let sealed = wrap_for_device_token(&device_token, id, &device_id, 1, &account_key)?;
+        // Sealed by the vault, not by a relay token: sample accounts never reach a relay, and a
+        // token-wrapped key here would be a record the vault refuses to open.
+        let sealed = vault.seal_session_key(id, &account_key, 1)?;
         vault.put_session(SessionRecord {
             account_id: (*id).to_owned(),
             relay_url: "https://relay.invalid".to_owned(),
@@ -196,6 +197,7 @@ fn seed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<(), Box<dyn std:
             device_id,
             key_version: 1,
             sealed_key: sealed,
+            key_wrap: crate::vault::KEY_WRAP_VAULT.to_owned(),
             credentials: Credentials {
                 channel: channel.as_str().to_owned(),
                 external_id: (*external).to_owned(),

@@ -105,7 +105,19 @@ impl AppState {
 
         let mut sessions = HashMap::new();
         for record in vault.data().sessions.clone() {
-            match Self::session_from_record(&store, record) {
+            // Records written before the vault key held the session key are re-sealed here, while
+            // the token that opens them is still in the record.
+            // A record that cannot be re-sealed stops the start, the same way an unreadable vault
+            // key does. Continuing would leave a record that only the relay token can open, and the
+            // next start, on a device without that token, would find it unreadable with no way to
+            // say why. Loud now is cheaper than mysterious later.
+            let record = Self::seal_session_key_static(&mut vault, record).map_err(|error| {
+                AppError::Other(format!(
+                    "a linked account cannot be opened on this device and was not silently \
+                     dropped: {error}"
+                ))
+            })?;
+            match Self::session_from_record(&store, &vault, record) {
                 Ok(session) => {
                     sessions.insert(session.record.account_id.clone(), session);
                 }
@@ -154,7 +166,11 @@ impl AppState {
         Ok(state)
     }
 
-    fn session_from_record(store: &Store, record: SessionRecord) -> Result<Session, AppError> {
+    fn session_from_record(
+        store: &Store,
+        vault: &Vault,
+        record: SessionRecord,
+    ) -> Result<Session, AppError> {
         let channel: ChannelId = record.credentials.channel.parse()?;
         let account = AccountRef::new(
             channel,
@@ -171,12 +187,10 @@ impl AppState {
             created_at: Utc::now(),
         })?;
 
-        let (key, version) = unwrap_from_device_token(
-            &record.device_token,
-            &record.account_id,
-            &record.device_id,
-            &record.sealed_key,
-        )?;
+        // The vault key opens this, not the relay token: a device that has lost its token, or had
+        // it revoked, can still read the key it already holds.
+        let key = vault.open_session_key(&record)?;
+        let version = record.key_version;
 
         Ok(Session {
             record,
@@ -187,11 +201,64 @@ impl AppState {
 
     /// Add or replace a session and persist it.
     pub fn put_session(&mut self, record: SessionRecord) -> Result<(), AppError> {
-        let session = Self::session_from_record(&self.store, record.clone())?;
+        let record = self.seal_session_key(record)?;
+        let session = Self::session_from_record(&self.store, &self.vault, record.clone())?;
         self.vault.put_session(record.clone());
         self.vault.save()?;
         self.sessions.insert(record.account_id.clone(), session);
         Ok(())
+    }
+
+    /// The same re-seal, for boot, where the state does not exist yet.
+    fn seal_session_key_static(
+        vault: &mut Vault,
+        mut record: SessionRecord,
+    ) -> Result<SessionRecord, AppError> {
+        if record.key_wrap == crate::vault::KEY_WRAP_VAULT {
+            return Ok(record);
+        }
+        let (key, version) = unwrap_from_device_token(
+            &record.device_token,
+            &record.account_id,
+            &record.device_id,
+            &record.sealed_key,
+        )?;
+        record.sealed_key = vault.seal_session_key(&record.account_id, &key, version)?;
+        record.key_wrap = crate::vault::KEY_WRAP_VAULT.to_owned();
+        record.key_version = version;
+        vault.put_session(record.clone());
+        vault.save()?;
+        eprintln!("vault: the key for {} is now sealed by the vault", record.account_id);
+        Ok(record)
+    }
+
+    /// Re-seal a session's account key under the vault key, so the stored record no longer needs
+    /// the relay token to open.
+    ///
+    /// A record that arrives sealed under the token is unwrapped once, here, and sealed again
+    /// locally. If the token cannot open it, this fails with a message naming the account instead
+    /// of storing a record that will break on the next start, when the token may be gone.
+    fn seal_session_key(&mut self, mut record: SessionRecord) -> Result<SessionRecord, AppError> {
+        if record.key_wrap == crate::vault::KEY_WRAP_VAULT {
+            return Ok(record);
+        }
+        let (key, version) = unwrap_from_device_token(
+            &record.device_token,
+            &record.account_id,
+            &record.device_id,
+            &record.sealed_key,
+        )
+        .map_err(|error| {
+            AppError::Other(format!(
+                "the account key for {} could not be opened with this device's relay token, so it \
+                 cannot be sealed for this vault: {error}",
+                record.account_id
+            ))
+        })?;
+        record.sealed_key = self.vault.seal_session_key(&record.account_id, &key, version)?;
+        record.key_wrap = crate::vault::KEY_WRAP_VAULT.to_owned();
+        record.key_version = version;
+        Ok(record)
     }
 
     /// Reload the thread list from the database.

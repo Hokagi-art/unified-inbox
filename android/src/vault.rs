@@ -46,6 +46,19 @@ const WRAPPED_KEY_FILE: &str = "vault.key.wrapped";
 /// The vault key as a plain file: what builds before the Keystore wrap wrote, and the fallback.
 const PLAIN_KEY_FILE: &str = "vault.key";
 
+/// The session's account key is sealed under the vault key, so this device can open its own key.
+pub const KEY_WRAP_VAULT: &str = "vault-key";
+
+/// The session's account key is sealed under the relay token: what builds before stage 1 wrote.
+/// A record with this marker is migrated the first time the vault is opened.
+pub const KEY_WRAP_TOKEN: &str = "relay-token";
+
+/// Context the session key is sealed under, bound to the account so a sealed key cannot be
+/// moved from one session to another.
+fn session_key_context(account_id: &str) -> String {
+    format!("session-key-v1:{account_id}")
+}
+
 /// What protects the vault key on this device.
 ///
 /// The point of the trait is that the migration is ordinary Rust that a test can drive: the Keystore
@@ -146,10 +159,18 @@ pub struct SessionRecord {
     pub device_id: String,
     /// Which account key version the sealed key is.
     pub key_version: u32,
-    /// The account key, sealed under the device token.
+    /// The account key, sealed under the vault key (see [`KEY_WRAP_VAULT`]). Records written
+    /// before that existed carry [`KEY_WRAP_TOKEN`] and are re-sealed on the next open.
     pub sealed_key: SealedEnvelope,
+    /// Which key `sealed_key` is sealed under. Missing in older vaults, which means the token.
+    #[serde(default = "default_key_wrap")]
+    pub key_wrap: String,
     /// Provider credentials.
     pub credentials: Credentials,
+}
+
+fn default_key_wrap() -> String {
+    KEY_WRAP_TOKEN.to_owned()
 }
 
 /// Everything the vault holds.
@@ -235,6 +256,42 @@ impl Vault {
             data,
             protection,
         })
+    }
+
+    /// Seal an account key for a session, under the vault key.
+    ///
+    /// The relay hands out its copy sealed under the device token, which ties the device's own
+    /// key to a credential the relay issues. This is the local form: the vault key opens it, so a
+    /// device with no relay token, or a revoked one, can still read the key it already holds.
+    pub fn seal_session_key(
+        &self,
+        account_id: &str,
+        key: &AccountKey,
+        version: u32,
+    ) -> Result<SealedEnvelope> {
+        // `version` is the key version, and it is inside the associated data, so it is sealed
+        // with rather than written on afterwards.
+        SealedEnvelope::seal(
+            &self.key,
+            version,
+            &session_key_context(account_id),
+            key.as_bytes(),
+        )
+    }
+
+    /// Open a session's account key. Fails for a record that is still sealed under the token.
+    pub fn open_session_key(&self, session: &SessionRecord) -> Result<AccountKey> {
+        if session.key_wrap != KEY_WRAP_VAULT {
+            return Err(Error::Storage(format!(
+                "the key for {} is still sealed under its relay token and has not been migrated; \
+                 it cannot be opened without that token",
+                session.account_id
+            )));
+        }
+        let plaintext = session
+            .sealed_key
+            .open(&self.key, &session_key_context(&session.account_id))?;
+        AccountKey::from_slice(&plaintext)
     }
 
     /// What protects the vault key on this device, in a phrase for the Settings line.
@@ -540,6 +597,60 @@ mod tests {
     }
 
     #[test]
+    fn a_session_key_is_sealed_under_the_vault_key_and_opens_without_a_token() {
+        let dir = temp_dir("session-key");
+        let vault = Vault::open_with(&dir, &XorGuard).unwrap();
+        let key = AccountKey::generate();
+        let sealed = vault.seal_session_key("acc-1", &key, 3).unwrap();
+
+        let record = SessionRecord {
+            account_id: "acc-1".to_owned(),
+            relay_url: "https://relay.example.workers.dev".to_owned(),
+            // A token this device will not have any more, which is the point of the change.
+            device_token: String::new(),
+            device_id: "device-1".to_owned(),
+            key_version: 3,
+            sealed_key: sealed,
+            key_wrap: KEY_WRAP_VAULT.to_owned(),
+            credentials: Credentials::default(),
+        };
+        let opened = vault.open_session_key(&record).unwrap();
+        assert_eq!(opened.as_bytes(), key.as_bytes());
+
+        // Bound to the account: the same envelope must not open under a different id.
+        let mut other = record.clone();
+        other.account_id = "acc-2".to_owned();
+        assert!(vault.open_session_key(&other).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_record_still_sealed_under_its_token_is_refused_with_a_specific_message() {
+        let dir = temp_dir("session-token");
+        let vault = Vault::open_with(&dir, &XorGuard).unwrap();
+        let record = SessionRecord {
+            account_id: "acc-1".to_owned(),
+            relay_url: "https://relay.example.workers.dev".to_owned(),
+            device_token: "token".to_owned(),
+            device_id: "device-1".to_owned(),
+            key_version: 1,
+            sealed_key: SealedEnvelope {
+                v: 1,
+                alg: unified_crypto::Algorithm::Aes256Gcm,
+                key_version: 1,
+                nonce: vec![0u8; 12],
+                ciphertext: vec![0u8; 16],
+            },
+            key_wrap: KEY_WRAP_TOKEN.to_owned(),
+            credentials: Credentials::default(),
+        };
+        let error = format!("{}", vault.open_session_key(&record).unwrap_err());
+        assert!(error.contains("has not been migrated"), "got: {error}");
+        assert!(error.contains("acc-1"), "got: {error}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_first_run_that_cannot_wrap_still_gives_a_working_vault() {
         let dir = temp_dir("wrapped-first-broken");
         let mut vault = Vault::open_with(&dir, &BrokenGuard).unwrap();
@@ -586,6 +697,7 @@ mod tests {
                 nonce: vec![0u8; 12],
                 ciphertext: vec![0u8; 16],
             },
+            key_wrap: KEY_WRAP_VAULT.to_owned(),
             credentials: Credentials {
                 channel: "whatsapp".to_owned(),
                 external_id: "pn-1".to_owned(),
@@ -627,6 +739,7 @@ mod tests {
                 nonce: vec![0u8; 12],
                 ciphertext: vec![0u8; 16],
             },
+            key_wrap: KEY_WRAP_VAULT.to_owned(),
             credentials: Credentials::default(),
         };
         vault.put_session(session.clone());

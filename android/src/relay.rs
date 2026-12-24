@@ -52,6 +52,9 @@ fn session_record(
         device_id,
         key_version,
         sealed_key,
+        // As the relay hands it over. `put_session` re-seals it under the vault key before it is
+        // stored, so this marker only ever describes a record in flight.
+        key_wrap: crate::vault::KEY_WRAP_TOKEN.to_owned(),
         credentials: Credentials {
             channel: result_account.channel.as_str().to_owned(),
             external_id: result_account.external_id.clone(),
