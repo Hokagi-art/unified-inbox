@@ -196,6 +196,7 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_accounts_vault_body(accounts_copy.vault_body.into());
     ui.set_draft_placeholder(if rtl { "اكتب رسالة".into() } else { "Message".into() });
     ui.set_send_label(if rtl { "إرسال".into() } else { "Send".into() });
+    ui.set_back_label(if rtl { "رجوع".into() } else { "Back".into() });
     ui.set_tab_inbox(if rtl { "رجوع".into() } else { "Back".into() });
     ui.set_tab_pair(if rtl { "اقتران".into() } else { "Pair".into() });
     let (empty_heading, empty_body, empty_action, empty_action_opens_accounts) = empty_copy;
@@ -401,14 +402,29 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // a tap.
     let seed_thread = std::env::var("SEED_THREAD").is_ok();
     let ui = AppWindow::new()?;
+    // Registered before anything else: the window reports its insets from its own init, and a
+    // callback with no handler is silently dropped.
+    ui.on_report_insets(|top, bottom, left, right| {
+        eprintln!("safe-area: top={top} bottom={bottom} left={left} right={right}");
+    });
 
     ui.set_themes(ModelRc::new(VecModel::from(theme_layer::catalog())));
     {
+        // The interface language is decided by the store, so it is read before the first frame.
+        let rtl = lock(&state).map(|state| state.rtl).unwrap_or(false);
         let channels = channel_options();
         let split = channels.len().min(3);
         let (first, rest) = channels.split_at(split);
-        ui.set_channels_row_one(ModelRc::new(VecModel::from(first.to_vec())));
-        ui.set_channels_row_two(ModelRc::new(VecModel::from(rest.to_vec())));
+        let (mut first, mut rest) = (first.to_vec(), rest.to_vec());
+        // The rows are laid out left to right and Slint has no right-to-left direction, so in
+        // Arabic each row is reversed: the first channel sits at the right edge, where an Arabic
+        // reader starts, and the order continues leftwards into the second row.
+        if rtl {
+            first.reverse();
+            rest.reverse();
+        }
+        ui.set_channels_row_one(ModelRc::new(VecModel::from(first)));
+        ui.set_channels_row_two(ModelRc::new(VecModel::from(rest)));
         ui.set_channels(ModelRc::new(VecModel::from(channels)));
     }
     ui.set_pairing_qr(slint::Image::default());

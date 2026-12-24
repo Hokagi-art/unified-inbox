@@ -101,6 +101,9 @@ component FormField inherits Rectangle {
 
     background: transparent;
     min-height: 68px;
+    // Bounded on purpose: a Rectangle inside a vertical layout absorbs any leftover height, which
+    // turned the pairing screen's one field into a 370 point box.
+    max-height: 68px;
 
     VerticalLayout {
         spacing: Theme.space-xs;
@@ -283,6 +286,7 @@ component PrimaryButton inherits Rectangle {
     in property <string> label;
     callback clicked();
     min-height: 48px;
+    max-height: 48px;
     min-width: 160px;
     border-radius: Theme.radius-pill;
     background: Theme.primary;
@@ -707,6 +711,7 @@ export component AppWindow inherits Window {
     // The composer's hint and its button, set from Rust like the rest of the interface copy.
     in-out property <string> draft-placeholder: "Message";
     in-out property <string> send-label: "Send";
+    in-out property <string> back-label: "Back";
 
     callback open-thread(string);
     callback select-folder(string);
@@ -726,6 +731,21 @@ export component AppWindow inherits Window {
     callback set-mode(int);
     callback refresh();
     callback clear-sample();
+    // The safe-area insets, read once at startup and written to the log. They answer the question
+    // the on-screen line used to: does the Android backend fill them, or does our own JNI reader
+    // have to?
+    callback report-insets(float, float, float, float);
+    // A timer rather than init: init runs inside the constructor, before Rust can attach a handler,
+    // and a callback with no handler is dropped without a word.
+    in-out property <bool> insets-reported: false;
+    Timer {
+        interval: 400ms;
+        running: !root.insets-reported;
+        triggered => {
+            root.insets-reported = true;
+            root.report-insets(root.safe-area-insets.top / 1px, root.safe-area-insets.bottom / 1px, root.safe-area-insets.left / 1px, root.safe-area-insets.right / 1px);
+        }
+    }
 
     VerticalLayout {
         spacing: 0px;
@@ -744,10 +764,25 @@ export component AppWindow inherits Window {
                 spacing: Theme.space-xs;
                 alignment: center;
 
+                // Slint has no right-to-left layout direction, so the order is chosen here. In
+                // Arabic the title belongs on the right and the actions on the left; in English
+                // the other way round. The inbox header is hand-placed and does not use this row.
+                if root.rtl && (root.screen == 2 || root.screen == 3 || root.screen == 4) :
+                    HorizontalLayout {
+                        spacing: Theme.space-xs;
+                        TokenButton {
+                            label: root.tab-inbox;
+                            clicked => { root.screen = 0; root.refresh(); }
+                        }
+                        if root.screen == 2 : TokenButton {
+                            label: root.tab-pair;
+                            clicked => { root.open-pairing(); }
+                        }
+                    }
                 if root.screen == 1 :
                     HorizontalLayout {
                         TokenButton {
-                            label: "Back";
+                            label: root.back-label;
                             clicked => { root.back(); }
                         }
                     }
@@ -766,7 +801,7 @@ export component AppWindow inherits Window {
                         horizontal-stretch: 1;
                         horizontal-alignment: root.rtl ? right : left;
                     }
-                if root.screen == 2 || root.screen == 3 || root.screen == 4 :
+                if !root.rtl && (root.screen == 2 || root.screen == 3 || root.screen == 4) :
                     HorizontalLayout {
                         TokenButton {
                             label: root.tab-inbox;
@@ -929,21 +964,6 @@ export component AppWindow inherits Window {
 
         // While a query is active the strip steps aside: three bands at once is a screen with no
         // hierarchy, and the result line says what the query did.
-        // Temporary, and to be deleted once it has answered its question: does the Android backend
-        // already publish the system bars through Slint's own safe-area-insets? Non-zero on a real
-        // phone means yes, and then every line of our own JNI inset code can go.
-        if root.screen == 0 : Rectangle {
-            height: 20px;
-            background: Theme.background;
-            Text {
-                text: "insets t=\{root.safe-area-insets.top / 1px} b=\{root.safe-area-insets.bottom / 1px} l=\{root.safe-area-insets.left / 1px} r=\{root.safe-area-insets.right / 1px}";
-                color: Theme.on_surface_variant;
-                font-size: Theme.font-label;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-
         // ---------- Sample data strip ----------
         //
         // A person must never have to wonder whether a message in this list is real. The strip
@@ -1684,6 +1704,10 @@ export component AppWindow inherits Window {
                             // unwrapped width, so without this the longest paragraph in the screen
                             // decides how wide the whole screen is.
                             width: parent.width;
+                            // Stacked from the top. Without this the content is as tall as the
+                            // viewport and the leftover height is spread between the elements,
+                            // which is what put a 100 point gap under the pairing heading.
+                            alignment: start;
                             spacing: Theme.space-sm;
                             padding-left: Theme.space-md + root.safe-area-insets.left;
                             padding-right: Theme.space-md + root.safe-area-insets.right;
@@ -1857,6 +1881,10 @@ export component AppWindow inherits Window {
                             // unwrapped width, so without this the longest paragraph in the screen
                             // decides how wide the whole screen is.
                             width: parent.width;
+                            // Stacked from the top. Without this the content is as tall as the
+                            // viewport and the leftover height is spread between the elements,
+                            // which is what put a 100 point gap under the pairing heading.
+                            alignment: start;
                             spacing: Theme.space-sm;
                             padding-left: Theme.space-md + root.safe-area-insets.left;
                             padding-right: Theme.space-md + root.safe-area-insets.right;
@@ -1967,6 +1995,10 @@ export component AppWindow inherits Window {
                             // unwrapped width, so without this the longest paragraph in the screen
                             // decides how wide the whole screen is.
                             width: parent.width;
+                            // Stacked from the top. Without this the content is as tall as the
+                            // viewport and the leftover height is spread between the elements,
+                            // which is what put a 100 point gap under the pairing heading.
+                            alignment: start;
                             spacing: Theme.space-sm;
                             padding-left: Theme.space-md + root.safe-area-insets.left;
                             padding-right: Theme.space-md + root.safe-area-insets.right;
@@ -2085,6 +2117,10 @@ export component AppWindow inherits Window {
                             // unwrapped width, so without this the longest paragraph in the screen
                             // decides how wide the whole screen is.
                             width: parent.width;
+                            // Stacked from the top. Without this the content is as tall as the
+                            // viewport and the leftover height is spread between the elements,
+                            // which is what put a 100 point gap under the pairing heading.
+                            alignment: start;
                             spacing: Theme.space-sm;
                             padding-left: Theme.space-md + root.safe-area-insets.left;
                             padding-right: Theme.space-md + root.safe-area-insets.right;
