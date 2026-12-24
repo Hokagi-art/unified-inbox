@@ -436,6 +436,10 @@ export component AppWindow inherits Window {
 
     title: "unified-inbox";
     background: Theme.background;
+    // A floor on the window size. On the phone the screen decides; on a desktop render the window
+    // otherwise shrinks to the content's preferred height once a layout stacks from the top.
+    min-width: 360px;
+    min-height: 640px;
     default-font-size: Theme.font-body;
     preferred-width: 400px;
     preferred-height: 800px;
@@ -475,6 +479,15 @@ export component AppWindow inherits Window {
     in property <string> menu-accounts;
     in property <string> menu-devices;
     in property <string> menu-settings;
+
+    /// The draft card in the open conversation.
+    in-out property <bool> draft-visible: false;
+    in property <string> draft-body;
+    in property <string> draft-meta;
+    in property <bool> draft-expired: false;
+    callback draft-approve();
+    callback draft-edit();
+    callback draft-reject();
 
     /// The search field. Empty means no search is active and the folder strip is shown.
     in-out property <string> search-query;
@@ -1202,6 +1215,121 @@ export component AppWindow inherits Window {
 }
             }
 
+        // ---------- The draft card ----------
+        //
+        // Above the composer, under the messages: a proposed reply that a person has to approve.
+        // It carries its provenance, because the question a person is really asking is "did this
+        // come from my price list or from the model's own head".
+        if root.screen == 1 && root.draft-visible : Rectangle {
+            // A fixed height with the content stacked from the top: a layout left to distribute the
+            // space spread the four lines across the card and left gaps between them.
+            min-height: 168px;
+            max-height: 168px;
+            background: Theme.surface_variant;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: 3px;
+                background: root.draft-expired ? Theme.error : Theme.primary;
+            }
+
+            VerticalLayout {
+                padding: Theme.space-md;
+                spacing: Theme.space-xs;
+                alignment: start;
+
+                Text {
+                    text: root.draft-expired
+                        ? (root.rtl ? "مسودة منتهية — لا يمكن إرسالها" : "Draft expired — cannot be sent")
+                        : (root.rtl ? "مسودة بانتظار موافقتك" : "Draft waiting for your approval");
+                    color: root.draft-expired ? Theme.error : Theme.primary;
+                    font-size: Theme.font-label;
+                    font-family: Theme.font-display-family;
+                    font-weight: 700;
+                    horizontal-alignment: root.rtl ? right : left;
+                }
+                Text {
+                    text: root.draft-body;
+                    color: Theme.on_surface;
+                    font-size: Theme.font-body;
+                    font-family: Theme.font-text-family;
+                    wrap: word-wrap;
+                    horizontal-alignment: root.rtl ? right : left;
+                }
+                Text {
+                    text: root.draft-meta;
+                    color: Theme.on_surface_variant;
+                    font-size: Theme.font-small;
+                    font-family: Theme.font-text-family;
+                    overflow: elide;
+                    horizontal-alignment: root.rtl ? right : left;
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    alignment: root.rtl ? start : end;
+                    Rectangle {
+                        height: 36px;
+                        width: 96px;
+                        border-radius: Theme.radius-pill;
+                        background: root.draft-expired ? Theme.surface : Theme.primary;
+                        Text {
+                            text: root.rtl ? "موافقة" : "Approve";
+                            color: root.draft-expired ? Theme.on_surface_variant : Theme.on_primary;
+                            font-size: Theme.font-label;
+                            font-family: Theme.font-text-family;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: parent.width;
+                            height: parent.height;
+                        }
+                        TouchArea {
+                            clicked => { if (!root.draft-expired) { root.draft-approve(); } }
+                        }
+                    }
+                    Rectangle {
+                        height: 36px;
+                        width: 84px;
+                        border-radius: Theme.radius-pill;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.outline;
+                        Text {
+                            text: root.rtl ? "تعديل" : "Edit";
+                            color: Theme.on_surface;
+                            font-size: Theme.font-label;
+                            font-family: Theme.font-text-family;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: parent.width;
+                            height: parent.height;
+                        }
+                        TouchArea { clicked => { root.draft-edit(); } }
+                    }
+                    Rectangle {
+                        height: 36px;
+                        width: 84px;
+                        border-radius: Theme.radius-pill;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.outline;
+                        Text {
+                            text: root.rtl ? "رفض" : "Reject";
+                            color: Theme.on_surface_variant;
+                            font-size: Theme.font-label;
+                            font-family: Theme.font-text-family;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: parent.width;
+                            height: parent.height;
+                        }
+                        TouchArea { clicked => { root.draft-reject(); } }
+                    }
+                }
+            }
+        }
+
         // ---------- One conversation ----------
         if root.screen == 1 :
             HorizontalLayout {
@@ -1211,6 +1339,9 @@ export component AppWindow inherits Window {
 
                     ScrollView {
                         VerticalLayout {
+                            // Stacked from the top: a layout left to distribute the space spread
+                            // two messages across the whole screen with gaps between them.
+                            alignment: start;
                             spacing: Theme.space-sm;
                             padding-left: Theme.space-md;
                             padding-right: Theme.space-md;
@@ -1297,6 +1428,9 @@ export component AppWindow inherits Window {
                         TokenButton {
                             label: "Send";
                             filled: true;
+                            vertical-stretch: 0;
+                            min-height: 40px;
+                            max-height: 40px;
                             clicked => { root.send(); }
                         }
                     }

@@ -141,6 +141,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     vault.save()?;
 
     // The theme the app opens in, so the same seed can produce a light and a dark render.
+    // One pending draft, so the card can be reviewed with real provenance rather than a mock.
+    if let Some(first_thread) = store.threads(None)?.first() {
+        let seq = 1i64;
+        let now = Utc::now();
+        store.save_draft(&unified_storage::DraftRecord {
+            id: format!("draft-{}-{seq}", first_thread.id.as_str()),
+            account_id: first_thread.account.account_id.as_str().to_owned(),
+            reply_to_seq: seq,
+            thread_id: first_thread.id.as_str().to_owned(),
+            status: "pending_approval".to_owned(),
+            reply_kind: "text".to_owned(),
+            body: "أهلاً يا فندم، الكنبة الثلاثية متاحة بـ٤٧٠٠٠ جنيه، والتسليم بعد ٥ أيام. تحب أحجزلك واحدة؟"
+                .to_owned(),
+            model_id: "qwen2.5-7b-instruct-q4_k_m".to_owned(),
+            model_sha256: "9f2c".to_owned() + &"a".repeat(60),
+            vision_model: String::new(),
+            prompt_version: "draft-v1".to_owned(),
+            kb_version: "3f2a1c9d0e11".to_owned(),
+            used_rows: "K-100 · كنبة ثلاثية".to_owned(),
+            generated_at: now.to_rfc3339(),
+            expires_at: (now + Duration::minutes(15)).to_rfc3339(),
+        })?;
+    }
+
     if let Ok(theme) = std::env::var("SEED_THEME") {
         store.set_meta("ui.theme", &theme)?;
     }

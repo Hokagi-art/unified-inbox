@@ -19,6 +19,7 @@ pub use at_rest::{AtRestSummary, BodyCipher, MESSAGE_CONTEXT};
 pub use db::Database;
 pub use migrations::{latest_version, Migration, MIGRATIONS};
 pub use store::{
+    DraftRecord,
     AccountRecord, OutboundRecord, Store, StoreStats, UiSettings, ACCENTS, CALENDARS, LANGUAGES,
     TIME_FORMATS,
 };

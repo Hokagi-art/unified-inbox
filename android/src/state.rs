@@ -375,6 +375,40 @@ impl AppState {
         )
     }
 
+    /// The pending draft for a conversation, as the card shows it: the proposed reply, one line of
+    /// provenance, and whether it has gone stale.
+    ///
+    /// The provenance line is the point of the card. It names the model, the KB version and the
+    /// product rows, so a person can see at a glance whether the agent answered from the price list
+    /// or from its own head.
+    pub fn draft_card(&self, thread_id: &str) -> Option<(String, String, bool)> {
+        let draft = self.store.pending_draft(thread_id).ok().flatten()?;
+        let ar = self.rtl;
+        let expired = chrono::DateTime::parse_from_rfc3339(&draft.expires_at)
+            .map(|at| at.with_timezone(&chrono::Utc) < Utc::now())
+            .unwrap_or(false);
+        let model = if draft.vision_model.is_empty() {
+            draft.model_id.clone()
+        } else if ar {
+            format!("{} + {}", draft.model_id, draft.vision_model)
+        } else {
+            format!("{} + {}", draft.model_id, draft.vision_model)
+        };
+        let rows = if draft.used_rows.is_empty() {
+            if ar { "بدون صفوف".to_owned() } else { "no rows".to_owned() }
+        } else {
+            draft.used_rows.clone()
+        };
+        // The hash is wrapped in isolate marks: without them the bidi algorithm attaches a Latin
+        // hash to the Arabic word before it and the space between them disappears.
+        let meta = if ar {
+            format!("{model} · قاعدة المعرفة \u{2066}{}\u{2069} · {rows}", draft.kb_version)
+        } else {
+            format!("{model} · KB {} · {rows}", draft.kb_version)
+        };
+        Some((draft.body, meta, expired))
+    }
+
     /// The account menu's words: the line naming the active account, the line counting the
     /// accounts, and the three entries, in the interface language.
     ///

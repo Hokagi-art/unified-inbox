@@ -59,6 +59,33 @@ pub struct OutboundRecord {
     pub attempts: u32,
 }
 
+/// A draft an agent proposed, waiting for this person to approve it.
+///
+/// It carries what produced it — the text model, the vision model when an image was involved, the
+/// prompt version, the KB version and the product rows it used — because the card has to answer
+/// "did this come from my price list or from the model's own head" at a glance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DraftRecord {
+    pub id: String,
+    pub account_id: String,
+    pub reply_to_seq: i64,
+    pub thread_id: String,
+    /// pending_approval, approved, sent, superseded or expired.
+    pub status: String,
+    /// text, media or template.
+    pub reply_kind: String,
+    pub body: String,
+    pub model_id: String,
+    pub model_sha256: String,
+    pub vision_model: String,
+    pub prompt_version: String,
+    pub kb_version: String,
+    /// The product codes and names the draft was built from, comma separated.
+    pub used_rows: String,
+    pub generated_at: String,
+    pub expires_at: String,
+}
+
 /// One of the person's own folders.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FolderRecord {
@@ -2177,5 +2204,161 @@ mod ui_settings_tests {
         };
         assert!(store.save_ui_settings(&egyptian).is_ok());
         assert_eq!(store.ui_settings().expect("read").language, "ar-EG");
+    }
+}
+
+impl Store {
+    /// Store a draft, superseding any other pending draft for the same inbound message.
+    pub fn save_draft(&self, draft: &DraftRecord) -> Result<()> {
+        let conn = self.db.connection();
+        conn.execute(
+            "UPDATE drafts SET status = 'superseded'
+              WHERE account_id = ?1 AND reply_to_seq = ?2 AND status = 'pending_approval' AND id <> ?3",
+            rusqlite::params![draft.account_id, draft.reply_to_seq, draft.id],
+        )
+        .map_err(map_sql)?;
+        conn.execute(
+            "INSERT INTO drafts (id, account_id, reply_to_seq, thread_id, status, reply_kind, body,
+                                 model_id, model_sha256, vision_model, prompt_version, kb_version,
+                                 used_rows, generated_at, expires_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+             ON CONFLICT (id) DO UPDATE SET
+                 status = excluded.status,
+                 body = excluded.body,
+                 expires_at = excluded.expires_at",
+            rusqlite::params![
+                draft.id,
+                draft.account_id,
+                draft.reply_to_seq,
+                draft.thread_id,
+                draft.status,
+                draft.reply_kind,
+                draft.body,
+                draft.model_id,
+                draft.model_sha256,
+                draft.vision_model,
+                draft.prompt_version,
+                draft.kb_version,
+                draft.used_rows,
+                draft.generated_at,
+                draft.expires_at,
+            ],
+        )
+        .map_err(map_sql)?;
+        Ok(())
+    }
+
+    /// The pending draft for a conversation, if there is one.
+    pub fn pending_draft(&self, thread_id: &str) -> Result<Option<DraftRecord>> {
+        let conn = self.db.connection();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, account_id, reply_to_seq, thread_id, status, reply_kind, body, model_id,
+                        model_sha256, vision_model, prompt_version, kb_version, used_rows,
+                        generated_at, expires_at
+                   FROM drafts WHERE thread_id = ?1 AND status = 'pending_approval'
+                   ORDER BY generated_at DESC LIMIT 1",
+            )
+            .map_err(map_sql)?;
+        let draft = stmt
+            .query_row([thread_id], |row| {
+                Ok(DraftRecord {
+                    id: row.get(0)?,
+                    account_id: row.get(1)?,
+                    reply_to_seq: row.get(2)?,
+                    thread_id: row.get(3)?,
+                    status: row.get(4)?,
+                    reply_kind: row.get(5)?,
+                    body: row.get(6)?,
+                    model_id: row.get(7)?,
+                    model_sha256: row.get(8)?,
+                    vision_model: row.get(9)?,
+                    prompt_version: row.get(10)?,
+                    kb_version: row.get(11)?,
+                    used_rows: row.get(12)?,
+                    generated_at: row.get(13)?,
+                    expires_at: row.get(14)?,
+                })
+            })
+            .optional()
+            .map_err(map_sql)?;
+        Ok(draft)
+    }
+
+    /// Mark a draft's status, for approve, reject or supersede.
+    pub fn set_draft_status(&self, id: &str, status: &str) -> Result<()> {
+        let conn = self.db.connection();
+        conn.execute(
+            "UPDATE drafts SET status = ?2 WHERE id = ?1",
+            rusqlite::params![id, status],
+        )
+        .map_err(map_sql)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod draft_tests {
+    use super::*;
+
+    fn draft(id: &str, reply_to_seq: i64) -> DraftRecord {
+        DraftRecord {
+            id: id.to_owned(),
+            account_id: "acc-1".to_owned(),
+            reply_to_seq,
+            thread_id: "thread-1".to_owned(),
+            status: "pending_approval".to_owned(),
+            reply_kind: "text".to_owned(),
+            body: "السعر ٤٧٠٠٠ جنيه".to_owned(),
+            model_id: "qwen2.5-7b-instruct-q4_k_m".to_owned(),
+            model_sha256: "a".repeat(64),
+            vision_model: String::new(),
+            prompt_version: "draft-v1".to_owned(),
+            kb_version: "3f2a1c9d0e11".to_owned(),
+            used_rows: "K-100 كنبة ثلاثية".to_owned(),
+            generated_at: "2026-12-24T00:00:00Z".to_owned(),
+            expires_at: "2026-12-24T00:15:00Z".to_owned(),
+        }
+    }
+
+    fn store() -> Store {
+        let dir = std::env::temp_dir().join(format!(
+            "drafts-{}-{:?}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        Store::open(&dir.join("inbox.sqlite")).unwrap()
+    }
+
+    #[test]
+    fn a_draft_round_trips_with_its_provenance() {
+        let store = store();
+        store.save_draft(&draft("d-1", 7)).unwrap();
+        let found = store.pending_draft("thread-1").unwrap().expect("stored");
+        assert_eq!(found.id, "d-1");
+        assert_eq!(found.kb_version, "3f2a1c9d0e11");
+        assert_eq!(found.used_rows, "K-100 كنبة ثلاثية");
+        assert_eq!(found.model_id, "qwen2.5-7b-instruct-q4_k_m");
+    }
+
+    #[test]
+    fn a_second_draft_supersedes_the_first() {
+        let store = store();
+        store.save_draft(&draft("d-1", 7)).unwrap();
+        store.save_draft(&draft("d-2", 7)).unwrap();
+        let pending = store.pending_draft("thread-1").unwrap().expect("one pending");
+        assert_eq!(pending.id, "d-2");
+    }
+
+    #[test]
+    fn a_rejected_draft_is_no_longer_pending() {
+        let store = store();
+        store.save_draft(&draft("d-1", 7)).unwrap();
+        store.set_draft_status("d-1", "rejected").unwrap();
+        assert!(store.pending_draft("thread-1").unwrap().is_none());
     }
 }

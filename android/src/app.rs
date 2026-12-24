@@ -142,6 +142,32 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_menu_settings(menu_settings.into());
     ui.set_search_placeholder(search_placeholder.into());
     ui.set_search_line(search_line.into());
+    // The draft card belongs to the open conversation, so it is refreshed with the rest of the
+    // screen rather than on its own timer.
+    let draft = {
+        let state = lock(shared);
+        match state {
+            Ok(state) => state
+                .selected
+                .as_ref()
+                .and_then(|id| state.draft_card(id.as_str())),
+            Err(_) => None,
+        }
+    };
+    match draft {
+        Some((body, meta, expired)) => {
+            ui.set_draft_body(body.into());
+            ui.set_draft_meta(meta.into());
+            ui.set_draft_expired(expired);
+            ui.set_draft_visible(true);
+        }
+        None => {
+            ui.set_draft_visible(false);
+            ui.set_draft_body("".into());
+            ui.set_draft_meta("".into());
+            ui.set_draft_expired(false);
+        }
+    }
     if ui.get_search_query() != query.as_str() {
         ui.set_search_query(query.into());
     }
@@ -225,12 +251,33 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let _ = state.set_query(query);
         }
     }
+    // The review render can open the first conversation, so the draft card is reviewable without
+    // a tap.
+    let seed_thread = std::env::var("SEED_THREAD").is_ok();
     let ui = AppWindow::new()?;
 
     ui.set_themes(ModelRc::new(VecModel::from(theme_layer::catalog())));
     ui.set_channels(ModelRc::new(VecModel::from(channel_options())));
     ui.set_pairing_qr(slint::Image::default());
     refresh(&ui, &state);
+    if seed_thread {
+        // Open the first conversation before the first frame, so a render can show the draft card.
+        let opened = match lock(&state) {
+            Ok(mut state) => {
+                let first = state.threads.first().map(|thread| thread.id.clone());
+                if let Some(id) = &first {
+                    state.selected = Some(id.clone());
+                }
+                first
+            }
+            Err(_) => None,
+        };
+        if opened.is_some() {
+            refresh_messages(&ui, &state);
+            refresh(&ui, &state);
+            ui.set_screen(1);
+        }
+    }
     crate::keyboard::start(ui.as_weak());
     // The design settings live in the store's meta table; they are applied before the first frame.
     match lock(&state).map(|state| state.store.ui_settings()) {
