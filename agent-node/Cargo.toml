@@ -12,6 +12,10 @@ calamine = { version = "0.30.1", default-features = false }
 chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+unified-core = { path = "../core", features = ["reqwest"] }
+unified-crypto = { path = "../crypto" }
+unified-relay-client = { path = "../relay-client" }
+tokio = { workspace = true }
 sha2.workspace = true
 ureq = { version = "2.10", default-features = false, features = ["json", "tls"] }
 thiserror = { workspace = true }

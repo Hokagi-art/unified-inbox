@@ -34,6 +34,36 @@ pub struct RelayClient {
     transport: Arc<dyn HttpTransport>,
 }
 
+/// Whether a relay URL is one this client will talk to.
+///
+/// HTTPS everywhere, with one exception: plain HTTP is allowed on addresses that only exist on the
+/// owner's own network. That is what makes a relay running on his PC reachable from his phone over
+/// the same Wi-Fi without a certificate authority in the loop. A public address on plain HTTP is
+/// still refused, because the device token and the sealed account key travel on every call.
+fn is_allowed_relay_url(url: &str) -> bool {
+    if url.starts_with("https://") {
+        return true;
+    }
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let host = rest.split(['/', ':']).next().unwrap_or("");
+    if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+        return true;
+    }
+    let octets: Vec<u8> = host
+        .split('.')
+        .filter_map(|part| part.parse().ok())
+        .collect();
+    if octets.len() != 4 {
+        return false;
+    }
+    // RFC 1918: 10/8, 172.16/12, 192.168/16.
+    octets[0] == 10
+        || (octets[0] == 172 && (16..=31).contains(&octets[1]))
+        || (octets[0] == 192 && octets[1] == 168)
+}
+
 impl RelayClient {
     /// Point a client at a relay.
     ///
@@ -42,9 +72,10 @@ impl RelayClient {
     pub fn new(base_url: impl Into<String>, transport: Arc<dyn HttpTransport>) -> Result<Self> {
         let base_url = base_url.into();
         let trimmed = base_url.trim_end_matches('/').to_owned();
-        if !trimmed.starts_with("https://") && !trimmed.starts_with("http://localhost") {
+        if !is_allowed_relay_url(&trimmed) {
             return Err(Error::InvalidPayload(
-                "relay url must be https (http is allowed only for localhost)".to_owned(),
+                "relay url must be https, or http on the owner's own network (localhost or a private address)"
+                    .to_owned(),
             ));
         }
         Ok(Self {
@@ -468,6 +499,21 @@ mod tests {
         RelayClient::new("https://relay.example.workers.dev", transport)
             .unwrap()
             .with_device_token("device-token")
+    }
+
+    #[test]
+    fn a_lan_relay_is_allowed_and_a_public_http_one_is_not() {
+        // The owner's own network: this is the local relay the phone reaches over the same Wi-Fi.
+        assert!(is_allowed_relay_url("http://192.168.1.20:8787"));
+        assert!(is_allowed_relay_url("http://10.0.0.5"));
+        assert!(is_allowed_relay_url("http://172.16.4.4:8787"));
+        assert!(is_allowed_relay_url("http://localhost:8787"));
+        assert!(is_allowed_relay_url("http://127.0.0.1:8787"));
+        assert!(is_allowed_relay_url("https://relay.example.com"));
+        // A public address in the clear is still refused: the device token travels on every call.
+        assert!(!is_allowed_relay_url("http://relay.example.com"));
+        assert!(!is_allowed_relay_url("http://8.8.8.8"));
+        assert!(!is_allowed_relay_url("ftp://relay.example.com"));
     }
 
     #[test]

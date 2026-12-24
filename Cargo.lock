@@ -1582,6 +1582,10 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror 1.0.69",
+ "tokio",
+ "unified-core",
+ "unified-crypto",
+ "unified-relay-client",
  "ureq",
 ]
 

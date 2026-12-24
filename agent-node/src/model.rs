@@ -77,6 +77,20 @@ pub trait VisionModel {
     fn identity(&self) -> ModelIdentity;
 }
 
+/// A boxed vision model is a vision model.
+///
+/// The runner is generic over the concrete type, and a machine with no vision server still has to
+/// pass something: this lets it pass a box holding either the real client or the unavailable stub.
+impl VisionModel for Box<dyn VisionModel> {
+    fn describe(&self, image: &[u8], prompt: &str) -> Result<String, ModelError> {
+        (**self).describe(image, prompt)
+    }
+
+    fn identity(&self) -> ModelIdentity {
+        (**self).identity()
+    }
+}
+
 /// A vision model that answers with a fixed description, for tests and dry runs.
 #[derive(Clone, Debug)]
 pub struct StubVision {
