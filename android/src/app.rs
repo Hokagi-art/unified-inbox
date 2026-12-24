@@ -571,40 +571,6 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-    // Come back to where the person was. The activity is torn down and rebuilt under them, and
-    // nothing on the Android side saves this because the app has no Java, so the place is read from
-    // the store and applied before the first frame: no flash of the inbox first.
-    let (place_screen, place_draft) = lock(&state)
-        .map(|mut state| state.restore_place())
-        .unwrap_or((SCREEN_INBOX, String::new()));
-    if !place_draft.is_empty() {
-        ui.set_draft(place_draft.as_str().into());
-    }
-    match place_screen {
-        SCREEN_THREAD => {
-            refresh_messages(&ui, &state);
-            refresh(&ui, &state);
-            // Through go(), like every other transition: one function sets the drawn screen, the
-            // back handler's view of it, and the stored place, so the three cannot disagree.
-            go(&ui, &state, SCREEN_THREAD);
-        }
-        SCREEN_ACCOUNTS | SCREEN_PAIRING | SCREEN_SETTINGS | SCREEN_DEVICES => {
-            go(&ui, &state, place_screen);
-        }
-        _ => {}
-    }
-    // What the window is actually showing, next to what the restore asked for. A line that only
-    // reported the attempt would look identical whether or not it landed, and this is the one
-    // feature whose failure the person sees before we do.
-    eprintln!(
-        "restore: applied screen={} shown={} thread={}",
-        place_screen,
-        ui.get_screen(),
-        lock(&state)
-            .ok()
-            .and_then(|state| state.selected.as_ref().map(|id| id.as_str().to_owned()))
-            .unwrap_or_else(|| "none".to_owned())
-    );
     // Hand the Android back gesture a way into the app. Without this, Slint's backend finishes the
     // activity on every back press, because nothing in the UI accepts a key event, and from a
     // thread that looks like the app throwing the work away.
@@ -640,6 +606,40 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    // Come back to where the person was. The activity is torn down and rebuilt under them, and
+    // nothing on the Android side saves this because the app has no Java, so the place is read from
+    // the store and applied before the first frame: no flash of the inbox first.
+    let (place_screen, place_draft) = lock(&state)
+        .map(|mut state| state.restore_place())
+        .unwrap_or((SCREEN_INBOX, String::new()));
+    if !place_draft.is_empty() {
+        ui.set_draft(place_draft.as_str().into());
+    }
+    match place_screen {
+        SCREEN_THREAD => {
+            refresh_messages(&ui, &state);
+            refresh(&ui, &state);
+            // Through go(), like every other transition: one function sets the drawn screen, the
+            // back handler's view of it, and the stored place, so the three cannot disagree.
+            go(&ui, &state, SCREEN_THREAD);
+        }
+        SCREEN_ACCOUNTS | SCREEN_PAIRING | SCREEN_SETTINGS | SCREEN_DEVICES => {
+            go(&ui, &state, place_screen);
+        }
+        _ => {}
+    }
+    // What the window is actually showing, next to what the restore asked for. A line that only
+    // reported the attempt would look identical whether or not it landed, and this is the one
+    // feature whose failure the person sees before we do.
+    eprintln!(
+        "restore: applied screen={} shown={} thread={}",
+        place_screen,
+        ui.get_screen(),
+        lock(&state)
+            .ok()
+            .and_then(|state| state.selected.as_ref().map(|id| id.as_str().to_owned()))
+            .unwrap_or_else(|| "none".to_owned())
+    );
     // The composer keeps its text as it is typed, so a teardown mid-sentence does not lose it.
     {
         let weak = ui.as_weak();

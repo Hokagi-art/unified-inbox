@@ -750,6 +750,11 @@ impl AppState {
         );
 
         if self.selected.is_none() && screen == 1 {
+            // A conversation that has gone leaves the stored place pointing at it, and the next
+            // start would read it and drop it again. Correct the record on the way past.
+            if !thread.is_empty() {
+                let _ = self.remember_place(0, &draft);
+            }
             return (0, draft);
         }
         (screen, draft)
