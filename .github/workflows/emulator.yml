@@ -32,7 +32,9 @@ on:
       - "ci/emulator-report.py"
 
 permissions:
-  contents: read
+  # The report job publishes the evidence to a branch, so a failure can be read without an
+  # authenticated artifact download.
+  contents: write
 
 env:
   ANDROID_HOME: /usr/local/lib/android/sdk
@@ -217,3 +219,18 @@ jobs:
 
       - name: Say what each level did
         run: python3 ci/emulator-report.py evidence
+
+      # The artifacts need an authenticated download; a branch does not. Every failure so far has
+      # cost a round trip because the reason lived in a log nobody could open, so the evidence
+      # goes where it can be read: the result files, the logcat and the screenshots, on a branch.
+      - name: Put the evidence on a branch
+        if: always()
+        run: |
+          mkdir -p evidence
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan ci/emulator-evidence
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f evidence
+          git commit -m "emulator evidence from run ${{ github.run_id }} (${{ github.sha }})" || echo "nothing to commit"
+          git push --force origin HEAD:refs/heads/ci/emulator-evidence
