@@ -608,6 +608,17 @@ impl Store {
     /// Reactions live inside the sealed message payload, so they are covered by the same key
     /// and the same at-rest protection as the message itself.
     pub fn apply_reaction(&self, reaction: &Reaction) -> Result<bool> {
+        self.apply_reaction_from(reaction, false)
+    }
+
+    /// Merge a reaction, saying whether this device sent it.
+    ///
+    /// A reaction this device sends is written before the provider answers, so the row can show
+    /// it while it is still pending. When the provider echoes the same reaction back, the echo
+    /// confirms that entry instead of being counted as a second person reacting: the envelope
+    /// does not say who reacted, so an unconfirmed local entry and its echo would otherwise read
+    /// as two.
+    pub fn apply_reaction_from(&self, reaction: &Reaction, local: bool) -> Result<bool> {
         let found = self.find_message_by_provider_id(
             &reaction.account.account_id,
             &reaction.provider_message_id,
@@ -620,22 +631,61 @@ impl Store {
             Some(serde_json::Value::Object(map)) => serde_json::Value::Object(map),
             _ => serde_json::json!({}),
         };
-        let entry = serde_json::json!({
-            "emoji": reaction.emoji,
-            "removed": reaction.removed,
-            "at": enc_time(reaction.at),
-        });
-        if let Some(object) = raw.as_object_mut() {
-            let list = object
-                .entry("reactions".to_owned())
-                .or_insert_with(|| serde_json::Value::Array(Vec::new()));
-            if let Some(array) = list.as_array_mut() {
-                array.push(entry);
+        let emoji = reaction.emoji.clone().unwrap_or_default();
+        let confirmed_local = if local {
+            None
+        } else {
+            Self::confirm_local_entry(&mut raw, &emoji)
+        };
+        if confirmed_local != Some(true) {
+            let entry = serde_json::json!({
+                "emoji": reaction.emoji,
+                "removed": reaction.removed,
+                "at": enc_time(reaction.at),
+                "local": local,
+                "confirmed": !local,
+            });
+            if let Some(object) = raw.as_object_mut() {
+                let list = object
+                    .entry("reactions".to_owned())
+                    .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+                if let Some(array) = list.as_array_mut() {
+                    array.push(entry);
+                }
             }
         }
         message.raw = Some(raw);
         self.rewrite_payload(&message)?;
         Ok(true)
+    }
+
+    /// Mark the oldest unconfirmed local reaction with this emoji as confirmed.
+    ///
+    /// Returns `Some(false)` when there is nothing to confirm, `Some(true)` when one was.
+    fn confirm_local_entry(raw: &mut serde_json::Value, emoji: &str) -> Option<bool> {
+        let list = raw.get_mut("reactions")?.as_array_mut()?;
+        for entry in list.iter_mut() {
+            let is_local = entry
+                .get("local")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            let is_confirmed = entry
+                .get("confirmed")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            let same = entry
+                .get("emoji")
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                == emoji;
+            if is_local && !is_confirmed && same {
+                if let Some(object) = entry.as_object_mut() {
+                    object.insert("confirmed".to_owned(), serde_json::Value::Bool(true));
+                }
+                return Some(true);
+            }
+        }
+        Some(false)
     }
 
     /// Find a message by the provider's id.
@@ -1847,6 +1897,77 @@ mod tests {
         let reactions = message.raw.unwrap()["reactions"].clone();
         assert_eq!(reactions.as_array().unwrap().len(), 1);
         assert_eq!(reactions[0]["emoji"], "👍");
+    }
+
+    #[test]
+    fn the_echo_of_our_own_reaction_confirms_it_instead_of_counting_twice() {
+        let store = store();
+        store.apply_message(&inbound("hello", 1)).unwrap();
+
+        let local = Reaction {
+            account: account(),
+            conversation_id: ConversationId::new("chat-1"),
+            provider_message_id: "tg-1".to_owned(),
+            emoji: Some("\u{1F44D}".to_owned()),
+            removed: false,
+            at: at(6),
+        };
+        assert!(store.apply_reaction_from(&local, true).unwrap());
+
+        // The provider echoes the same reaction back. It is the same reaction, not a second one.
+        assert!(store.apply_reaction(&local).unwrap());
+
+        let message = store
+            .find_message_by_provider_id(&AccountId::new("acc"), "tg-1")
+            .unwrap()
+            .unwrap();
+        let reactions = message.raw.unwrap()["reactions"].clone();
+        assert_eq!(reactions.as_array().unwrap().len(), 1);
+        assert_eq!(reactions[0]["confirmed"], true);
+
+        // A repeated echo is not de-duplicated: the envelope cannot tell a repeat of our own
+        // reaction from a second person using the same emoji, and guessing would lose a real
+        // reaction. Providers echo once per reaction, which is what this relies on.
+    }
+
+    #[test]
+    fn two_people_reacting_with_the_same_emoji_still_count_twice() {
+        let store = store();
+        store.apply_message(&inbound("hello", 1)).unwrap();
+
+        let one = Reaction {
+            account: account(),
+            conversation_id: ConversationId::new("chat-1"),
+            provider_message_id: "tg-1".to_owned(),
+            emoji: Some("\u{1F44D}".to_owned()),
+            removed: false,
+            at: at(6),
+        };
+        assert!(store.apply_reaction(&one).unwrap());
+        assert!(store.apply_reaction(&one).unwrap());
+
+        let message = store
+            .find_message_by_provider_id(&AccountId::new("acc"), "tg-1")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            message.raw.unwrap()["reactions"].as_array().unwrap().len(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_local_reaction_for_a_message_we_do_not_have_is_not_written() {
+        let store = store();
+        let local = Reaction {
+            account: account(),
+            conversation_id: ConversationId::new("chat-1"),
+            provider_message_id: "tg-missing".to_owned(),
+            emoji: Some("\u{1F44D}".to_owned()),
+            removed: false,
+            at: at(6),
+        };
+        assert!(!store.apply_reaction_from(&local, true).unwrap());
     }
 
     #[test]

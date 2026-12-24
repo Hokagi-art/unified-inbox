@@ -10,9 +10,11 @@ use unified_channel_messenger::{MessengerChannel, MessengerConfig};
 use unified_channel_telegram::{BotConfig, TelegramBotChannel};
 use unified_channel_tiktok::{TikTokChannel, TikTokConfig};
 use unified_channel_whatsapp::{WhatsAppChannel, WhatsAppConfig};
-use unified_core::channel::Channel;
+use unified_core::channel::{Channel, ReactionRequest};
 use unified_core::transport::{HttpTransport, ReqwestTransport};
-use unified_core::{AccountRef, ChannelId, ConversationId, DeliveryStatus, Message, ThreadId};
+use unified_core::{
+    AccountRef, ChannelId, ConversationId, DeliveryStatus, Message, Reaction, ThreadId,
+};
 
 use crate::state::{AppError, AppState, Session};
 
@@ -181,6 +183,87 @@ pub async fn send_text(
             Err(AppError::Core(error))
         }
     }
+}
+
+/// React to a message in the open thread, or take the reaction back.
+///
+/// Nothing is written until the provider answers, so the row can only show a reaction that
+/// happened. The one exception is the sample account, which completes on the device and contacts
+/// nobody, the same way a sample send does.
+///
+/// A reaction is not pushed to the relay: the relay's outbound route accepts only a message
+/// event, so the other devices learn about this reaction from the provider's own echo, if the
+/// provider sends one.
+pub async fn send_reaction(
+    shared: Arc<Mutex<AppState>>,
+    thread_id: ThreadId,
+    provider_message_id: String,
+    emoji: Option<String>,
+) -> Result<(), AppError> {
+    let removed = emoji.is_none();
+    let (session, peer_id, adapter) = {
+        let mut state = lock(&shared)?;
+        let (account, peer_id) = {
+            let summary = state
+                .threads
+                .iter()
+                .find(|summary| summary.id == thread_id)
+                .ok_or_else(|| AppError::Other("that thread is gone".to_owned()))?;
+            (summary.account.clone(), summary.peer_id.clone())
+        };
+        let session = state
+            .sessions
+            .get(account.account_id.as_str())
+            .cloned()
+            .ok_or_else(|| AppError::Other("the account for that thread is gone".to_owned()))?;
+
+        if crate::sample::is_sample_account(account.account_id.as_str()) {
+            let reaction = Reaction {
+                account,
+                conversation_id: ConversationId::new(peer_id),
+                provider_message_id,
+                emoji,
+                removed,
+                at: chrono::Utc::now(),
+            };
+            state.store.apply_reaction_from(&reaction, true)?;
+            state.reload()?;
+            return Ok(());
+        }
+
+        let adapter = adapter_for(&session)?;
+        if !adapter.capabilities().supports_reactions {
+            return Err(AppError::Other(
+                "this channel can receive reactions but cannot send them".to_owned(),
+            ));
+        }
+        (session, peer_id, adapter)
+    };
+
+    let request = ReactionRequest {
+        account: session.account.clone(),
+        conversation_id: ConversationId::new(peer_id.clone()),
+        peer_id: peer_id.clone(),
+        provider_message_id: provider_message_id.clone(),
+        emoji: emoji.clone(),
+    };
+    adapter
+        .send_reaction(request)
+        .await
+        .map_err(AppError::Core)?;
+
+    let reaction = Reaction {
+        account: session.account.clone(),
+        conversation_id: ConversationId::new(peer_id),
+        provider_message_id,
+        emoji,
+        removed,
+        at: chrono::Utc::now(),
+    };
+    let mut state = lock(&shared)?;
+    state.store.apply_reaction_from(&reaction, true)?;
+    state.reload()?;
+    Ok(())
 }
 
 /// Try to send whatever is still queued.
