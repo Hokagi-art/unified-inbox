@@ -643,6 +643,9 @@ export component AppWindow inherits Window {
     in property <string> search-placeholder;
     /// "٣ محادثات" or "لا نتائج", from Rust.
     in property <string> search-line;
+    /// A review render focuses the search field, because the caret only exists while the field has
+    /// focus, and a caret is exactly what one of the defects is about.
+    in property <bool> preview-focus-search: false;
     callback search-changed(string);
 
     // What the bottom of the screen has to clear: the navigation bar, or the software keyboard when
@@ -932,8 +935,8 @@ export component AppWindow inherits Window {
                 background: Theme.surface_variant;
                 border-width: 1px;
                 border-color: Theme.outline;
-                // The text caret was painting below the pill as a small green drop: the field's
-                // cursor is taller than the pill and nothing stopped it drawing outside.
+                // Nothing may paint outside the pill. A rounded field is a boundary, and Slint does
+                // not clamp a TextInput's caret to the element it belongs to.
                 clip: true;
 
                 // A magnifier drawn rather than shipped as an image: it scales with the type and
@@ -968,9 +971,13 @@ export component AppWindow inherits Window {
 
                 input := TextInput {
                     x: root.rtl ? 12px : 38px;
-                    y: 6px;
+                    // Eight points of air above and below rather than six: the caret is drawn from
+                    // the text's line box and is not clamped to this box, and on Android Slint draws
+                    // it in the selection colour (green here) with a handle below it. Six points was
+                    // not enough room for that handle, which is why it appeared under the pill.
+                    y: 8px;
                     width: parent.width - 50px;
-                    height: parent.height - 12px;
+                    height: parent.height - 16px;
                     text <=> root.search-query;
                     font-size: Theme.font-label;
                     font-family: Theme.font-text-family;
@@ -985,6 +992,7 @@ export component AppWindow inherits Window {
                     // in an Arabic screen must not flip the field while the person types.
                     horizontal-alignment: root.rtl ? right : left;
                     edited => { root.search-changed(self.text); }
+                    init => { if root.preview-focus-search { self.focus(); } }
                 }
             }
         }

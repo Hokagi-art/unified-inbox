@@ -436,6 +436,14 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let _ = state.set_query(query);
         }
     }
+    // The review render can be forced into either language, which is the only way to compare a
+    // layout in English and in Arabic without changing his phone's settings. The interface language
+    // otherwise comes from the store, which a fresh data directory seeds from the app's own default.
+    if std::env::var("SEED_LANG").as_deref() == Ok("en") {
+        if let Ok(mut state) = lock(&state) {
+            state.rtl = false;
+        }
+    }
     // The review render can open the first conversation, so the draft card is reviewable without
     // a tap.
     let seed_thread = std::env::var("SEED_THREAD").is_ok();
@@ -446,6 +454,11 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         crate::keyboard::log_safe_area(top, bottom, left, right);
     });
 
+    // A review render can put the caret in the search field: it only exists while the field has
+    // focus, and one defect was about where it paints.
+    if std::env::var("PREVIEW_FOCUS").as_deref() == Ok("search") {
+        ui.set_preview_focus_search(true);
+    }
     ui.set_themes(ModelRc::new(VecModel::from(theme_layer::catalog())));
     {
         // The interface language is decided by the store, so it is read before the first frame.
