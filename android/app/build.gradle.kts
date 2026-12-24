@@ -12,7 +12,7 @@ android {
     // Android 16 (API 36) is the target; minSdk 26 is Android 8.0. API 37 is what we want, but the
     // platform is not in the public SDK repository yet: `sdkmanager "platforms;android-37"` answers
     // "Failed to find package". Raising this to 37 is a one line change once it ships.
-    compileSdk = 36
+    compileSdk = 37
     // Only needed if Gradle itself has to build native code; the .so files come prebuilt.
     // Must match android/native-build.sh, which is where the NDK version is pinned. Gradle uses
     // this for the symbol stripping of the .so files; the compiling is done by that script.
@@ -20,8 +20,8 @@ android {
 
     defaultConfig {
         applicationId = "dev.unifiedinbox.app"
-        minSdk = 26
-        targetSdk = 36
+        minSdk = 24
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         ndk {

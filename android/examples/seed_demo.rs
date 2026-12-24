@@ -73,7 +73,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let body = if index + 1 == total {
                 text.to_owned()
             } else {
-                format!("رسالة {index}")
+                // Filler that reads like a conversation, not a placeholder: the render is shown to
+                // a person, and "رسالة 0" reads as a broken screen rather than as an old message.
+                [
+                    "مساء الخير، عايز أعرف المقاسات المتاحة",
+                    "تمام، وفي ألوان تانية؟",
+                    "وهل فيه توصيل للمعادي؟",
+                ][(index % 3) as usize]
+                .to_owned()
             };
             let message = Message::inbound(
                 account.clone(),

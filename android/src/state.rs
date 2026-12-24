@@ -401,10 +401,15 @@ impl AppState {
         };
         // The hash is wrapped in isolate marks: without them the bidi algorithm attaches a Latin
         // hash to the Arabic word before it and the space between them disappears.
+        // Two lines rather than one: the model id is long enough to eat the product row, and the
+        // product row is the part a person needs to see whole.
         let meta = if ar {
-            format!("{model} · قاعدة المعرفة \u{2066}{}\u{2069} · {rows}", draft.kb_version)
+            format!(
+                "{model} · قاعدة المعرفة \u{2066}{}\u{2069}\n{rows}",
+                draft.kb_version
+            )
         } else {
-            format!("{model} · KB {} · {rows}", draft.kb_version)
+            format!("{model} · KB {}\n{rows}", draft.kb_version)
         };
         Some((draft.body, meta, expired))
     }
