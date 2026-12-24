@@ -27,13 +27,14 @@ the split is the first code change.
 
 ## The phrase
 
-- BIP39, 24 words, English wordlist, with its checksum. A single mistyped word
+- BIP39, 12 words, English wordlist, with its checksum. Twelve words is 128 bits, which cannot
+  be brute-forced, and every extra word doubles the chance of writing one down wrong. A single mistyped word
   fails the checksum instead of silently deriving a different key. NFKD
   normalization before hashing, so a composed and a decomposed form of the same
   word derive the same key.
 - Shown once, at account creation and after every restore. Never stored on the
   device, never sent to the relay, never written to a log.
-- The screen shows the 24 words left to right even inside an Arabic interface:
+- The screen shows the 12 words left to right even inside an Arabic interface:
   a word list is data, not prose, and reversing it makes it unreadable.
 - No copy button. Copying puts the phrase in the system clipboard, where any app
   can read it and where it can outlive the screen.
@@ -77,7 +78,7 @@ phrase.
 
 ## Restore on a new device
 
-1. The person types the 24 words.
+1. The person types the 12 words.
 2. The client fetches the blob for the account, derives `wrap_key`, and opens the
    master key. The checksum catches a typo before this step.
 3. Proof of possession: the relay sends a single-use nonce; the client answers

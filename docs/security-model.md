@@ -31,7 +31,7 @@ same thing in its second paragraph. If the phone is lost before that work lands,
 the conversations on it are gone, and the relay's 72 hour window means anything
 older than that was only ever on the phone.
 
-When it is built: a 24-word BIP39 phrase derives, through Argon2id, a key that
+When it is built: a 12-word BIP39 phrase derives, through Argon2id, a key that
 wraps the master key. The master never rotates and never leaves a device
 unwrapped, and the wrapped copy lives on the relay as a recovery blob bound to the
 account id. With the phrase you can open the account on a new phone without an
