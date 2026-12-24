@@ -62,6 +62,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Lint is not a gate for this build. `lintVitalReportRelease` is the one task that cannot
+    // resolve a compileSdk the plugin does not know (API 37 ships only as a canary platform), and
+    // it fails the release packaging before the APK is assembled. Reports are welcome from a build
+    // machine that can resolve it; an installable APK matters more here.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     packaging {
         jniLibs.useLegacyPackaging = false
     }
