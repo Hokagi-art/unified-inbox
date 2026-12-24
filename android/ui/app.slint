@@ -1090,18 +1090,22 @@ export component AppWindow inherits Window {
                 max-height: 56px;
                 background: Theme.surface;
 
-                // The strip hugs the trailing edge: in Arabic it begins at the right edge with
-                // "الكل" and runs leftwards. It is anchored by arithmetic rather than by a scroll
-                // container, because this Slint version has no right-to-left scroll anchor; when
-                // the pills are wider than the screen the far ones are cut on the leading side,
-                // which is where an Arabic reader expects the cut.
+                // The strip hugs the trailing edge and scrolls sideways. Anchoring it by
+                // arithmetic alone cut the far pills off the screen with no way to reach them,
+                // which is how the fifth folder became untappable in English and the fourth in
+                // Arabic. The offset still starts at the trailing edge, so a strip that fits looks
+                // exactly as it did, and one that does not can be dragged to its end.
                 Rectangle {
                     width: parent.width;
                     height: parent.height;
-                    strip := Rectangle {
-                        x: root.rtl ? parent.width - pills.preferred-width : 0px;
-                        width: pills.preferred-width;
+                    strip := ScrollView {
+                        width: parent.width;
                         height: parent.height;
+                        horizontal-scrollbar-policy: always-off;
+                        vertical-scrollbar-policy: always-off;
+                        // Slint has no right-to-left scroll anchor: the offset runs from 0 at the
+                        // start to (visible - content) at the end, and the end is the smaller.
+                        content-x: root.rtl ? Math.min(0px, self.visible-width - self.content-width) : 0px;
 
                     pills := HorizontalLayout {
                         // The pills hug the trailing edge, so in Arabic the strip begins with
