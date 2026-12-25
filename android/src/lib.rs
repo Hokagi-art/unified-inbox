@@ -18,6 +18,7 @@ pub mod keyboard;
 #[allow(unsafe_code)]
 pub mod keystore;
 pub mod outbound;
+pub mod probe;
 pub mod qr;
 pub mod relay;
 pub mod runtime;
@@ -50,6 +51,10 @@ pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
         .unwrap_or_else(|| std::path::PathBuf::from("."));
 
     keyboard::remember(&android_app);
+    // Before the backend takes ownership of the activity: the emulator leg asks for the reaction
+    // picker through the intent that started this process. A debug build reads it; a release build
+    // reads nothing.
+    probe::note_intent(&android_app);
     // The activity was destroyed three times in his log with no configuration change in it, and the
     // answer decides how to handle it: finishing means our own code asked for it, a non-zero mask
     // means a real configuration change, both zero means the system took the activity away and no

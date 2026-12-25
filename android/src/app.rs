@@ -378,20 +378,6 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
 }
 
 /// Push the messages of the open thread.
-/// Whether the emulator leg asked for the reaction picker to be open.
-///
-/// Only a debug build can answer yes: the release build compiles this to `false`, so there is no
-/// code path that reads the marker and nothing to disable at runtime.
-#[cfg(debug_assertions)]
-fn probe_react_requested(data_dir: &std::path::Path) -> bool {
-    data_dir.join("probe-react").exists()
-}
-
-#[cfg(not(debug_assertions))]
-fn probe_react_requested(_data_dir: &std::path::Path) -> bool {
-    false
-}
-
 /// Open the picker for the last message in the open thread, for the emulator leg's screenshot.
 #[cfg(debug_assertions)]
 fn probe_open_reaction(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
@@ -575,12 +561,11 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     }
     // The review render can open the first conversation, so the draft card is reviewable without
     // a tap.
-    // A debug build opens the reaction picker for the last message when the emulator leg drops a
-    // marker file in the data directory. It exists because Slint's Android backend publishes no
-    // accessibility nodes, so the leg has no way to find the control and tap it. In a release build
-    // `probe_react_requested` is compiled to a constant `false` and the marker is never read.
-    let seed_thread =
-        std::env::var("SEED_THREAD").is_ok() || probe_react_requested(&data_dir);
+    // A debug build opens the reaction picker for the last message when the emulator leg starts the
+    // app with `--es test_action open_picker`. It exists because Slint's Android backend publishes no
+    // accessibility nodes, so the leg cannot find the control and tap it. In a release build
+    // `probe::open_picker_requested` is compiled to a constant `false` and no intent is read.
+    let seed_thread = std::env::var("SEED_THREAD").is_ok() || crate::probe::open_picker_requested();
     let ui = AppWindow::new()?;
     // Registered before anything else: the window reports its insets from its own init, and a
     // callback with no handler is silently dropped.
@@ -614,7 +599,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     }
     ui.set_pairing_qr(slint::Image::default());
     refresh(&ui, &state);
-    if probe_react_requested(&data_dir) {
+    if crate::probe::open_picker_requested() {
         probe_open_reaction(&ui, &state);
     }
     if seed_thread {

@@ -183,6 +183,13 @@ and GitLab is not run any more, so build it yourself with
 `cargo build --release --target x86_64-pc-windows-gnu --bin agent-runner`, or run the agent node from
 source.
 
+**The app has no screen reader support on Android.** Slint's Android backend publishes nothing to
+Android's accessibility services: the tree a screen reader reads is empty, so TalkBack announces
+nothing and no control can be reached by name. It affects every screen rather than one control, and
+labelling the interface does not change it, because the labels have no bridge to cross. The labels
+are in place for the desktop build and for the day that backend gains a bridge. The cause is in
+Slint's Android backend, not in this app's UI code.
+
 **Credentials never go in this repository.** Provider tokens live in the app's sealed vault on the
 device; the relay's secrets (`MASTER_KEY`, `BOOTSTRAP_TOKEN`, the Meta and Telegram values) live in
 `.dev.vars` locally and in the deployment's secret store, never in a committed file. `.dev.vars` and

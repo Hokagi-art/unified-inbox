@@ -318,13 +318,13 @@ fi
 # app opens it on request, from a marker file in its own data directory that only a debug build
 # reads. This proves the strip and the emoji glyphs on a device without guessing a pixel.
 STAGE="probe-react"
-# The release APK cannot be entered with run-as and does not contain the hook, so the probe swaps in
-# the debug package built for exactly this purpose. Everything the leg asserted above was asserted
-# against the release APK.
+# The leg cannot tap the reaction control: Slint's Android backend publishes no accessibility nodes.
+# It also could not write a marker into the app's data directory, because run-as refused in every
+# run on 25 December 2026. So the app is asked through the intent that starts it, which needs no
+# permission and no debuggable package, and a debug build reads it.
 #
-# Every command here is bounded by `timeout`. The first attempt at this left one leg running for
-# half an hour on an install that never returned, and a screenshot is not worth a leg that hangs:
-# the probe reports what happened and the leg's verdict never depends on it.
+# The probe runs on one level only, and every command is bounded: a screenshot is not worth a leg
+# that hangs.
 PROBE_API=33
 if [ "$API" != "$PROBE_API" ]; then
   echo "== picker probe runs on api$PROBE_API only, skipping on api$API"
@@ -334,20 +334,19 @@ else
   echo "== installing the debug APK for the picker probe"
   adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
   if timeout 180 adb install -r probe/unified-inbox-x86_64-debug.apk 2>&1 | tail -2; then
-    if timeout 60 adb shell "run-as $PACKAGE sh -c 'echo 1 > files/probe-react'" >/dev/null 2>&1; then
-      timeout 30 adb shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
-      timeout 30 adb shell am start -n "$PACKAGE/$ACTIVITY" >/dev/null 2>&1 || true
-      sleep 6
-      adb exec-out screencap -p > smoke/react-open.png 2>/dev/null || true
-      if [ -s smoke/react-open.png ]; then
-        echo "== react-open.png $(wc -c < smoke/react-open.png) bytes"
-      else
-        echo "== react-open.png was not captured"
-      fi
-      timeout 30 adb shell "run-as $PACKAGE rm -f files/probe-react" >/dev/null 2>&1 || true
+    timeout 30 adb logcat -c >/dev/null 2>&1 || true
+    timeout 30 adb shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
+    echo "== starting with --es test_action open_picker"
+    timeout 60 adb shell am start -n "$ACTIVITY" --es test_action open_picker 2>&1 | tail -2 || true
+    sleep 6
+    adb exec-out screencap -p > smoke/react-open.png 2>/dev/null || true
+    if [ -s smoke/react-open.png ]; then
+      echo "== react-open.png $(wc -c < smoke/react-open.png) bytes"
     else
-      echo "== the picker probe could not write its marker: run-as failed"
+      echo "== react-open.png was not captured"
     fi
+    # What the app says it received, so a failure names which way it failed.
+    adb logcat -d 2>/dev/null | grep -F 'probe:' | tail -5 || echo "== the app logged nothing about the intent"
   else
     echo "== the debug APK did not install"
   fi
