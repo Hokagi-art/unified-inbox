@@ -1,0 +1,35 @@
+{
+  "rows": [
+    {
+      "leg": "api34",
+      "result": "NO EVIDENCE",
+      "failed_at_stage": "upload",
+      "note": "no result.json"
+    },
+    {
+      "leg": "min26",
+      "result": "NO EVIDENCE",
+      "failed_at_stage": "upload",
+      "note": "no result.json"
+    },
+    {
+      "leg": "small-screen",
+      "result": "NO EVIDENCE",
+      "failed_at_stage": "upload",
+      "note": "no result.json"
+    },
+    {
+      "leg": "large-font",
+      "result": "NO EVIDENCE",
+      "failed_at_stage": "upload",
+      "note": "no result.json"
+    }
+  ],
+  "passed": [],
+  "failed": [
+    "api34",
+    "min26",
+    "small-screen",
+    "large-font"
+  ]
+}
