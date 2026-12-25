@@ -1,0 +1,6 @@
+(node:13099) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+local relay on http://0.0.0.0:8787
+bootstrap token: sealed-proof-bootstrap
+telegram webhook secret: sealed-proof-telegram
+database: /home/runner/work/unified-inbox/unified-inbox/relay/local-relay.sqlite

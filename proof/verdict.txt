@@ -1,0 +1,1 @@
+verdict: proven - the plaintext is in no column of the relay's row, the app's pull applied the message, and the app reports showing it

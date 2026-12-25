@@ -1,0 +1,59 @@
+starting the relay
+{"ok":true,"service":"unified-inbox-relay","time":"2026-12-25T14:01:43.882Z"}
+installing apk/unified-inbox-x86_64-debug.apk
+Performing Streamed Install
+Success
+starting log capture before the launch
+starting the app with the account the leg asked for
+Starting: Intent { cmp=dev.unifiedinbox.app/android.app.NativeActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/android.app.NativeActivity
+TotalTime: 286
+WaitTime: 289
+Complete
+app process:
+u0_a141       2321   325   14022436 182788 0                   0 S dev.unifiedinbox.app
+waiting for the app to publish its public key
+what the app said:
+12-25 14:01:47.083  2321  2342 I RustStdoutStderr: probe: intent test_action=create_account
+12-25 14:01:47.084  2321  2342 I RustStdoutStderr: probe: create account on http://10.0.2.2:8787 for telegram/bot-1
+12-25 14:01:47.663  2321  2342 I RustStdoutStderr: probe: Added Telegram
+12-25 14:01:47.666  2321  2342 I RustStdoutStderr: sealing: drew the account key pair for 5d32c3d8-909b-4b9e-9a96-8e7e0b0d1471
+12-25 14:01:48.170  2321  2342 I RustStdoutStderr: sealing: the relay now stores this account as sealed-v1 (0 devices without a key)
+12-25 14:01:48.178  2321  2342 I RustStdoutStderr: probe: sync 1 applied 0
+12-25 14:01:51.687  2321  2342 I RustStdoutStderr: probe: sync 2 applied 0
+posting the webhook
+{"accepted":1,"duplicates":0,"unresolved":0,"skipped":0}
+waiting for the app to pull and open it
+what the app says it is showing
+12-25 14:01:55.208  2321  2342 I RustStdoutStderr: probe: showing thread befcdc7e0605ec9032163573de6a0edd text=the relay stored this and cannot read it
+what the relay stored
+{
+  "accounts": [
+    {
+      "id": "5d32c3d8-909b-4b9e-9a96-8e7e0b0d1471",
+      "seal_format": "sealed-v1"
+    }
+  ],
+  "devices": [
+    {
+      "id": "96ff6ac8-ea44-4018-9380-1d518595490f",
+      "public_key": "dJn9zDBaLpxFxcumcMhmLKEBKQcxUyKD91R0ngE_BQE"
+    }
+  ],
+  "messages": [
+    {
+      "seq": 1,
+      "kind": "message",
+      "direction": "inbound",
+      "key_version": 1,
+      "provider_message_id": "9001",
+      "envelope": "{\"format\":\"sealed-v1\",\"key_version\":1,\"public_key\":\"dJn9zDBaLpxFxcumcMhmLKEBKQcxUyKD91R0ngE_BQE\",\"sealed\":\"OGub2UgLte1/+tMgVqIJahodsDV/D6juqWTlrgv5WQVw8KZwdow+JrONph3oO72Ibkl0qGOVFmeeV4ad04mAvYFiWfOOpR2z8SmCd6M3jrXG0cQC3B8Y4tXacT8qJPrCvrmvsZ63IZrDDpLwQVeJqXSDmQgBdrtKTjpaMeSrpSWmnbA/oQvrzYeFbtLO+HkFNLBMdhimcIbq00NLrDtTtKKnvuK82m/AP2UxmNIyG7v+DiXBJiBCoqx96ntWV0kMMDo9+HRJj2he2fuuLEZAQGQdpZewSmGY6vYguZLmMxMx0e7fKwS7YZMtT3t7u2sSk4wG65LkCwp8EOnkbMCoViwig4vJv2ag/HbKGwLyZbFhfPUUTMNAIPoH19YWQFkECCXc49hJ1PH4UMAKsIt0zrJWtUKvgSH2dLuI8BP/A5x1vbdDomiYNb61PnHVQ/zhlal0RKEUG203zhojYUc4FIzh/Hk3a0PdWrSjXM2j6bhVkGlDAQ9aoRp72r8EpwXBaD53TQJnYYxn82iwNUKI/u1mhK+gK9dATbJcxncDFawtDjBrzKIA7N2FvQDipGJnH8WI+PwkUIDfIAdXPNuJclpil/+Z3L4jM9Fmf70DNohIcT8yg0ue6FxGyy6tXbhHJOf9uAVUD0f0i+ZA5hzRTTxvU0+hHaSF7gb+KvtYT6O6KmivQw+qHpd6gEl0X5PaKCgGSb9XkPrJ2duj6Dz4ISis4k/fAvuRNtNxhN1EqxZO5kCEfQP60wuUqMf2ogXYBM9nOae4jhDZwSJT67OcVT9u9LUYvaP6JP6jHCvoEO/iKwuXdoVgJRg4ZSwjbbeFGrR0wEX81Btxh0i0\"}"
+    }
+  ]
+}
+(node:13157) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+checks: plaintext_absent=yes pull_applied=yes text_shown=yes
+verdict: proven - the plaintext is in no column of the relay's row, the app's pull applied the message, and the app reports showing it

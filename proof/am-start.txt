@@ -1,0 +1,7 @@
+Starting: Intent { cmp=dev.unifiedinbox.app/android.app.NativeActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/android.app.NativeActivity
+TotalTime: 286
+WaitTime: 289
+Complete
