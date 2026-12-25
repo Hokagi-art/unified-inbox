@@ -23,6 +23,10 @@ const TEST_ACTION: &str = "test_action";
 const OPEN_PICKER: &str = "open_picker";
 #[cfg(all(target_os = "android", debug_assertions))]
 const CREATE_ACCOUNT_ACTION: &str = "create_account";
+#[cfg(all(target_os = "android", debug_assertions))]
+const OPEN_PAIRING_ACTION: &str = "open_pairing";
+#[cfg(all(target_os = "android", debug_assertions))]
+const JOIN_PAIRING_ACTION: &str = "join_pairing";
 
 /// A create-account request the emulator leg passed in its intent.
 ///
@@ -55,6 +59,38 @@ pub fn create_account_request() -> Option<CreateAccountRequest> {
 /// A release build, or a desktop build, never creates an account from an intent.
 #[cfg(not(all(target_os = "android", debug_assertions)))]
 pub fn create_account_request() -> Option<CreateAccountRequest> {
+    None
+}
+
+/// Whether the leg asked this device to show a pairing ticket.
+#[cfg(all(target_os = "android", debug_assertions))]
+static OPEN_PAIRING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The pairing link this device was asked to join with.
+#[cfg(all(target_os = "android", debug_assertions))]
+static JOIN_LINK: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Whether this device should mint a ticket and show the pairing screen.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn open_pairing_requested() -> bool {
+    OPEN_PAIRING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A release build, or a desktop build, never shows a pairing screen from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn open_pairing_requested() -> bool {
+    false
+}
+
+/// The pairing link this device was told to join with, when the leg passed one.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn join_link() -> Option<String> {
+    JOIN_LINK.lock().ok().and_then(|held| held.clone())
+}
+
+/// A release build, or a desktop build, never joins from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn join_link() -> Option<String> {
     None
 }
 
@@ -125,6 +161,21 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
             eprintln!("probe: intent {TEST_ACTION}={received}");
             if received == OPEN_PICKER {
                 ASKED.store(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == OPEN_PAIRING_ACTION {
+                eprintln!("probe: open_pairing requested");
+                OPEN_PAIRING.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == JOIN_PAIRING_ACTION {
+                match extra(&mut env, &intent, "pairing_link") {
+                    Some(link) => {
+                        eprintln!("probe: join_pairing requested");
+                        if let Ok(mut held) = JOIN_LINK.lock() {
+                            *held = Some(link);
+                        }
+                    }
+                    None => eprintln!("probe: join_pairing needs a pairing_link extra"),
+                }
             }
             if received == CREATE_ACCOUNT_ACTION {
                 match (

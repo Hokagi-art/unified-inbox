@@ -642,6 +642,13 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(request) = crate::probe::create_account_request() {
         probe_create_account(ui.as_weak(), state.clone(), request);
     }
+    // The two-device leg: this device shows a ticket, or joins one another device minted.
+    if crate::probe::open_pairing_requested() {
+        probe_open_pairing(ui.as_weak(), state.clone());
+    }
+    if let Some(link) = crate::probe::join_link() {
+        probe_join_pairing(ui.as_weak(), state.clone(), link);
+    }
     if seed_thread {
         // Open the first conversation before the first frame, so a render can show the draft card.
         let opened = match lock(&state) {
@@ -1658,6 +1665,106 @@ fn probe_create_account(
                 state.selected = Some(id);
             } else {
                 eprintln!("probe: showing no thread: the account has none");
+            }
+        }
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui.upgrade() else { return };
+            refresh(&ui, &shared);
+            refresh_messages(&ui, &shared);
+            ui.set_screen(1);
+            eprintln!("probe: applied {applied} events in total");
+        });
+    });
+}
+
+/// Mint a ticket on this device and put the pairing screen up, logging what the screen carries.
+fn probe_open_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>) {
+    runtime::spawn(async move {
+        let account = match lock(&shared) {
+            Ok(state) => state
+                .sessions
+                .values()
+                .find(|session| !relay::is_sample(&session.record))
+                .map(|session| session.record.account_id.clone()),
+            Err(error) => {
+                eprintln!("probe: no state to pair from: {error}");
+                return;
+            }
+        };
+        let Some(account) = account else {
+            eprintln!("probe: open_pairing found no account on this device");
+            return;
+        };
+
+        match relay::start_pairing(shared.clone(), account).await {
+            Ok((payload, code)) => {
+                // The leg reads these two facts: whether a ticket exists, and whether the screen
+                // would ask for a code it does not have.
+                eprintln!(
+                    "probe: pairing ticket code_len={} link={}",
+                    code.len(),
+                    payload
+                );
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = ui.upgrade() else { return };
+                    let image = crate::qr::render(&payload).unwrap_or_default();
+                    ui.set_pairing_code(code.into());
+                    ui.set_pairing_payload(payload.into());
+                    ui.set_pairing_qr(image);
+                    ui.set_screen(3);
+                });
+            }
+            Err(error) => eprintln!("probe: could not mint a ticket: {error}"),
+        }
+    });
+}
+
+/// Join a ticket another device minted, pull, and open what the relay stored before this device
+/// existed.
+fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, link: String) {
+    runtime::spawn(async move {
+        match relay::claim_pairing(shared.clone(), link, device_label()).await {
+            Ok(message) => eprintln!("probe: {message}"),
+            Err(error) => {
+                eprintln!("probe: could not join: {error}");
+                return;
+            }
+        }
+
+        let mut applied = 0usize;
+        for attempt in 1..=40 {
+            match relay::sync_all(shared.clone()).await {
+                Ok(report) => {
+                    for failure in &report.failures {
+                        eprintln!("probe: sync failure: {failure}");
+                    }
+                    applied += report.applied;
+                    eprintln!("probe: sync {attempt} applied {}", report.applied);
+                    if applied > 0 {
+                        break;
+                    }
+                }
+                Err(error) => eprintln!("probe: sync failed: {error}"),
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+
+        if let Ok(mut state) = lock(&shared) {
+            let chosen = state
+                .threads
+                .iter()
+                .map(|thread| (thread.id.clone(), thread.last_text.clone()))
+                .next();
+            if let Some((id, text)) = chosen {
+                eprintln!(
+                    "probe: showing thread {} text={}",
+                    id.as_str(),
+                    text.unwrap_or_else(|| "<none>".to_owned())
+                );
+                state.selected = Some(id);
+            } else {
+                eprintln!("probe: showing no thread: this device has none");
             }
         }
 
