@@ -8,6 +8,7 @@
  */
 
 import { hashSecret, randomToken, tokensMatch } from '../crypto.js';
+import { sealFormatFor } from '../sealing.js';
 import { pairingTtlSeconds, type Env } from '../env.js';
 import { parseEnvelope } from '../envelope.js';
 import { errorResponse, jsonResponse, readBody } from '../http.js';
@@ -70,10 +71,75 @@ export async function createPairingRoute(
   );
 
   const pairingId = crypto.randomUUID();
-  const secret = randomToken(32);
-  const code = shortCode();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + ttl * 1000).toISOString();
+
+  // Who draws the secret decides who can open the key it wraps. For an account stored in the old
+  // format the relay draws it, as it always has, because the relay holds that account key anyway.
+  // For a sealed account the relay must not: the device that holds the pair draws the secret,
+  // sends only its hash and the wrapped material, and the relay passes both through untouched.
+  const clientSecretHash = pickString(requested, 'secret_hash') ?? undefined;
+  const clientKeyBlob = pickString(requested, 'key_blob') ?? undefined;
+  const format = await sealFormatFor(env.DB, auth.account.id);
+
+  if (clientSecretHash === undefined && format === 'sealed-v1') {
+    return errorResponse(
+      400,
+      'client_secret_required',
+      'this account is sealed: the device holding the key pair must draw the pairing secret and send its hash and the wrapped key',
+    );
+  }
+  if (clientSecretHash !== undefined) {
+    // The same hash the relay computes for its own tickets: SHA-256 over the fixed prefix and the
+    // secret text, in hex. The device computes it the same way, so the claim path needs no branch.
+    if (!/^[0-9a-f]{64}$/.test(clientSecretHash)) {
+      return errorResponse(
+        400,
+        'bad_secret_hash',
+        'the secret hash must be 64 lowercase hex characters: SHA-256 over "unified-inbox/secret-hash/v1" and the secret text',
+      );
+    }
+    if (clientKeyBlob === undefined || clientKeyBlob.length === 0) {
+      return errorResponse(
+        400,
+        'missing_key_blob',
+        'a ticket the client minted has to carry the wrapped key the new device needs',
+      );
+    }
+    // Opaque to the relay: the new device opens it, nobody else can. The ceiling is generous for a
+    // pair plus a message key and small enough that a ticket cannot be used as storage.
+    if (clientKeyBlob.length > 4096) {
+      return errorResponse(400, 'key_blob_too_large', 'the wrapped key must be at most 4096 bytes');
+    }
+
+    await insertPairing(env.DB, {
+      id: pairingId,
+      account_id: auth.account.id,
+      secret_hash: clientSecretHash,
+      device_label: '',
+      key_version: auth.account.key_version,
+      created_at: now.toISOString(),
+      expires_at: expiresAt,
+      claimed_at: null,
+      claimed_device_id: null,
+      attempts: 0,
+      burned_at: null,
+      // No short code on a client-minted ticket: the code path derives its secret from six
+      // characters the relay knows, which would hand the relay the means to open the blob.
+      code: null,
+      key_blob: clientKeyBlob,
+    });
+
+    return jsonResponse({
+      pairing_id: pairingId,
+      // Nothing secret comes back: the device already has it, and the relay never sees it.
+      client_minted: true,
+      expires_at: expiresAt,
+    });
+  }
+
+  const secret = randomToken(32);
+  const code = shortCode();
 
   await insertPairing(env.DB, {
     id: pairingId,
@@ -88,6 +154,7 @@ export async function createPairingRoute(
     attempts: 0,
     burned_at: null,
     code,
+    key_blob: null,
   });
 
   return jsonResponse({
@@ -187,6 +254,27 @@ export async function claimPairingRoute(request: Request, env: Env): Promise<Res
 
   const account = await findAccount(env.DB, pairing.account_id);
   if (!account) return errorResponse(404, 'account_missing');
+
+  // A ticket the client minted carries the key material itself, wrapped under a secret the relay
+  // never saw. It is handed over as it was stored: the relay cannot open it, and the new device
+  // opens it with the secret from the QR.
+  if (pairing.key_blob) {
+    return jsonResponse({
+      pairing_id: pairing.id,
+      device_id: deviceId,
+      device_token: deviceToken,
+      key_version: account.key_version,
+      key_blob: pairing.key_blob,
+      account: {
+        id: account.id,
+        channel: account.channel,
+        external_id: account.external_id,
+        display_name: account.display_name,
+        key_version: account.key_version,
+      },
+    });
+  }
+
   const key = await activeAccountKey(env, account);
   // The key is sealed under the ticket's secret. On the code path the relay no longer holds that
   // secret, so both sides derive the same 32 bytes from the code instead: the SHA-256 of the six

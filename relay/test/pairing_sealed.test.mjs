@@ -1,0 +1,218 @@
+/**
+ * Pairing an account that is stored sealed.
+ *
+ * The rule these tests pin down: for a sealed account the relay must never mint the pairing secret,
+ * because a secret the relay knows is a secret that lets it wrap the account's key pair itself, and
+ * the pair is the only thing making a stored message unreadable to it. The device that holds the
+ * pair draws the secret, sends its hash and the wrapped material, and the relay passes both through.
+ *
+ * The old flow is untouched, which is what the existing pairing tests still prove.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { toBase64Url } from '../dist/bytes.js';
+import { bearer, bootstrapAccount, callJson, makeEnv, rows } from './helpers.mjs';
+
+/** A 32 byte public key in the form the route takes. */
+const PUBLIC_KEY = toBase64Url(new Uint8Array(32).fill(7));
+/** A device-drawn pairing secret, and its SHA-256 as the relay stores it. */
+const CLIENT_SECRET = toBase64Url(new Uint8Array(32).fill(9));
+const CLIENT_BLOB = toBase64Url(new Uint8Array(120).fill(3));
+
+/** A bootstrapped account that has flipped to the sealed format. */
+async function sealedAccount(env) {
+  const bootstrap = await bootstrapAccount(env);
+  const published = await callJson(env, `/v1/accounts/${bootstrap.account.id}/public-key`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({ public_key: PUBLIC_KEY }),
+  });
+  assert.equal(published.body.seal_format, 'sealed-v1');
+  return bootstrap;
+}
+
+/**
+ * The hash the relay stores for its own tickets, computed the way a device has to compute it:
+ * SHA-256 over the fixed prefix and the secret text, hex.
+ */
+async function secretHash(secret) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`unified-inbox/secret-hash/v1${secret}`),
+  );
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+test('a sealed account refuses a ticket whose secret the relay would mint', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+
+  const refused = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: '{}',
+  });
+  assert.equal(refused.status, 400);
+  assert.equal(refused.body.error, 'client_secret_required');
+
+  // Nothing was written for a refused request.
+  const tickets = await rows(env, 'SELECT id FROM pairings WHERE account_id = ?1', bootstrap.account.id);
+  assert.equal(tickets.length, 0);
+});
+
+test('a client-minted ticket stores only the hash and the wrapped key, and returns no secret', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+
+  const created = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({
+      secret_hash: await secretHash(CLIENT_SECRET),
+      key_blob: CLIENT_BLOB,
+    }),
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.body.pairing_secret, undefined, 'the relay must not hand back a secret');
+  assert.equal(created.body.code, undefined, 'a client-minted ticket carries no short code');
+  assert.equal(created.body.client_minted, true);
+
+  const stored = await rows(
+    env,
+    'SELECT secret_hash, key_blob, code FROM pairings WHERE id = ?1',
+    created.body.pairing_id,
+  );
+  assert.equal(stored[0].key_blob, CLIENT_BLOB);
+  assert.equal(stored[0].code, null);
+  assert.notEqual(stored[0].secret_hash, CLIENT_SECRET, 'the raw secret must never be stored');
+});
+
+test('the claiming device gets the wrapped key back, and the relay never opens it', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+  const created = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({
+      secret_hash: await secretHash(CLIENT_SECRET),
+      key_blob: CLIENT_BLOB,
+    }),
+  });
+
+  const claimed = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairing_id: created.body.pairing_id,
+      pairing_secret: CLIENT_SECRET,
+      device: { label: 'Second', platform: 'android' },
+    }),
+  });
+  assert.equal(claimed.status, 200);
+  assert.equal(claimed.body.key_blob, CLIENT_BLOB, 'the blob comes back exactly as it went in');
+  assert.equal(claimed.body.sealed_key, undefined, 'the relay sealed nothing for this ticket');
+  assert.equal(claimed.body.account.id, bootstrap.account.id);
+  assert.ok(claimed.body.device_token.length > 20);
+});
+
+test('a wrong secret is refused and the wrapped key is not handed out', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+  const created = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({
+      secret_hash: await secretHash(CLIENT_SECRET),
+      key_blob: CLIENT_BLOB,
+    }),
+  });
+
+  const wrong = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairing_id: created.body.pairing_id,
+      pairing_secret: toBase64Url(new Uint8Array(32).fill(4)),
+      device: { label: 'Wrong', platform: 'android' },
+    }),
+  });
+  assert.equal(wrong.status, 401);
+  assert.equal(wrong.body.key_blob, undefined);
+
+  // The ticket survives a wrong guess, so the right secret still works afterwards.
+  const right = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairing_id: created.body.pairing_id,
+      pairing_secret: CLIENT_SECRET,
+      device: { label: 'Second', platform: 'android' },
+    }),
+  });
+  assert.equal(right.status, 200);
+});
+
+test('a client-minted ticket cannot be claimed with a typed code', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+  const created = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({
+      secret_hash: await secretHash(CLIENT_SECRET),
+      key_blob: CLIENT_BLOB,
+    }),
+  });
+  assert.equal(created.body.code, undefined);
+
+  const byCode = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code: 'ABCDEF', device: { label: 'Typed', platform: 'desktop' } }),
+  });
+  assert.equal(byCode.status, 404, 'no code exists, so the typing path finds nothing');
+});
+
+test('a hash that is not a SHA-256 is refused, and a ticket without a blob is refused', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+
+  const shortHash = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({ secret_hash: 'not-a-hash', key_blob: CLIENT_BLOB }),
+  });
+  assert.equal(shortHash.status, 400);
+  assert.equal(shortHash.body.error, 'bad_secret_hash');
+
+  const noBlob = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({ secret_hash: await secretHash(CLIENT_SECRET) }),
+  });
+  assert.equal(noBlob.status, 400);
+  assert.equal(noBlob.body.error, 'missing_key_blob');
+});
+
+test('an unsealed account keeps the old flow, with a secret and a code from the relay', async () => {
+  const env = makeEnv();
+  const bootstrap = await bootstrapAccount(env);
+
+  const created = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: '{}',
+  });
+  assert.equal(created.status, 200);
+  assert.ok(created.body.pairing_secret.length > 20);
+  assert.ok(created.body.code.length === 6);
+
+  const stored = await rows(
+    env,
+    'SELECT key_blob FROM pairings WHERE id = ?1',
+    created.body.pairing_id,
+  );
+  assert.equal(stored[0].key_blob, null);
+});

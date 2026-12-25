@@ -58,6 +58,13 @@ export interface PairingRow {
   burned_at: string | null;
   /** Six characters a person can type on a PC. Null on tickets created before this existed. */
   code?: string | null;
+  /**
+   * Key material wrapped by the device that holds the account pair, for a sealed account.
+   *
+   * The relay never opens this. Null on the old flow, where the relay seals the account key itself
+   * at claim time.
+   */
+  key_blob?: string | null;
 }
 
 /** One stored message. */
@@ -281,8 +288,8 @@ export async function insertPairing(db: D1Database, pairing: PairingRow): Promis
   await db
     .prepare(
       `INSERT INTO pairings (id, account_id, secret_hash, device_label, key_version, created_at,
-                             expires_at, claimed_at, claimed_device_id, code)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, NULL, ?8)`,
+                             expires_at, claimed_at, claimed_device_id, code, key_blob)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, NULL, ?8, ?9)`,
     )
     .bind(
       pairing.id,
@@ -293,6 +300,7 @@ export async function insertPairing(db: D1Database, pairing: PairingRow): Promis
       pairing.created_at,
       pairing.expires_at,
       pairing.code ?? null,
+      pairing.key_blob ?? null,
     )
     .run();
 }

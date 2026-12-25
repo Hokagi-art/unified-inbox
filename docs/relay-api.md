@@ -105,6 +105,31 @@ POST /v1/pairing/claim
 `sealed_key` opens with `HKDF-SHA256(ikm = pairing secret, salt = pairing id,
 info = "unified-inbox/pairing-wrap/v1")` and associated data `pairing:<pairing id>:<device label>`.
 
+### Pairing an account that is stored sealed
+
+For an account on `sealed-v1` the relay must not mint the pairing secret: a secret it knows would
+let it wrap the account's key pair itself, and that pair is the only thing making a stored message
+unreadable to it. The device that holds the pair draws the secret and sends only its hash, plus the
+material the new device needs, already wrapped:
+
+```http
+POST /v1/accounts/<account>/pairing
+{ "secret_hash": "<64 hex characters>",
+  "key_blob": "<base64url, the wrapped key material, at most 4096 bytes>" }
+```
+
+```json
+{ "pairing_id": "…", "client_minted": true, "expires_at": "…" }
+```
+
+`secret_hash` is `SHA-256("unified-inbox/secret-hash/v1" + secret)` in hex, which is the same hash
+the relay computes for its own tickets, so the claim path is unchanged. `key_blob` is opaque to the
+relay and is handed back byte for byte. A client-minted ticket carries no short code, because the
+code path derives its secret from six characters the relay knows.
+
+Claiming returns `key_blob` instead of `sealed_key`; the new device opens it with the secret from the
+QR. Requesting a relay-minted ticket for a sealed account answers `400 client_secret_required`.
+
 ## Sync
 
 ```http

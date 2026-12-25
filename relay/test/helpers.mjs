@@ -14,6 +14,7 @@ const MIGRATIONS = [
   'migrations/0007_draft_envelopes.sql',
   'migrations/0008_pairing_codes.sql',
   'migrations/0009_account_public_keys.sql',
+  'migrations/0010_pairing_key_blob.sql',
 ];
 
 /** A Worker environment backed by an in-memory database. */
