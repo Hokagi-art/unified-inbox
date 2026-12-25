@@ -1724,6 +1724,13 @@ fn probe_open_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>) 
 /// existed.
 fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, link: String) {
     runtime::spawn(async move {
+        // Which accounts exist before the join, so the one it adds can be told apart from the
+        // sample accounts the app seeds on a first run.
+        let before: Vec<String> = match lock(&shared) {
+            Ok(state) => state.sessions.keys().cloned().collect(),
+            Err(_) => Vec::new(),
+        };
+
         match relay::claim_pairing(shared.clone(), link, device_label()).await {
             Ok(message) => eprintln!("probe: {message}"),
             Err(error) => {
@@ -1751,11 +1758,26 @@ fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, 
         }
 
         if let Ok(mut state) = lock(&shared) {
+            // The thread of the account this device just joined, not the first thread in the list:
+            // the sample accounts are in the same list and come first, which is how a person who
+            // just paired a device would land on sample data and think the pairing failed.
+            let joined = state
+                .sessions
+                .keys()
+                .find(|id| !before.contains(id))
+                .cloned();
             let chosen = state
                 .threads
                 .iter()
+                .find(|thread| Some(thread.account.account_id.as_str().to_owned()) == joined)
                 .map(|thread| (thread.id.clone(), thread.last_text.clone()))
-                .next();
+                .or_else(|| {
+                    state
+                        .threads
+                        .iter()
+                        .map(|thread| (thread.id.clone(), thread.last_text.clone()))
+                        .next()
+                });
             if let Some((id, text)) = chosen {
                 eprintln!(
                     "probe: showing thread {} text={}",

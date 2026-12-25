@@ -120,6 +120,7 @@ adb shell "am start -W -n $ACTIVITY --es test_action join_pairing --es pairing_l
 sleep 3
 echo "link sent to device B: ${#LINK} characters"
 wait_for "probe: showing thread .*text=" "device B to open and show the message" || {
+  dump_rows > /dev/null
   verdict "verdict: NOT proven - step 8: device B joined but showed nothing; see proof/logcat.txt"
   exit 1
 }
@@ -127,36 +128,41 @@ sleep 3
 adb exec-out screencap -p > proof/device-b-thread.png
 grep -E "probe:|sealing:" proof/logcat.txt | tail -15 || true
 
-echo "step 9: what the relay holds"
-node - <<'JS' | tee proof/stored-row.json
+dump_rows() {
+  node - <<'JS' | tee proof/stored-row.json
 const { DatabaseSync } = require('node:sqlite');
 const db = new DatabaseSync(process.env.RELAY_DB ?? 'relay/local-relay.sqlite');
 const accounts = db.prepare('SELECT id, seal_format FROM accounts').all();
-const devices = db.prepare('SELECT id, label, public_key FROM devices').all();
+const devices = db.prepare('SELECT id, label, public_key IS NOT NULL AS has_key FROM devices').all();
 const pairings = db.prepare('SELECT id, key_blob IS NULL AS blob_cleared, claimed_at IS NOT NULL AS claimed FROM pairings').all();
 const messages = db.prepare('SELECT seq, key_version, envelope FROM messages').all();
 console.log(JSON.stringify({ accounts, devices, pairings, messages }, null, 2));
 JS
+}
+
+echo "step 9: what the relay holds"
+dump_rows
 
 echo "step 10: the checks, each named"
 plaintext_absent=no
-if grep -q "cannot read it" proof/stored-row.json; then plaintext_absent=no; else plaintext_absent=yes; fi
+if grep -q "cannot read it" proof/stored-row.json 2>/dev/null; then plaintext_absent=no; else plaintext_absent=yes; fi
 
 a_no_code=no
 if [ "${CODE_LEN:-1}" = "0" ]; then a_no_code=yes; fi
 
+# A device row for the joining device: it is the row whose label the app sent when it claimed.
 b_joined=no
-if grep -q '"label": "Device B"\|"label":"Device B"' proof/stored-row.json; then b_joined=yes; fi
+if grep -q '"label": "Device B"' proof/stored-row.json 2>/dev/null; then b_joined=yes; fi
 
 b_showed=no
-if grep -q "probe: showing thread .*text=$SENTENCE" proof/logcat.txt; then b_showed=yes; fi
+if grep -q "probe: showing thread .*text=$SENTENCE" proof/logcat.txt 2>/dev/null; then b_showed=yes; fi
 
 b_opened=no
-if grep -q "probe: applied [1-9]" proof/logcat.txt; then b_opened=yes; fi
+if grep -q "probe: applied [1-9]" proof/logcat.txt 2>/dev/null; then b_opened=yes; fi
 
 echo "checks: plaintext_absent=$plaintext_absent a_no_code=$a_no_code b_joined=$b_joined b_opened=$b_opened b_showed=$b_showed"
 if [ "$plaintext_absent" = yes ] && [ "$a_no_code" = yes ] && [ "$b_joined" = yes ] && [ "$b_opened" = yes ] && [ "$b_showed" = yes ]; then
-  verdict "verdict: proven - the relay's row holds no plaintext, device A's ticket carried no code, device B joined as a new device, pulled the message stored before it existed, and reports showing it"
+  verdict "verdict: proven - the relay's row holds no plaintext, device A's ticket carried no code, device B has a device row, pulled the message stored before it existed, and reports showing it"
   exit 0
 fi
 verdict "verdict: NOT proven - plaintext_absent=$plaintext_absent a_no_code=$a_no_code b_joined=$b_joined b_opened=$b_opened b_showed=$b_showed"
