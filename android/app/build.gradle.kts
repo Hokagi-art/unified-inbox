@@ -91,3 +91,10 @@ tasks.register<Exec>("cargoNdkBuild") {
     workingDir = rootProject.projectDir
     commandLine("bash", "native-build.sh")
 }
+
+dependencies {
+    // The QR scanner: a capture activity that decodes and hands back the string, with the camera
+    // permission asked at the moment of scanning. Chosen over ML Kit plus a custom preview because
+    // this is one dependency and no preview code of our own.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+}

@@ -27,6 +27,9 @@ const CREATE_ACCOUNT_ACTION: &str = "create_account";
 const OPEN_PAIRING_ACTION: &str = "open_pairing";
 #[cfg(all(target_os = "android", debug_assertions))]
 const JOIN_PAIRING_ACTION: &str = "join_pairing";
+/// A scan the emulator cannot perform: the leg passes the string a camera would have decoded.
+#[cfg(all(target_os = "android", debug_assertions))]
+const SCAN_STUB_ACTION: &str = "scan_stub";
 
 /// A create-account request the emulator leg passed in its intent.
 ///
@@ -91,6 +94,26 @@ pub fn join_link() -> Option<String> {
 /// A release build, or a desktop build, never joins from an intent.
 #[cfg(not(all(target_os = "android", debug_assertions)))]
 pub fn join_link() -> Option<String> {
+    None
+}
+
+/// The string a scan would have produced, when the leg stubbed one.
+#[cfg(all(target_os = "android", debug_assertions))]
+static SCAN_STUB: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The stubbed scan result, when the leg passed one.
+///
+/// It exists because the emulator has no camera. It is handed to the same Java method the camera's
+/// result reaches, so what it proves is the path from Java to Rust to the join, and nothing about
+/// decoding a real code.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn scan_stub() -> Option<String> {
+    SCAN_STUB.lock().ok().and_then(|held| held.clone())
+}
+
+/// A release build, or a desktop build, never stubs a scan.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn scan_stub() -> Option<String> {
     None
 }
 
@@ -177,6 +200,17 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
                         }
                     }
                     None => eprintln!("probe: join_pairing needs a pairing_link extra"),
+                }
+            }
+            if received == SCAN_STUB_ACTION {
+                match extra(&mut env, &intent, "pairing_link") {
+                    Some(link) => {
+                        eprintln!("probe: scan_stub requested link_len={}", link.len());
+                        if let Ok(mut held) = SCAN_STUB.lock() {
+                            *held = Some(link);
+                        }
+                    }
+                    None => eprintln!("probe: scan_stub needs a pairing_link extra"),
                 }
             }
             if received == CREATE_ACCOUNT_ACTION {

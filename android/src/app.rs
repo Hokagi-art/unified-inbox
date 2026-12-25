@@ -649,6 +649,19 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(link) = crate::probe::join_link() {
         probe_join_pairing(ui.as_weak(), state.clone(), link);
     }
+    // A scanned code and a pasted link are the same string and take the same path.
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        crate::scanner::on_scanned(Box::new(move |link: String| {
+            join_from_link(weak.clone(), shared.clone(), link, "scan");
+        }));
+        // The leg's stub takes the same route a camera result takes: the activity's Java method,
+        // then JNI, then the handler above.
+        if let Some(link) = crate::probe::scan_stub() {
+            crate::scanner::deliver_via_activity(link);
+        }
+    }
     if seed_thread {
         // Open the first conversation before the first frame, so a render can show the draft card.
         let opened = match lock(&state) {
@@ -1166,6 +1179,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     {
         let weak = ui.as_weak();
         let shared = state.clone();
+        ui.on_scan_qr(move || {
+            // The camera opens and the result arrives through the activity; nothing here waits.
+            crate::scanner::start();
+        });
         ui.on_claim_pairing(move || {
             let Some(ui) = weak.upgrade() else { return };
             let payload = ui.get_claim_payload().trim().to_owned();
@@ -1723,6 +1740,18 @@ fn probe_open_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>) 
 /// Join a ticket another device minted, pull, and open what the relay stored before this device
 /// existed.
 fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, link: String) {
+    join_from_link(ui, shared, link, "probe");
+}
+
+/// Join an account from a pairing link, whether it was pasted or scanned.
+///
+/// One path: a scanned string and a pasted one are the same string, and they end in the same call.
+fn join_from_link(
+    ui: slint::Weak<AppWindow>,
+    shared: Arc<Mutex<AppState>>,
+    link: String,
+    source: &'static str,
+) {
     runtime::spawn(async move {
         // Which accounts exist before the join, so the one it adds can be told apart from the
         // sample accounts the app seeds on a first run.
@@ -1732,9 +1761,9 @@ fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, 
         };
 
         match relay::claim_pairing(shared.clone(), link, device_label()).await {
-            Ok(message) => eprintln!("probe: {message}"),
+            Ok(message) => eprintln!("{source}: {message}"),
             Err(error) => {
-                eprintln!("probe: could not join: {error}");
+                eprintln!("{source}: could not join: {error}");
                 return;
             }
         }
@@ -1744,15 +1773,15 @@ fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, 
             match relay::sync_all(shared.clone()).await {
                 Ok(report) => {
                     for failure in &report.failures {
-                        eprintln!("probe: sync failure: {failure}");
+                        eprintln!("{source}: sync failure: {failure}");
                     }
                     applied += report.applied;
-                    eprintln!("probe: sync {attempt} applied {}", report.applied);
+                    eprintln!("{source}: sync {attempt} applied {}", report.applied);
                     if applied > 0 {
                         break;
                     }
                 }
-                Err(error) => eprintln!("probe: sync failed: {error}"),
+                Err(error) => eprintln!("{source}: sync failed: {error}"),
             }
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         }
@@ -1780,13 +1809,13 @@ fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, 
                 });
             if let Some((id, text)) = chosen {
                 eprintln!(
-                    "probe: showing thread {} text={}",
+                    "{source}: showing thread {} text={}",
                     id.as_str(),
                     text.unwrap_or_else(|| "<none>".to_owned())
                 );
                 state.selected = Some(id);
             } else {
-                eprintln!("probe: showing no thread: this device has none");
+                eprintln!("{source}: showing no thread: this device has none");
             }
         }
 
@@ -1795,7 +1824,7 @@ fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, 
             refresh(&ui, &shared);
             refresh_messages(&ui, &shared);
             ui.set_screen(1);
-            eprintln!("probe: applied {applied} events in total");
+            eprintln!("{source}: applied {applied} events in total");
         });
     });
 }

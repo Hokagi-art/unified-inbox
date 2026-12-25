@@ -21,6 +21,8 @@ pub mod outbound;
 pub mod probe;
 pub mod qr;
 pub mod relay;
+#[allow(unsafe_code)]
+pub mod scanner;
 pub mod runtime;
 pub mod sample;
 pub mod state;
@@ -55,6 +57,8 @@ pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
     // picker through the intent that started this process. A debug build reads it; a release build
     // reads nothing.
     probe::note_intent(&android_app);
+    // Kept so the pairing screen's scan button can open the camera later.
+    scanner::remember(&android_app);
     // The activity was destroyed three times in his log with no configuration change in it, and the
     // answer decides how to handle it: finishing means our own code asked for it, a non-zero mask
     // means a real configuration change, both zero means the system took the activity away and no

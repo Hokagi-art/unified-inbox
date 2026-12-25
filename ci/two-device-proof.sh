@@ -109,24 +109,30 @@ adb shell pm clear "$PACKAGE"
 sleep 2
 
 echo "step 8: device B joins with the link, pulls, and opens"
+# Through the scanner's route, not a Rust shortcut: the leg passes the string a camera would have
+# decoded to the activity's own Java method, so the intent covers Java, JNI and the handler. The
+# emulator has no camera, so decoding a real code is NOT covered here and is not claimed.
 # Not through launch(): the link carries `&`, and `adb shell` hands the rest of the line to the
 # device's own shell, which reads those as job separators and cuts the payload at the first one.
 # That is what "pairing payload has no relay" meant in the run before this one.
 adb shell am force-stop "$PACKAGE" || true
 sleep 2
 adb logcat -c || true
-adb shell "am start -W -n $ACTIVITY --es test_action join_pairing --es pairing_link '$LINK'" \
+adb shell "am start -W -n $ACTIVITY --es test_action scan_stub --es pairing_link '$LINK'" \
   2>&1 | tee -a proof/am-start.txt
 sleep 3
+# Which activity is actually on top: the app has to be running as the class that receives a scan.
+adb shell dumpsys activity activities 2>/dev/null | grep -m3 -E "mResumedActivity|topResumedActivity" \
+  | tee -a proof/am-start.txt || true
 echo "link sent to device B: ${#LINK} characters"
-wait_for "probe: showing thread .*text=" "device B to open and show the message" || {
+wait_for "scan: showing thread .*text=" "device B to open and show the message" || {
   dump_rows > /dev/null
   verdict "verdict: NOT proven - step 8: device B joined but showed nothing; see proof/logcat.txt"
   exit 1
 }
 sleep 3
 adb exec-out screencap -p > proof/device-b-thread.png
-grep -E "probe:|sealing:" proof/logcat.txt | tail -15 || true
+grep -E "probe:|scanner:|scan:|sealing:" proof/logcat.txt | tail -20 || true
 
 dump_rows() {
   node - <<'JS' | tee proof/stored-row.json
@@ -166,15 +172,23 @@ if [ "${device_rows:-0}" -ge 2 ]; then b_joined=yes; fi
 echo "device rows on the account: ${device_rows:-0}"
 
 b_showed=no
-if grep -q "probe: showing thread .*text=$SENTENCE" proof/logcat.txt 2>/dev/null; then b_showed=yes; fi
+if grep -q "scan: showing thread .*text=$SENTENCE" proof/logcat.txt 2>/dev/null; then b_showed=yes; fi
 
 b_opened=no
-if grep -q "probe: applied [1-9]" proof/logcat.txt 2>/dev/null; then b_opened=yes; fi
+if grep -q "scan: applied [1-9]" proof/logcat.txt 2>/dev/null; then b_opened=yes; fi
 
-echo "checks: plaintext_absent=$plaintext_absent a_no_code=$a_no_code b_joined=$b_joined b_opened=$b_opened b_showed=$b_showed"
-if [ "$plaintext_absent" = yes ] && [ "$a_no_code" = yes ] && [ "$b_joined" = yes ] && [ "$b_opened" = yes ] && [ "$b_showed" = yes ]; then
-  verdict "verdict: proven - the relay's row holds no plaintext, device A's ticket carried no code, device B has a device row, pulled the message stored before it existed, and reports showing it"
+# The scan route itself: the string entered through the activity's Java method and came back over
+# JNI, and the join that followed was the scan handler's. A run that skipped Java would show none
+# of these lines. This says nothing about decoding a real code from a camera.
+b_scan_route=no
+if grep -q "scanner: stubbed scan handed to the activity" proof/logcat.txt 2>/dev/null \
+  && grep -q "scanner: got a code," proof/logcat.txt 2>/dev/null \
+  && grep -q "scan: " proof/logcat.txt 2>/dev/null; then b_scan_route=yes; fi
+
+echo "checks: plaintext_absent=$plaintext_absent a_no_code=$a_no_code b_joined=$b_joined b_opened=$b_opened b_showed=$b_showed b_scan_route=$b_scan_route"
+if [ "$plaintext_absent" = yes ] && [ "$a_no_code" = yes ] && [ "$b_joined" = yes ] && [ "$b_opened" = yes ] && [ "$b_showed" = yes ] && [ "$b_scan_route" = yes ]; then
+  verdict "verdict: proven (stubbed scan) - the relay's row holds no plaintext, device A's ticket carried no code, device B joined through the scan route (Java method, JNI, scan handler), has a device row, pulled the message stored before it existed, and reports showing it. The camera and the decoding of a real code are NOT covered: the emulator has no camera."
   exit 0
 fi
-verdict "verdict: NOT proven - plaintext_absent=$plaintext_absent a_no_code=$a_no_code b_joined=$b_joined b_opened=$b_opened b_showed=$b_showed"
+verdict "verdict: NOT proven - plaintext_absent=$plaintext_absent a_no_code=$a_no_code b_joined=$b_joined b_opened=$b_opened b_showed=$b_showed b_scan_route=$b_scan_route"
 exit 1

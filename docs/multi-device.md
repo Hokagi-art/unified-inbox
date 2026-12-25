@@ -36,6 +36,27 @@ device. The relay implements the same rules; the Rust tests and the Worker tests
    device row, and returns the account key sealed under a key derived from the pairing secret.
 6. The new device starts with cursor 0 and pulls the whole retained history.
 
+## Scanning the code instead of pasting the link
+
+The joining device can scan the link the old device shows, or paste it. Both produce the same
+string and both end in the same call, `relay::claim_pairing`: the scanner changes how the string is
+obtained and nothing else.
+
+- The app's activity is `dev.unifiedinbox.app.MainActivity`, which extends `NativeActivity` so a
+  started-activity result has somewhere to arrive. It is the only Java in the app besides the
+  Keystore bridge.
+- Scanning uses `com.journeyapps:zxing-android-embedded`, which brings its own capture activity and
+  asks for the camera permission at the moment of scanning, not at launch. A refusal returns a
+  cancelled result, and the pasted-link field stays on screen: no screen requires the camera.
+- The decoded string crosses into Rust in one place, `nativeScanResult`, and goes to the join path.
+- The link is 188 characters, which is a version 10 QR code at error correction M. At the size the
+  pairing screen draws it, a module is about 3.5dp, so it stays scannable. If scanning ever gets
+  hard on a particular phone, shortening the payload is the lever, not drawing it larger.
+
+The emulator has no camera, so the emulator proof passes a stubbed string through the activity's
+Java method. That covers Java, the JNI bridge and the join path; it does not cover decoding a real
+code, which only a phone can show.
+
 The ticket lives five minutes by default and works once. The sealed key is bound to the pairing id
 and the new device's label, so a relay that swaps one claim for another produces a ciphertext that
 does not open.

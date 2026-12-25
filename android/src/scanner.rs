@@ -1,0 +1,139 @@
+//! The QR scanner, as far as the Rust side is concerned: open the camera, receive a string.
+//!
+//! Android delivers a started-activity result only to an activity we own, so the app has a
+//! `MainActivity` that extends `NativeActivity` and forwards the decoded string here. What arrives
+//! is the same pairing link a person would paste, and it goes to the same join path: the scanner
+//! changes how the string is obtained and nothing else.
+//!
+//! Desktop builds have no scanner, and the function is a no-op there.
+
+use std::sync::OnceLock;
+
+/// Where a scanned string goes. Registered once by the app when the window is built.
+static HANDLER: OnceLock<Box<dyn Fn(String) + Send + Sync>> = OnceLock::new();
+
+/// Register what to do with a scanned string. The first registration wins.
+pub fn on_scanned(handler: Box<dyn Fn(String) + Send + Sync>) {
+    let _ = HANDLER.set(handler);
+}
+
+/// Hand a scanned string to the registered handler.
+pub fn deliver(text: String) {
+    match HANDLER.get() {
+        Some(handler) => handler(text),
+        None => eprintln!("scanner: a code was scanned before the app was ready for one"),
+    }
+}
+
+/// The Android application handle, kept for the one JNI call that needs the activity.
+#[cfg(target_os = "android")]
+static ACTIVITY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[cfg(target_os = "android")]
+static VM: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Remember the activity so a button can start the camera later.
+#[cfg(target_os = "android")]
+pub fn remember(app: &slint::android::AndroidApp) {
+    ACTIVITY.store(app.activity_as_ptr() as usize, std::sync::atomic::Ordering::Relaxed);
+    VM.store(app.vm_as_ptr() as usize, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A desktop build has no activity to remember.
+#[cfg(not(target_os = "android"))]
+pub fn remember(_app: &()) {}
+
+/// Open the camera. The library asks for the permission itself at this moment.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub fn start() {
+    let vm_ptr = VM.load(std::sync::atomic::Ordering::Relaxed);
+    let activity_ptr = ACTIVITY.load(std::sync::atomic::Ordering::Relaxed);
+    if vm_ptr == 0 || activity_ptr == 0 {
+        eprintln!("scanner: no activity to open the camera from");
+        return;
+    }
+    // SAFETY: both pointers come from the AndroidApp, which the Android runtime owns for the life
+    // of the process.
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) }) else {
+        eprintln!("scanner: no Java VM, so the camera cannot be opened");
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else {
+        eprintln!("scanner: could not attach to the Java thread");
+        return;
+    };
+    // SAFETY: the activity outlives this call.
+    let activity =
+        unsafe { jni::objects::JObject::from_raw(activity_ptr as jni::sys::jobject) };
+    match env.call_method(&activity, "startScan", "()V", &[]) {
+        Ok(_) => eprintln!("scanner: camera opened"),
+        Err(error) => eprintln!("scanner: could not open the camera: {error}"),
+    }
+}
+
+/// A desktop build has no camera to open.
+#[cfg(not(target_os = "android"))]
+pub fn start() {
+    eprintln!("scanner: no camera on this platform");
+}
+
+/// Hand a string to the activity the way a camera result arrives, for a device with no camera.
+///
+/// This is the emulator's route and nothing else: it calls the Java method the camera's result
+/// reaches, so the leg exercises Java, JNI and the handler. It says nothing about decoding.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub fn deliver_via_activity(text: String) {
+    let vm_ptr = VM.load(std::sync::atomic::Ordering::Relaxed);
+    if vm_ptr == 0 {
+        eprintln!("scanner: no Java VM to hand a stubbed scan to");
+        return;
+    }
+    // SAFETY: the pointer comes from the AndroidApp, owned for the life of the process.
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) }) else {
+        eprintln!("scanner: no Java VM to hand a stubbed scan to");
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else {
+        eprintln!("scanner: could not attach to the Java thread");
+        return;
+    };
+    let Ok(value) = env.new_string(text) else {
+        eprintln!("scanner: could not build the stubbed string");
+        return;
+    };
+    match env.call_static_method(
+        "dev/unifiedinbox/app/MainActivity",
+        "deliverScanResult",
+        "(Ljava/lang/String;)V",
+        &[(&value).into()],
+    ) {
+        Ok(_) => eprintln!("scanner: stubbed scan handed to the activity"),
+        Err(error) => eprintln!("scanner: could not hand the stub over: {error}"),
+    }
+}
+
+/// A desktop build has no activity to hand a stub to.
+#[cfg(not(target_os = "android"))]
+pub fn deliver_via_activity(_text: String) {}
+
+/// The one entry point from Java: a decoded string, on its way to the join path.
+#[cfg(target_os = "android")]
+#[no_mangle]
+#[allow(unsafe_code)]
+pub extern "system" fn Java_dev_unifiedinbox_app_MainActivity_nativeScanResult(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    text: jni::objects::JString,
+) {
+    let value: String = env
+        .get_string(&text)
+        .map(|s| s.into())
+        .unwrap_or_else(|_| String::new());
+    if value.is_empty() {
+        eprintln!("scanner: the scan produced nothing");
+        return;
+    }
+    eprintln!("scanner: got a code, {} characters", value.len());
+    deliver(value);
+}

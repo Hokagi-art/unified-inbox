@@ -3,14 +3,19 @@
   android.app.NativeActivity loads libunified_inbox_app.so, which exports android_main. The library
   name here must match the cdylib name in Cargo.toml.
 
-  hasCode is true because of exactly one class: dev.unifiedinbox.app.KeystoreBox, the Android
-  Keystore calls that have no C API (see android/src/keystore.rs). Everything else in the app is
-  Rust.
+  hasCode is true because of two classes: dev.unifiedinbox.app.KeystoreBox, the Android Keystore
+  calls that have no C API (see android/src/keystore.rs), and dev.unifiedinbox.app.MainActivity,
+  which exists so a QR scan result has an activity to arrive at. MainActivity extends
+  NativeActivity, so everything else in the app is still Rust.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Asked for at the moment of scanning, never at launch. A refusal leaves the pasted-link
+         field as it is; nothing in the app requires the camera. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
         android:label="unified-inbox"
@@ -20,7 +25,7 @@
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="dev.unifiedinbox.app.MainActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density|smallestScreenSize"
             android:windowSoftInputMode="adjustResize">
