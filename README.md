@@ -186,9 +186,12 @@ source.
 **The app has no screen reader support on Android.** Slint's Android backend publishes nothing to
 Android's accessibility services: the tree a screen reader reads is empty, so TalkBack announces
 nothing and no control can be reached by name. It affects every screen rather than one control, and
-labelling the interface does not change it, because the labels have no bridge to cross. The labels
-are in place for the desktop build and for the day that backend gains a bridge. The cause is in
-Slint's Android backend, not in this app's UI code.
+labelling the interface does not change it, because the labels have no bridge to cross. The cause is
+in Slint's Android backend, not in this app's UI code.
+
+Upstream is working on it: `slint-ui/slint#14976`, "android: Accessibility support through
+AccessKit", is open and in review, part of a seven-part series whose first part is already merged.
+There is no date for a release, and this app does not vendor the patch.
 
 **Credentials never go in this repository.** Provider tokens live in the app's sealed vault on the
 device; the relay's secrets (`MASTER_KEY`, `BOOTSTRAP_TOKEN`, the Meta and Telegram values) live in
