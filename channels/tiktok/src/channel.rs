@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use chrono::Utc;
 
 use unified_core::channel::{
-    Channel, ChannelCapabilities, OutboundBody, ReactionReceipt, ReactionRequest, SendReceipt,
-    SendRequest, WebhookOutcome, WebhookRequest,
+    Channel, ChannelCapabilities, OutboundBody, SendReceipt, SendRequest, WebhookOutcome,
+    WebhookRequest,
 };
 use unified_core::domain::{AccountRef, ChannelId, DeliveryStatus};
 use unified_core::transport::HttpTransport;
@@ -174,6 +174,7 @@ impl Channel for TikTokChannel {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+    use unified_core::channel::ReactionRequest;
 
     use serde_json::{json, Value};
     use unified_core::ids::{AccountId, ConversationId};
