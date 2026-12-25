@@ -85,11 +85,12 @@ pub fn start() {
 #[allow(unsafe_code)]
 pub fn deliver_via_activity(text: String) {
     let vm_ptr = VM.load(std::sync::atomic::Ordering::Relaxed);
-    if vm_ptr == 0 {
-        eprintln!("scanner: no Java VM to hand a stubbed scan to");
+    let activity_ptr = ACTIVITY.load(std::sync::atomic::Ordering::Relaxed);
+    if vm_ptr == 0 || activity_ptr == 0 {
+        eprintln!("scanner: no activity to hand a stubbed scan to");
         return;
     }
-    // SAFETY: the pointer comes from the AndroidApp, owned for the life of the process.
+    // SAFETY: the pointers come from the AndroidApp, owned for the life of the process.
     let Ok(vm) = (unsafe { jni::JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) }) else {
         eprintln!("scanner: no Java VM to hand a stubbed scan to");
         return;
@@ -98,18 +99,28 @@ pub fn deliver_via_activity(text: String) {
         eprintln!("scanner: could not attach to the Java thread");
         return;
     };
+    // The activity, not its class looked up by name: a native thread attached from a library has no
+    // app class loader, so a name lookup finds nothing and throws.
+    // SAFETY: the activity outlives this call.
+    let activity = unsafe { jni::objects::JObject::from_raw(activity_ptr as jni::sys::jobject) };
     let Ok(value) = env.new_string(text) else {
         eprintln!("scanner: could not build the stubbed string");
         return;
     };
-    match env.call_static_method(
-        "dev/unifiedinbox/app/MainActivity",
+    match env.call_method(
+        &activity,
         "deliverScanResult",
         "(Ljava/lang/String;)V",
         &[(&value).into()],
     ) {
         Ok(_) => eprintln!("scanner: stubbed scan handed to the activity"),
-        Err(error) => eprintln!("scanner: could not hand the stub over: {error}"),
+        Err(error) => {
+            eprintln!("scanner: could not hand the stub over: {error}");
+            // Say what Java objected to, and clear it: a pending exception left on the thread
+            // aborts the process at the next JNI call, which is worse than the failure itself.
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+        }
     }
 }
 

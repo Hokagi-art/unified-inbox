@@ -19,8 +19,14 @@ import com.google.zxing.integration.android.IntentResult;
  * scanner is a different way to obtain the string and nothing more.
  */
 public class MainActivity extends NativeActivity {
-    /** Hand a decoded string to Rust. One entry point, whether the camera or a test stub called. */
-    static void deliverScanResult(String text) {
+    /**
+     * Hand a decoded string to Rust. One entry point, whether the camera or a test stub called.
+     *
+     * An instance method on purpose: the emulator leg reaches it over JNI, and a static call would
+     * make the native side look the class up by name from an attached thread, where the app's own
+     * classes are not on the loader it finds.
+     */
+    void deliverScanResult(String text) {
         nativeScanResult(text);
     }
 
