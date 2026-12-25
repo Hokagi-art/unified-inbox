@@ -19,6 +19,15 @@ import com.google.zxing.integration.android.IntentResult;
  * scanner is a different way to obtain the string and nothing more.
  */
 public class MainActivity extends NativeActivity {
+    static {
+        // NativeActivity opens the library itself with dlopen, which does not register it with this
+        // class loader. ART resolves a native method only in the libraries its class loader knows,
+        // so without this the call throws UnsatisfiedLinkError ("is the library loaded, e.g.
+        // System.loadLibrary?"). Loading it here registers the same file a second way; the framework
+        // still starts the Rust main through the lib_name meta-data.
+        System.loadLibrary("unified_inbox_app");
+    }
+
     /**
      * Hand a decoded string to Rust. One entry point, whether the camera or a test stub called.
      *
@@ -27,7 +36,13 @@ public class MainActivity extends NativeActivity {
      * classes are not on the loader it finds.
      */
     void deliverScanResult(String text) {
-        nativeScanResult(text);
+        try {
+            nativeScanResult(text);
+        } catch (Throwable failure) {
+            // Say it in logcat rather than letting the process die: a missing symbol or a rejected
+            // string should read as one line in the log, not as a crash with no reason.
+            android.util.Log.e("UnifiedInbox", "the scanned string could not be handed to Rust", failure);
+        }
     }
 
     private static native void nativeScanResult(String text);
