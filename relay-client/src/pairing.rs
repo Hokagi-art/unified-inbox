@@ -42,6 +42,21 @@ pub fn qr_payload(relay_url: &str, account_id: &AccountId, ticket: &PairingTicke
     )
 }
 
+/// Whether this is a relay a development build may talk to over plain http.
+///
+/// `10.0.2.2` is the address an Android emulator uses for the machine it runs on, which is where a
+/// relay served locally answers. The whole allowance is compiled out of a release build: a release
+/// app only ever pairs over https.
+fn is_development_relay(relay_url: &str) -> bool {
+    let loopback = relay_url.starts_with("http://localhost")
+        || relay_url.starts_with("http://127.0.0.1")
+        || relay_url.starts_with("http://[::1]");
+    if loopback {
+        return true;
+    }
+    cfg!(debug_assertions) && relay_url.starts_with("http://10.0.2.2")
+}
+
 /// Decode and validate a QR payload.
 pub fn parse_qr_payload(text: &str) -> Result<QrPayload> {
     let url = Url::parse(text.trim())
@@ -77,9 +92,9 @@ pub fn parse_qr_payload(text: &str) -> Result<QrPayload> {
     }
     let relay_url = relay_url
         .ok_or_else(|| Error::InvalidPayload("pairing payload has no relay".to_owned()))?;
-    if !relay_url.starts_with("https://") && !relay_url.starts_with("http://localhost") {
+    if !relay_url.starts_with("https://") && !is_development_relay(&relay_url) {
         return Err(Error::InvalidPayload(
-            "relay url must be https (http is allowed only for localhost)".to_owned(),
+            "relay url must be https (http is allowed only for a development relay)".to_owned(),
         ));
     }
 
@@ -160,5 +175,26 @@ mod tests {
         assert!(
             parse_qr_payload("unified-inbox://pair?v=1&relay=https://x&pid=p&secret=s").is_err()
         );
+    }
+
+    #[test]
+    fn the_emulator_host_is_allowed_only_in_a_debug_build() {
+        let payload = qr_payload("http://10.0.2.2:8787", &AccountId::new("acc-1"), &ticket());
+        let parsed = parse_qr_payload(&payload);
+        if cfg!(debug_assertions) {
+            assert_eq!(parsed.unwrap().relay_url, "http://10.0.2.2:8787");
+        } else {
+            assert!(
+                parsed.is_err(),
+                "a release build must not pair over plain http"
+            );
+        }
+        // A host that is not the machine's own is refused either way.
+        assert!(parse_qr_payload(&qr_payload(
+            "http://relay.example",
+            &AccountId::new("a"),
+            &ticket()
+        ))
+        .is_err());
     }
 }
