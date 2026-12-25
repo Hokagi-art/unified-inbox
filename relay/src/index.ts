@@ -14,6 +14,7 @@
  * - `GET  /v1/accounts/:id/devices` list devices (device token)
  * - `POST /v1/accounts/:id/devices/:deviceId/revoke` revoke and rotate (device token)
  * - `GET  /v1/accounts/:id/keys`    fetch the current key (device token)
+ * - `POST /v1/accounts/:id/public-key` publish this device's public key (device token)
  *
  * Every route a stranger can reach is rate limited per address, and the account scoped ones are
  * limited per account too; see `ratelimit.ts` for the numbers. Over the limit is always
@@ -25,7 +26,12 @@ import type { Env } from './env.js';
 import { errorResponse } from './http.js';
 import { LIMITS, clientIp, enforce } from './ratelimit.js';
 import { createAccountRoute } from './routes/accounts.js';
-import { keysRoute, listDevicesRoute, revokeDeviceRoute } from './routes/devices.js';
+import {
+  keysRoute,
+  listDevicesRoute,
+  publishPublicKeyRoute,
+  revokeDeviceRoute,
+} from './routes/devices.js';
 import { healthRoute } from './routes/health.js';
 import { claimLeaseRoute, releaseLeaseRoute, renewLeaseRoute } from './routes/leases.js';
 import { createDraftRoute, listDraftsRoute } from './routes/drafts.js';
@@ -136,6 +142,11 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   if (resource === 'cursor') {
     if (request.method !== 'POST') return errorResponse(405, 'method_not_allowed');
     return acknowledgeRoute(request, env, accountId);
+  }
+
+  if (resource === 'public-key') {
+    if (request.method !== 'POST') return errorResponse(405, 'method_not_allowed');
+    return publishPublicKeyRoute(request, env, accountId);
   }
 
   if (resource === 'keys') {

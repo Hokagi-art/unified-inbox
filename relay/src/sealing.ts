@@ -80,6 +80,14 @@ export async function recordDevicePublicKey(
     .bind(accountId, deviceId, publicKey, at)
     .run();
 
+  // The ingest path reads the key it seals to from the account's key row, so the key a device
+  // publishes has to land there too. Every version carries it: the pair belongs to the account and
+  // does not change when the message key rotates.
+  await db
+    .prepare('UPDATE account_keys SET public_key = ?2 WHERE account_id = ?1')
+    .bind(accountId, publicKey)
+    .run();
+
   const missing = await devicesWithoutPublicKey(db, accountId);
   if (missing > 0) {
     return sealFormatFor(db, accountId);

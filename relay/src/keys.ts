@@ -104,6 +104,18 @@ export async function storeDerivedAccountKey(
     created_at: now.toISOString(),
     retire_at: null,
   });
+  // A new message key version must keep the account's public key, or ingest would find no key to
+  // seal to on an account that is already sealed.
+  await env.DB
+    .prepare(
+      `UPDATE account_keys SET public_key = (
+         SELECT public_key FROM account_keys
+          WHERE account_id = ?1 AND public_key IS NOT NULL
+          ORDER BY key_version DESC LIMIT 1)
+        WHERE account_id = ?1 AND key_version = ?2`,
+    )
+    .bind(account.id, version)
+    .run();
   await setAccountKeyVersion(env.DB, account.id, version);
   await scheduleKeyRetirement(
     env.DB,

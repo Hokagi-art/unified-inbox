@@ -12,6 +12,7 @@ import { parseEnvelope } from '../envelope.js';
 import { errorResponse, jsonResponse } from '../http.js';
 import { LIMITS, enforce } from '../ratelimit.js';
 import { activeAccountKey, sealKeyForDevice, storeDerivedAccountKey } from '../keys.js';
+import { devicesWithoutPublicKey, recordDevicePublicKey } from '../sealing.js';
 import { authenticate, bearerToken, isAuthorized } from '../auth.js';
 import { findDevice, listDevices, revokeDevice } from '../store.js';
 
@@ -131,5 +132,53 @@ export async function keysRoute(
   return jsonResponse({
     key_version: auth.account.key_version,
     sealed_key: parseEnvelope(sealed),
+  });
+}
+
+/**
+ * Record the public half of the account key pair a device holds.
+ *
+ * The device draws the pair, or receives it when it pairs, and publishes only the public half; the
+ * relay needs that half to seal inbound payloads for storage and never sees the private one. The
+ * account flips to the sealed format on the publish that leaves no active device without a key, so
+ * the answer carries the format after the call: the caller learns what happened, and a device that
+ * still cannot open sealed messages is visible in `devices_missing_public_key` rather than implied.
+ */
+export async function publishPublicKeyRoute(
+  request: Request,
+  env: Env,
+  accountId: string,
+): Promise<Response> {
+  const auth = await authenticate(request, env);
+  if (!isAuthorized(auth)) return auth;
+  if (auth.account.id !== accountId) {
+    return errorResponse(403, 'wrong_account', 'this device belongs to another account');
+  }
+
+  const body = (await request.json().catch(() => null)) as { public_key?: unknown } | null;
+  const text = body?.public_key;
+  if (typeof text !== 'string' || text.length === 0) {
+    return errorResponse(400, 'missing_public_key', 'the device must send its public key');
+  }
+  let key: Uint8Array;
+  try {
+    key = fromBase64Url(text);
+  } catch {
+    return errorResponse(400, 'bad_public_key', 'the public key must be base64url text');
+  }
+  if (key.length !== 32) {
+    return errorResponse(400, 'bad_public_key', `a public key is 32 bytes, got ${key.length}`);
+  }
+
+  const format = await recordDevicePublicKey(
+    env.DB,
+    accountId,
+    auth.device.id,
+    text,
+    new Date().toISOString(),
+  );
+  return jsonResponse({
+    seal_format: format,
+    devices_missing_public_key: await devicesWithoutPublicKey(env.DB, accountId),
   });
 }

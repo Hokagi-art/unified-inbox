@@ -7,6 +7,7 @@ node_modules/
 relay/dist/
 relay/.wrangler/
 relay/.dev.vars
+relay/src/sealing_module.wasm
 npm-debug.log*
 
 # Android

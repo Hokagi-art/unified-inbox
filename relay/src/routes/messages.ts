@@ -10,6 +10,7 @@ import { fromBase64Url } from '../bytes.js';
 import { messageTtlHours, type Env } from '../env.js';
 import { parseEnvelope, type SealedEnvelope } from '../envelope.js';
 import { errorResponse, jsonResponse, readBody } from '../http.js';
+import { envelopeForClient } from '../message_envelope.js';
 import { asNumber, asRecord, pickString } from '../json.js';
 import { authenticate, isAuthorized } from '../auth.js';
 import { LIMITS, enforce } from '../ratelimit.js';
@@ -78,7 +79,7 @@ export async function pullMessagesRoute(
       seq: row.seq,
       received_at: row.received_at,
       key_version: row.key_version,
-      envelope: parseEnvelope(row.envelope),
+      envelope: envelopeForClient(row.envelope),
     })),
     next_seq: nextSeq,
     has_more: hasMore,

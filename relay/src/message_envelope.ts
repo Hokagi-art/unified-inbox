@@ -10,7 +10,7 @@
  * lives in `sealing.ts`, and the crypto lives in the Rust crate compiled to wasm.
  */
 
-import { RELAY_MESSAGE_CONTEXT } from './envelope.js';
+import { RELAY_MESSAGE_CONTEXT, parseEnvelope } from './envelope.js';
 import { sealEvent } from './keys.js';
 import { publicKeySealer, sealForAccount, type PublicKeySealer } from './seal_payload.js';
 import type { SealFormat } from './sealing.js';
@@ -83,4 +83,24 @@ function toBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(byte);
   }
   return btoa(binary);
+}
+
+/**
+ * The envelope as a device receives it.
+ *
+ * The symmetric shape is validated on the way out, because it has fields a reader relies on. A
+ * sealed envelope has none of them: it is the relay's own wrapper around bytes only the account can
+ * open, so it passes through unchanged.
+ */
+export function envelopeForClient(text: string): unknown {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('the stored envelope is not JSON');
+  }
+  if (parsed && typeof parsed === 'object' && (parsed as { format?: unknown }).format === 'sealed-v1') {
+    return parsed;
+  }
+  return parseEnvelope(text);
 }

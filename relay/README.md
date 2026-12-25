@@ -6,16 +6,23 @@ stores it with a TTL, and hands it to paired devices.
 ```sh
 npm install
 cp .dev.vars.example .dev.vars    # fill in your own secrets
+npm run build:wasm                # the sealing module, from the Rust crate (needs wasm32 target)
 npm run build                     # tsc
-npm test                          # node --test, real SQLite, 30 tests
+npm test                          # node --test, real SQLite, 98 tests
 npm run db:local                  # apply migrations to the local D1
 npm run dev                       # wrangler dev
 ```
+
+`npm run build:wasm` writes `src/sealing_module.wasm`, which is not committed: the Worker entry
+imports it, and it is built from the same crate the app uses so the two cannot drift. Without it the
+Worker still runs, but an account that has flipped to the sealed format refuses to store messages
+rather than falling back to a format its devices cannot open.
 
 Layout:
 
 ```
 src/index.ts            router and the scheduled cleanup entry point
+src/worker.ts           the Worker entry: loads the sealing module and registers the sealer
 src/routes/             webhooks, pairing, messages, devices, accounts, health
 src/channels/           one parser per provider
 src/store.ts            every SQL statement

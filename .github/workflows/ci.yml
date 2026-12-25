@@ -56,6 +56,12 @@ jobs:
         # `npm ci` installs exactly the lockfile and fails when package.json and the lock drift,
         # so a compromised or newly published transitive version cannot slip into CI.
         run: npm ci
+      - name: Build the sealing module
+        # The Worker entry imports this module, so the bundler needs it. Building it from the same
+        # crate the app uses is what keeps the relay's copy of the envelope format from drifting.
+        run: |
+          rustup target add wasm32-unknown-unknown
+          npm run build:wasm
       - name: Typecheck and build
         run: npm run build
       - name: Unit tests
