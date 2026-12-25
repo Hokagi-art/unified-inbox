@@ -19,13 +19,16 @@ serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
-uuid.workspace = true
+# `uuid`'s v4 support draws from getrandom, and on wasm that path wants wasm-bindgen's generated
+# glue. The relay imports the crypto module directly and does not want glue, so the wasm build takes
+# the id bytes from the same host random source the account keys use and formats them itself.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+uuid = { version = "1", default-features = false, features = ["serde"] }
+getrandom = { version = "0.2", features = ["custom"] }
 
 [features]
 default = []
 reqwest = ["dep:reqwest"]
-
-# Ids are drawn from the OS random source. On wasm32-unknown-unknown that source is the host's, and
-# `uuid` refuses to compile until it is told so. The relay needs these ids, and the relay is wasm.
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-uuid = { version = "1", features = ["rng-getrandom"] }

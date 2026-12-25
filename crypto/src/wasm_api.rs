@@ -29,6 +29,7 @@ use std::cell::RefCell;
 /// matters because the relay imports this module directly rather than through generated glue.
 #[cfg(target_arch = "wasm32")]
 mod host_random {
+    #[link(wasm_import_module = "env")]
     extern "C" {
         /// Fill `len` bytes at `ptr`. Returns 0 on success.
         fn host_random(ptr: *mut u8, len: usize) -> i32;

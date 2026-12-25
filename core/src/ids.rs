@@ -78,24 +78,45 @@ string_id!(
     "Identifier of a paired device, issued by the relay."
 );
 
+/// A fresh version 4 identifier, drawn from the platform's random source.
+///
+/// On a device or a server that is the operating system. On wasm there is no operating system to
+/// ask, so the bytes come from the host through the same random source the account keys use, and
+/// the version and variant bits are set here. That keeps `uuid`'s own v4 support out of the wasm
+/// build, and with it the wasm-bindgen glue the relay would otherwise have to load.
+fn random_uuid() -> uuid::Uuid {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        uuid::Uuid::new_v4()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut bytes = [0u8; 16];
+        getrandom::getrandom(&mut bytes).expect("the host random source failed");
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        uuid::Uuid::from_bytes(bytes)
+    }
+}
+
 impl AccountId {
     /// A fresh random account id, used when an account is added on a device.
     pub fn random() -> Self {
-        Self(uuid::Uuid::new_v4().to_string())
+        Self(random_uuid().to_string())
     }
 }
 
 impl MessageId {
     /// A fresh random local message id.
     pub fn random() -> Self {
-        Self(uuid::Uuid::new_v4().to_string())
+        Self(random_uuid().to_string())
     }
 }
 
 impl DeviceId {
     /// A fresh random device id.
     pub fn random() -> Self {
-        Self(uuid::Uuid::new_v4().to_string())
+        Self(random_uuid().to_string())
     }
 }
 

@@ -10,7 +10,20 @@ if (!path) {
 }
 
 const bytes = readFileSync(path);
-const { instance } = await WebAssembly.instantiate(bytes, {});
+// The module imports one function: the host random source. In a Worker this is
+// crypto.getRandomValues; here it is Node's, filled into the module's own memory.
+let wasmMemory = null;
+const imports = {
+  env: {
+    host_random: (ptr, len) => {
+      const view = new Uint8Array(wasmMemory.buffer, ptr, len);
+      crypto.getRandomValues(view);
+      return 0;
+    },
+  },
+};
+const { instance } = await WebAssembly.instantiate(bytes, imports);
+wasmMemory = instance.exports.memory;
 const wasm = instance.exports;
 
 const memory = () => new Uint8Array(wasm.memory.buffer);
