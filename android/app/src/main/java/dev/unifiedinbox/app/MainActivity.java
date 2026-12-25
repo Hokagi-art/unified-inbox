@@ -4,8 +4,8 @@ import android.app.NativeActivity;
 import android.content.Intent;
 import android.os.Bundle;
 
-import com.journeyapps.barcodescanner.IntentIntegrator;
-import com.journeyapps.barcodescanner.IntentResult;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
 
 /**
  * The activity, so a scan result has somewhere to arrive.
