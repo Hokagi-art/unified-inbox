@@ -33,6 +33,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Make the evidence directory first
+        # So the step that keeps the evidence has somewhere to write even when an earlier step
+        # failed. The first run failed there too, which left nothing to read.
+        run: mkdir -p proof
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -52,8 +56,12 @@ jobs:
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
           test -f "$ANDROID_JAR" && echo "android.jar present"
       - name: Install Rust targets and cargo-ndk
+        # Both targets: the APK is x86_64, and the relay's sealing module is wasm32. Missing the
+        # wasm target is a build that dies in a second with "can't find crate for `core`", which is
+        # how the first run of this job failed.
         run: |
-          rustup target add x86_64-linux-android
+          rustup target add x86_64-linux-android wasm32-unknown-unknown
+          rustup target list --installed
           cargo install cargo-ndk --locked
       - name: Build the relay and its sealing module
         working-directory: relay
@@ -97,8 +105,9 @@ jobs:
       - name: Put the evidence on a scratch branch
         if: always()
         run: |
-          ls -l proof || true
+          mkdir -p proof
           cp proof-relay.log proof/ 2>/dev/null || true
+          ls -l proof
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git checkout --orphan evidence
