@@ -273,6 +273,11 @@ component IconAlert inherits Path {
 // A 44 by 44 touch target with an icon in it, for the top bar.
 component IconButton inherits Rectangle {
     in property <bool> enabled: true;
+    /// What a screen reader says for this button. Empty means the icon is decorative.
+    in property <string> name: "";
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-enabled: root.enabled;
     callback clicked();
     width: 44px;
     height: 44px;
@@ -288,6 +293,8 @@ component IconButton inherits Rectangle {
 // The one filled action on a screen.
 component PrimaryButton inherits Rectangle {
     in property <string> label;
+    accessible-role: button;
+    accessible-label: root.label;
     callback clicked();
     min-height: 48px;
     max-height: 48px;
@@ -1589,6 +1596,8 @@ export component AppWindow inherits Window {
 
                                     Text {
                                         text: row.text;
+                                        accessible-role: text;
+                                        accessible-label: row.text;
                                         color: row.failed
                                             ? Theme.on_error
                                             : (row.outbound ? Theme.on_primary_container : Theme.on_surface);
@@ -1614,6 +1623,8 @@ export component AppWindow inherits Window {
                                     // not the row's.
                                     if root.react-emoji.length > 0 : Text {
                                         text: root.rtl ? "تفاعل +" : "+ react";
+                                        accessible-role: button;
+                                        accessible-label: root.rtl ? "تفاعل مع الرسالة" : "React to this message";
                                         color: Theme.on_surface_variant;
                                         font-size: Theme.font-label;
                                         horizontal-alignment: row.outbound ? right : left;
