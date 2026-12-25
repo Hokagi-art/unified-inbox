@@ -34,6 +34,13 @@ ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 
+# Where the AVD lives, named explicitly rather than discovered. Run 51687643060 lost all thirteen
+# legs at boot because `avdmanager create avd` reported success and wrote the AVD somewhere the
+# emulator does not look, so `emulator -avd leg-api24` answered "Unknown AVD name". Both tools now
+# read the same directory, and the create step says where the AVD landed.
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$ANDROID_AVD_HOME"
+
 mkdir -p smoke
 # Everything below lands in smoke/run.log as well as the job log, so the branch carries the story.
 exec > >(tee smoke/run.log) 2>&1
@@ -126,13 +133,38 @@ echo "using $INSTALLED_IMAGE"
 
 STAGE="avd-create"
 AVD_OUTPUT=$(echo no | avdmanager create avd --force --name "$AVD_NAME" --package "$INSTALLED_IMAGE" \
-  --device "pixel_5" 2>&1) || {
+  --device "pixel_5" --path "$ANDROID_AVD_HOME/$AVD_NAME.avd" 2>&1) || {
   echo "$AVD_OUTPUT" | tail -10
   echo "== device profiles available:"
   avdmanager list device 2>&1 | grep -E '^id:' | head -10 || true
   fail "avd-create" "avdmanager could not create $AVD_NAME"
 }
-ls -l "$HOME/.android/avd" || true
+echo "== avd directory: $ANDROID_AVD_HOME"
+ls -l "$ANDROID_AVD_HOME" || true
+if [ ! -f "$ANDROID_AVD_HOME/$AVD_NAME.ini" ]; then
+  # avdmanager accepted the command but the ini is not where the emulator will look. Say where it
+  # went, and put it where the emulator looks, instead of failing at boot with "Unknown AVD name".
+  echo "the ini is not in $ANDROID_AVD_HOME; looking for it"
+  FOUND_INI=$(find /home /root /usr/local/lib/android -name "$AVD_NAME.ini" -maxdepth 6 2>/dev/null | head -1)
+  if [ -n "$FOUND_INI" ]; then
+    echo "found $FOUND_INI"
+    FOUND_DIR=$(dirname "$FOUND_INI")
+    if [ "$FOUND_DIR" != "$ANDROID_AVD_HOME" ]; then
+      mv "$FOUND_DIR/$AVD_NAME.ini" "$ANDROID_AVD_HOME/" 2>/dev/null || cp "$FOUND_INI" "$ANDROID_AVD_HOME/"
+      if [ -d "$FOUND_DIR/$AVD_NAME.avd" ] && [ ! -d "$ANDROID_AVD_HOME/$AVD_NAME.avd" ]; then
+        mv "$FOUND_DIR/$AVD_NAME.avd" "$ANDROID_AVD_HOME/"
+      fi
+    fi
+  fi
+fi
+if [ ! -f "$ANDROID_AVD_HOME/$AVD_NAME.ini" ]; then
+  echo "== avdmanager list avd:"
+  avdmanager list avd 2>&1 | head -20 || true
+  fail "avd-create" "the AVD $AVD_NAME was created somewhere the emulator does not look"
+fi
+sed -i "s|^path=.*|path=$ANDROID_AVD_HOME/$AVD_NAME.avd|" "$ANDROID_AVD_HOME/$AVD_NAME.ini" 2>/dev/null || true
+echo "== $AVD_NAME.ini:"
+cat "$ANDROID_AVD_HOME/$AVD_NAME.ini" || true
 
 # ---------------------------------------------------------------------------------------------
 # 2. Boot it. The emulator runs in the background with its own log, and the wait loop says how far
