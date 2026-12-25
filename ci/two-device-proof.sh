@@ -150,9 +150,20 @@ if grep -q "cannot read it" proof/stored-row.json 2>/dev/null; then plaintext_ab
 a_no_code=no
 if [ "${CODE_LEN:-1}" = "0" ]; then a_no_code=yes; fi
 
-# A device row for the joining device: it is the row whose label the app sent when it claimed.
+# A second device row on the account. Not by label: the app labels its own device from
+# UNIFIED_INBOX_DEVICE_LABEL or "Android", and a check that greps for a label the app never sends
+# reports no for a fact it did not test. Two distinct device ids is the fact that matters.
 b_joined=no
-if grep -q '"label": "Device B"' proof/stored-row.json 2>/dev/null; then b_joined=yes; fi
+device_rows=$(node -e "
+const d = require('fs').readFileSync('proof/stored-row.json', 'utf8');
+try {
+  const rows = JSON.parse(d).devices ?? [];
+  const ids = new Set(rows.map((row) => row.id));
+  console.log(ids.size);
+} catch { console.log(0); }
+" 2>/dev/null || echo 0)
+if [ "${device_rows:-0}" -ge 2 ]; then b_joined=yes; fi
+echo "device rows on the account: ${device_rows:-0}"
 
 b_showed=no
 if grep -q "probe: showing thread .*text=$SENTENCE" proof/logcat.txt 2>/dev/null; then b_showed=yes; fi
