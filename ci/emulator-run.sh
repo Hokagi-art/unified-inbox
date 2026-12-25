@@ -321,23 +321,36 @@ STAGE="probe-react"
 # The release APK cannot be entered with run-as and does not contain the hook, so the probe swaps in
 # the debug package built for exactly this purpose. Everything the leg asserted above was asserted
 # against the release APK.
-if [ -f apk/unified-inbox-x86_64-debug.apk ]; then
-  adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
-  adb install -r apk/unified-inbox-x86_64-debug.apk >/dev/null 2>&1 || true
-fi
-if adb shell "run-as $PACKAGE sh -c 'echo 1 > files/probe-react'" >/dev/null 2>&1; then
-  adb shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
-  adb shell am start -n "$PACKAGE/$ACTIVITY" >/dev/null 2>&1 || true
-  sleep 5
-  adb exec-out screencap -p > smoke/react-open.png 2>/dev/null || true
-  if [ -s smoke/react-open.png ]; then
-    echo "== react-open.png $(wc -c < smoke/react-open.png) bytes"
-  else
-    echo "== react-open.png was not captured"
-  fi
-  adb shell "run-as $PACKAGE rm -f files/probe-react" >/dev/null 2>&1 || true
+#
+# Every command here is bounded by `timeout`. The first attempt at this left one leg running for
+# half an hour on an install that never returned, and a screenshot is not worth a leg that hangs:
+# the probe reports what happened and the leg's verdict never depends on it.
+PROBE_API=33
+if [ "$API" != "$PROBE_API" ]; then
+  echo "== picker probe runs on api$PROBE_API only, skipping on api$API"
+elif [ ! -f apk/unified-inbox-x86_64-debug.apk ]; then
+  echo "== no debug APK was built, so the picker probe cannot run"
 else
-  echo "== the picker probe could not write its marker: run-as failed, so this build is not debuggable"
+  echo "== installing the debug APK for the picker probe"
+  adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
+  if timeout 180 adb install -r apk/unified-inbox-x86_64-debug.apk 2>&1 | tail -2; then
+    if timeout 60 adb shell "run-as $PACKAGE sh -c 'echo 1 > files/probe-react'" >/dev/null 2>&1; then
+      timeout 30 adb shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
+      timeout 30 adb shell am start -n "$PACKAGE/$ACTIVITY" >/dev/null 2>&1 || true
+      sleep 6
+      adb exec-out screencap -p > smoke/react-open.png 2>/dev/null || true
+      if [ -s smoke/react-open.png ]; then
+        echo "== react-open.png $(wc -c < smoke/react-open.png) bytes"
+      else
+        echo "== react-open.png was not captured"
+      fi
+      timeout 30 adb shell "run-as $PACKAGE rm -f files/probe-react" >/dev/null 2>&1 || true
+    else
+      echo "== the picker probe could not write its marker: run-as failed"
+    fi
+  else
+    echo "== the debug APK did not install"
+  fi
 fi
 
 STAGE="done"
