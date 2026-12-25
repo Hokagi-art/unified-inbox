@@ -1,0 +1,72 @@
+system-images;android-27;google_apis;x86_64 is not available:
+Loading package information...                                                  Loading local repository...                                                     [                                       ] 3% Loading local repository...        [                                       ] 3% Fetch remote repository...         [=                                      ] 3% Fetch remote repository...         [=                                      ] 4% Fetch remote repository...         [=                                      ] 5% Fetch remote repository...         [==                                     ] 5% Fetch remote repository...         [==                                     ] 6% Fetch remote repository...         [==                                     ] 7% Fetch remote repository...         [==                                     ] 7% Computing updates...               [===                                    ] 8% Computing updates...               [===                                    ] 10% Computing updates...                                                                                              Warning: Failed to find package 'system-images;android-27;google_apis;x86_64'
+[===                                    ] 10% Computing updates...              
+using system-images;android-27;default;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:41 leg-api27.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:41 leg-api27.ini
+== leg-api27.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api27.avd
+target=android-27
+== starting emulator for system-images;android-27;default;x86_64
+emulator pid 2876
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+booted in 30s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 8.1.0 (API 27)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+Activity: dev.unifiedinbox.app/.MainActivity
+ThisTime: 253
+TotalTime: 253
+WaitTime: 269
+Complete
+== pid: 2781
+== resumed:
+    mResumedActivity: ActivityRecord{f3f143 u0 dev.unifiedinbox.app/.MainActivity t5}
+== crash buffer: clean
+== screen.png 233459 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 2429 bytes
+== logcat lines: 327
+12-25 19:42:29.159  2711  2711 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:42:29.195  2711  2711 D AndroidRuntime: Calling main entry com.android.commands.wm.Wm
+12-25 19:42:29.196  2711  2711 D AndroidRuntime: Shutting down VM
+12-25 19:42:29.287  2721  2721 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:42:29.323  2721  2721 D AndroidRuntime: Calling main entry com.android.commands.wm.Wm
+12-25 19:42:29.324  2721  2721 D AndroidRuntime: Shutting down VM
+12-25 19:42:30.005  1573  1632 I PackageManager.DexOptimizer: Running dexopt (dexoptNeeded=1) on: /data/app/dev.unifiedinbox.app-4WzYKioHx9FSJ7y3btJbNg==/base.apk pkg=dev.unifiedinbox.app isa=x86_64 dexoptFlags=boot_complete,public target-filter=quicken oatDir=/data/app/dev.unifiedinbox.app-4WzYKioHx9FSJ7y3btJbNg==/oat sharedLibraries=PCL[]
+12-25 19:42:30.012  2761  2761 I dex2oat : /system/bin/dex2oat --input-vdex-fd=-1 --output-vdex-fd=10 --compiler-filter=quicken --classpath-dir=/data/app/dev.unifiedinbox.app-4WzYKioHx9FSJ7y3btJbNg== --class-loader-context=PCL[]
+12-25 19:42:30.123  1573  1921 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.svox.pico/.VoiceDataInstallerReceiver
+12-25 19:42:30.137  1854  1854 D ImsResolver: maybeAddedImsService, packageName: dev.unifiedinbox.app
+12-25 19:42:30.152  1573  1921 I ActivityManager: START u0 {flg=0x10000000 cmp=dev.unifiedinbox.app/.MainActivity} from uid 2000
+12-25 19:42:30.166  1573  1765 I ActivityManager: Start proc 2781:dev.unifiedinbox.app/u0a59 for activity dev.unifiedinbox.app/.MainActivity
+12-25 19:42:30.190  1573  1765 D VoldConnector: SND -> {34 volume mkdirs /storage/emulated/0/Android/obb/dev.unifiedinbox.app/}
+12-25 19:42:30.191  1573  1765 D VoldConnector: SND -> {35 volume mkdirs /storage/emulated/0/Android/data/dev.unifiedinbox.app/files/}
+12-25 19:42:30.206  2781  2800 I zygote64: Rejecting re-init on previously-failed class java.lang.Class<dev.slint.android.SlintAndroidJavaHelper$1>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/WindowInsetsAnimation$Callback;
+12-25 19:42:30.206  2781  2800 I zygote64: Rejecting re-init on previously-failed class java.lang.Class<dev.slint.android.SlintAndroidJavaHelper$1>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/WindowInsetsAnimation$Callback;
+12-25 19:42:30.328  2207  2414 D EGL_emulation: eglMakeCurrent: 0x7e182683d720: ver 3 0 (tinfo 0x7e182680d800)
+12-25 19:42:30.372  1742  2039 D EGL_emulation: eglMakeCurrent: 0x7e182683ebc0: ver 3 0 (tinfo 0x7e182680d9a0)
+12-25 19:42:30.418  2781  2800 D EGL_emulation: eglCreateContext: 0x7e182683f160: maj 3 min 0 rcv 3
+12-25 19:42:30.420  1573  1619 I ActivityManager: Displayed dev.unifiedinbox.app/.MainActivity: +253ms
+12-25 19:42:30.445  1742  2039 D EGL_emulation: eglMakeCurrent: 0x7e182683ebc0: ver 3 0 (tinfo 0x7e182680d9a0)
+12-25 19:42:30.449  2781  2800 D EGL_emulation: eglMakeCurrent: 0x7e182683f160: ver 3 0 (tinfo 0x7e1826861e20)
+12-25 19:42:30.463  1742  2039 D EGL_emulation: eglMakeCurrent: 0x7e182683ebc0: ver 3 0 (tinfo 0x7e182680d9a0)
+12-25 19:42:35.018  1742  2039 D EGL_emulation: eglMakeCurrent: 0x7e182683ebc0: ver 3 0 (tinfo 0x7e182680d9a0)
+12-25 19:42:58.852  2849  2849 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:42:59.002  2849  2849 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:00.014  2849  2849 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 2781
+12-25 19:42:30.308  2781  2799 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:42:30.308  2781  2799 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+== picker probe runs on api33 only, skipping on api27
+RESULT {"leg": "api27", "api": 27, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api27 finished: PASS (stage done) exit 0

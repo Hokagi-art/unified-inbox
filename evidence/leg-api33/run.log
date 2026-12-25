@@ -1,0 +1,97 @@
+using system-images;android-33;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:42 leg-api33.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:42 leg-api33.ini
+== leg-api33.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api33.avd
+target=android-33
+== starting emulator for system-images;android-33;google_apis;x86_64
+emulator pid 2991
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+  waiting: adb state='device' sys.boot_completed='none' elapsed 30s
+booted in 60s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 13 (API 33)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 1648
+WaitTime: 1662
+Complete
+== pid: 4204
+== resumed:
+    topResumedActivity=ActivityRecord{be0884c u0 dev.unifiedinbox.app/.MainActivity} t9}
+== crash buffer: clean
+== screen.png 239654 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 1743 bytes
+== logcat lines: 12342
+12-25 19:43:38.761  2751  2909 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:38.850  2751  3041 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:43.215  4729  4729 I HibernationPolicy: ed_rro_vendor__=Thu Jan 01 00:00:00 UTC 1970, com.android.internal.systemui.navbar.twobutton=Thu Jan 01 00:00:00 UTC 1970, com.google.android.as=Fri Dec 25 19:43:03 UTC 2026, com.google.android.gm=Fri Dec 25 19:43:33 UTC 2026, dev.unifiedinbox.app=Fri Dec 25 19:43:22 UTC 2026, com.android.internal.systemui.navbar.gestural_extra_wide_back=Thu Jan 01 00:00:00 UTC 1970, com.google.android.permissioncontroller=Fri Dec 25 19:43:35 UTC 2026, com.android.systemui.emulation.pixel_3=Thu Jan 01 00:00:00 UTC 1970, com.android.systemui.emulation.pixel_4=Thu Jan 01 00:00:00 UTC 1970, com.android.systemui.emulation.pixel_5=Thu Jan 01 00:00:00 UTC 1970, com.android.systemui.emulation.pixel_6=Thu Jan 01 00:00:00 UTC 1970, com.android.systemui.emulation.pixel_7=Thu Jan 01 00:00:00 UTC 1970, com.google.android.setupwizard=Fri Dec 25 19:42:53 UTC 2026, com.android.emulator.radio.config=Thu Jan 01 00:00:00 UTC 1970, com.google.android.bluetooth=Fri Dec 25 19:42:46 UTC 2026, com.android.providers.settings=Thu Jan 01 00:00:00 UTC 1970, com.android.sharedstoragebackup=Thu Jan 01 00:00:00 UTC 1970, com.android.nfc.auto_generated_rro_product__=Thu Jan 01 00:00:00 UTC 1970, com.android.printspooler=Fri Dec 25 19:42:56 UTC 2026, com.android.emergency.auto_generated_rro_product__=Thu Jan 01 00:00:00 UTC 1970, com.google.android.connectivity.resources.goldfish.overlay=Thu Jan 01 00:00:00 UTC 1970, com.android.dreams.basic=Thu Jan 01 00:00:00 UTC 1970, com.google.android.networkstack.tethering.emulator=Thu Jan 01 00:00:00 UTC 1970, com.android.providers.settings.auto_generated_rro_product__=Thu Jan 01 00:00:00 UTC 1970, com.google.android.as.oss=Fri Dec 25 19:43:03 UTC 2026, com.android.se=Fri Dec 25 19:42:46 UTC 2026, com.android.inputdevices=Thu Jan 01 00:00:00 UTC 1970, com.android.traceur.auto_generated_rro_product__=Thu Jan 01 00:00:00 UTC 1970, com.google.android.apps.wellbeing=Fri Dec 25 19:43:36 UTC 2026, com.google.android.dialer=Fri Dec 25 19:43:21 UTC 2026, com.android.bips=Thu Jan 01 00:00:00 UTC 1970, com.android.internal.emulation.pixel_3=Thu Jan 01 00:00:00 UTC 1970, com.android.internal.emulation.pixel_4=Thu Jan 01 00:00:00 UTC 1970, com.android.internal.emulation.pixel_5=Thu Jan 01 00:00:00 UTC 1970, com.android.internal.emulation.pixel_6=Thu Jan 01 00:00:00 UTC 1970, com.android.internal.emulation.pixel_7=Thu Jan 01 00:00:00 UTC 1970, com.google.android.captiveportallogin=Thu Jan 01 00:00:00 UTC 1970, com.android.musicfx=Thu Jan 01 00:00:00 UTC 1970, com.google.android.apps.docs=Fri Dec 25 19:43:15 UTC 2026, com.google.android.modulemetadata=Thu Jan 01 00:00:00 UTC 1970, com.android.internal.display.cutout.emulation.emu01=Thu Jan 01 00:00:00 UTC 1970, com.google.android.markup=Thu Jan 01 00:00:00 UTC 1970, com.android.providers.settings.auto_generated_rro_vendor__=Thu Jan 01 00:00:00 UTC 1970, com.android.cellbroadcastreceiver=Fri Dec 25 19:42:48 UTC 2026, com.google.android.webview=Fri Dec 25 19:43:03 UTC 2026, com.google.android.networkstack=Fri Dec 25 19:42:46 UTC 2026, com.google.android.contacts=Fri Dec 25 19:42:58 UTC 2026, com.android.server.telecom=Fri Dec 25 19:42:45 UTC 2026, com.android.keychain=Fri Dec 25 19:42:55 UTC 2026, com.android.server.telecom.auto_generated_rro_product__=Thu Jan 01 00:00:00 UTC 1970, com.google.android.overlay.googleconfig=Thu Jan 01 00:00:00 UTC 1970, com.android.chrome=Fri Dec 25 19:43:01 UTC 2026, com.android.bips.auto_generated_rro_product__=Thu Jan 01 00:00:00 UTC 1970, com.google.android.packageinstaller=Thu Jan 01 00:00:00 UTC 1970, com.google.android.apps.customization.pixel=Thu Jan 01 00:00:00 UTC 1970, com.google.android.gms=Fri Dec 25 19:43:36 UTC 2026, com.google.android.gsf=Fri Dec 25 19:43:15 UTC 2026, com.google.android.ims=Fri Dec 25 19:43:15 UTC 2026, com.google.android.tag=Thu Jan 01 00:00:00 UTC 1970, com.google.android.tts=Thu Jan 01 00:00:00 UTC 1970, com.google.android.overlay.permissioncontroller=Thu Jan 01 00:00:00 UTC 1970, com.android.calllogbackup=Thu Jan 01 00:00:00 UTC 1970, com.google.andr
+12-25 19:43:44.049  1242  5023 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_vulkan_queue_submit_with_commands ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_multi_configs ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:44.052  1242  5023 D EGL_emulation: eglCreateContext: 0x7823fe4ca210: maj 3 min 0 rcv 3
+12-25 19:43:44.053  1242  5023 D EGL_emulation: eglMakeCurrent: 0x7823fe4ca210: ver 3 0 (tinfo 0x78261882f100) (first time)
+12-25 19:43:44.332  2559  3379 D EGL_emulation: eglCreateContext: 0x7823fe4c90d0: maj 3 min 0 rcv 3
+12-25 19:43:44.856   753   799 D EGL_emulation: app_time_stats: avg=9717.39ms min=9717.39ms max=9717.39ms count=1
+12-25 19:43:45.519  2559  3379 D EGL_emulation: eglCreateContext: 0x7823fe4cead0: maj 3 min 0 rcv 3
+12-25 19:43:45.567  2751  3041 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:45.571  2751  3042 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:45.753  2751  3042 I BugleBackup: Registering preference change listener for "buglesub_-1".
+12-25 19:43:47.636  4328  4328 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:48.036  5197  5197 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:48.091  2751  3044 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:48.102  2751  2909 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:48.174   753   799 D EGL_emulation: app_time_stats: avg=1658.78ms min=807.45ms max=2510.11ms count=2
+12-25 19:43:48.355  5222  5222 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:48.679  5250  5250 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:48.804  5274  5274 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:48.887  5292  5292 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:49.086  5310  5310 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:49.267  5330  5330 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:49.550  5352  5352 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:49.815  5373  5373 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:49.880  5368  5389 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_vulkan_queue_submit_with_commands ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_multi_configs ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:50.156  5393  5393 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:50.426  5416  5416 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:50.506  5434  5438 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_vulkan_queue_submit_with_commands ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_multi_configs ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:50.604  5437  5437 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:50.833  5461  5461 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:50.852  5461  5461 I AndroidRuntime: Using default boot image
+12-25 19:43:50.852  5461  5461 I AndroidRuntime: Leaving lock profiling enabled
+12-25 19:43:50.872  5457  5457 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:50.972  5478  5478 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:51.101  5461  5461 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:51.219  5496  5496 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:51.424  5526  5526 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:51.525  5544  5544 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 19:43:52.365  5461  5461 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 4204
+12-25 19:43:23.892  4204  4253 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+12-25 19:43:35.386  1088  1620 V WifiManager: registerSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@fc35fdb, executor=android.os.HandlerExecutor@bc6ba78
+12-25 19:43:35.389  1088  1088 V WifiManager: unregisterSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@fc35fdb
+12-25 19:43:36.637  4866  4866 I marvin.talkback: Using CollectorTypeCC GC.
+12-25 19:43:36.637  4866  4866 W marvin.talkback: Unexpected CPU variant for x86: x86_64.
+12-25 19:43:36.637  4866  4866 W marvin.talkback: Known variants: atom, sandybridge, silvermont, kabylake, default
+12-25 19:43:36.755  4866  4866 V GraphicsEnvironment: ANGLE GameManagerService for com.google.android.marvin.talkback: false
+12-25 19:43:47.439  1477  1550 I AbstractSyncResultCallback: AbstractSyncResultCallback.onFailure():36 onFailure(): delight.sync cancelled; expected if new request supersedes pending one.
+12-25 19:43:56.156  1011  1011 W OnBackInvokedCallback: OnBackInvokedCallback is not enabled for the application.
+12-25 19:43:56.156  1011  1011 W OnBackInvokedCallback: Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+== installing the debug APK for the picker probe
+Performing Streamed Install
+Success
+== starting with --es test_action open_picker
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity (has extras) }
+== react-open.png 179450 bytes
+12-25 19:44:09.033  6195  6219 I RustStdoutStderr: probe: intent test_action=open_picker
+RESULT {"leg": "api33", "api": 33, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api33 finished: PASS (stage done) exit 0

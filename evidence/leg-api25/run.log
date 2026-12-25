@@ -1,0 +1,69 @@
+using system-images;android-25;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:42 leg-api25.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:42 leg-api25.ini
+== leg-api25.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api25.avd
+target=android-25
+== starting emulator for system-images;android-25;google_apis;x86_64
+emulator pid 2516
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+  waiting: adb state='device' sys.boot_completed='none' elapsed 30s
+booted in 60s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 7.1.1 (API 25)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+Activity: dev.unifiedinbox.app/.MainActivity
+ThisTime: 408
+TotalTime: 408
+WaitTime: 433
+Complete
+== pid: 4440
+== resumed:
+    mResumedActivity: ActivityRecord{9a0bd8b u0 dev.unifiedinbox.app/.MainActivity t6}
+== crash buffer: clean
+== screen.png 229019 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 2429 bytes
+== logcat lines: 275
+12-25 19:43:07.103  4403  4403 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:07.104  4403  4403 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:07.118  2182  4417 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-25 19:43:07.129  1808  4420 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-25 19:43:07.130  1808  4420 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-25 19:43:07.143  2182  4411 I FontLog : Package dev.unifiedinbox.app has no metadata [CONTEXT service_id=132 ]
+12-25 19:43:07.178  2182  4417 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://rqu8LVU8RKztn9NBKoLWRNedwD_cSruXevbUa6U1GDs8Vud1TxUgpnFCYrixwNWcK5O1msnHIspa_0Li0tkGlw==@dev.unifiedinbox.app/ was not found. Marking affiliation data as stale...
+12-25 19:43:07.210  2411  4413 I UpdateIcingCorporaServi: Updating corpora: APPS=dev.unifiedinbox.app, CONTACTS=MAYBE
+12-25 19:43:07.213  4403  4403 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-25 19:43:07.219  1585  1604 I ActivityManager: START u0 {flg=0x10000000 cmp=dev.unifiedinbox.app/.MainActivity} from uid 2000 on display 0
+12-25 19:43:07.238  1585  2264 I ActivityManager: Start proc 4440:dev.unifiedinbox.app/u0a84 for activity dev.unifiedinbox.app/.MainActivity
+12-25 19:43:07.318  1585  2372 D VoldConnector: SND -> {35 volume mkdirs /storage/emulated/0/Android/obb/dev.unifiedinbox.app/}
+12-25 19:43:07.338  1585  2012 D VoldConnector: SND -> {36 volume mkdirs /storage/emulated/0/Android/data/dev.unifiedinbox.app/files/}
+12-25 19:43:07.366  2451  2505 D EGL_emulation: eglMakeCurrent: 0x7a0dd9867480: ver 3 0 (tinfo 0x7a0dd98fbb40)
+12-25 19:43:07.378  4457  4457 I dex2oat : /system/bin/dex2oat --dex-file=/data/user/0/dev.unifiedinbox.app/code_cache/i_slint_backend_android_activity.dex --oat-fd=44 --oat-location=/data/user/0/dev.unifiedinbox.app/code_cache/oats/i_slint_backend_android_activity.dex --compiler-filter=speed
+12-25 19:43:07.400  2411  2649 D EGL_emulation: eglMakeCurrent: 0xeea07e80: ver 3 0 (tinfo 0xcb7bdd50)
+12-25 19:43:07.626  4440  4456 E libEGL  : validate_display:99 error 3008 (EGL_BAD_DISPLAY)
+12-25 19:43:07.635  1585  1638 I ActivityManager: Displayed dev.unifiedinbox.app/.MainActivity: +408ms
+12-25 19:43:07.650  4403  4403 D AndroidRuntime: Shutting down VM
+12-25 19:43:07.690  4440  4456 D EGL_emulation: eglCreateContext: 0x7a0dde044ae0: maj 3 min 0 rcv 3
+12-25 19:43:07.706  4440  4456 D EGL_emulation: eglMakeCurrent: 0x7a0dde044ae0: ver 3 0 (tinfo 0x7a0dde121420)
+12-25 19:43:07.926  1855  2056 D EGL_emulation: eglMakeCurrent: 0x7a0dde0620a0: ver 3 0 (tinfo 0x7a0dde00c4c0)
+12-25 19:43:33.094  4551  4551 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:33.095  4551  4551 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:33.263  4551  4551 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:34.313  4551  4551 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 4440
+12-25 19:43:07.586  4440  4455 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:43:07.586  4440  4455 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+== picker probe runs on api33 only, skipping on api25
+RESULT {"leg": "api25", "api": 25, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api25 finished: PASS (stage done) exit 0

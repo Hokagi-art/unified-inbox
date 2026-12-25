@@ -1,0 +1,90 @@
+using system-images;android-34;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:41 leg-api34.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:41 leg-api34.ini
+== leg-api34.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api34.avd
+target=android-34
+== starting emulator for system-images;android-34;google_apis;x86_64
+emulator pid 2766
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+  waiting: adb state='device' sys.boot_completed='none' elapsed 30s
+booted in 60s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 14 (API 34)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 1214
+WaitTime: 1313
+Complete
+== pid: 4537
+== resumed:
+    topResumedActivity=ActivityRecord{13164a6 u0 dev.unifiedinbox.app/.MainActivity t8}
+== crash buffer: clean
+== screen.png 239259 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 2443 bytes
+== logcat lines: 16469
+12-25 19:43:09.603   820   897 D EGL_emulation: app_time_stats: avg=2219.02ms min=50.70ms max=4387.34ms count=2
+12-25 19:43:11.016  4208  4270 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:11.037  4208  4291 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:11.041  4208  4291 I BugleBackup: Registering preference change listener for "buglesub_1".
+12-25 19:43:11.268  4208  4270 I Bugle   : BugleStartup: Registering SIM change receiver...
+12-25 19:43:11.269  4208  4270 I Bugle   : BugleStartup: Updating app config...
+12-25 19:43:11.290  4208  4270 I Bugle   : BugleStartup: Done with SIM change receiver & app config.
+12-25 19:43:11.290  4208  4270 I Bugle   : BugleStartup: Handling shared prefs upgrade & Load MMS Configuration...
+12-25 19:43:11.332  4700  4700 D nativeloader: InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libbinder_ndk.so:libc.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libselinux.so:libsync.so:libvndksupport.so:libvulkan.so
+12-25 19:43:11.551  4208  4312 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:11.551  4208  4746 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:11.560  4208  4698 I Bugle   : BugleStartup: Initializing RCS availability...
+12-25 19:43:11.564  4208  4698 I Bugle   : BugleStartup: Done with RCS availability.
+12-25 19:43:11.564  4208  4698 I Bugle   : BugleStartup: Done initializing with enabled individual init failures.
+12-25 19:43:12.173  4208  4271 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:12.179  4208  4699 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:12.251  4208  4746 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:12.253  4208  4699 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:13.919  4208  4746 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:13.921  4208  4747 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:13.942  4208  4747 I BugleBackup: Registering preference change listener for "buglesub_-1".
+12-25 19:43:17.550  4208  4698 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:17.589  4208  4748 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:17.593  4208  4746 W BugleAction: Null config in BugleSharedPrefs
+12-25 19:43:19.088  5000  5000 D nativeloader: InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libbinder_ndk.so:libc.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libselinux.so:libsync.so:libvndksupport.so:libvulkan.so
+12-25 19:43:20.399   820   897 D EGL_emulation: app_time_stats: avg=10795.93ms min=10795.93ms max=10795.93ms count=1
+12-25 19:43:21.191  5102  5102 D nativeloader: InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libbinder_ndk.so:libc.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libselinux.so:libsync.so:libvndksupport.so:libvulkan.so
+12-25 19:43:21.994  5183  5183 D nativeloader: InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libbinder_ndk.so:libc.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libselinux.so:libsync.so:libvndksupport.so:libvulkan.so
+12-25 19:43:23.441  5183  5253 D libEGL  : loaded /vendor/lib64/egl/libEGL_emulation.so
+12-25 19:43:23.442  5183  5253 D libEGL  : loaded /vendor/lib64/egl/libGLESv1_CM_emulation.so
+12-25 19:43:23.443  5183  5253 D libEGL  : loaded /vendor/lib64/egl/libGLESv2_emulation.so
+12-25 19:43:29.467   820   897 D EGL_emulation: app_time_stats: avg=9067.80ms min=9067.80ms max=9067.80ms count=1
+12-25 19:43:30.211  5441  5441 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:30.217  5441  5441 I AndroidRuntime: Using default boot image
+12-25 19:43:30.217  5441  5441 I AndroidRuntime: Leaving lock profiling enabled
+12-25 19:43:30.308  5441  5441 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-25 19:43:30.362  5441  5441 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:31.414  5441  5441 D AndroidRuntime: Shutting down VM
+12-25 19:43:32.260  4208  4699 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:32.280  4208  4745 W BugleAction: Null config in BugleSharedPrefs
+== screen 1080x2340
+== after back: pid 4537
+12-25 19:43:03.999  4537  4565 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:43:03.999  4537  4565 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+12-25 19:43:04.090  4537  4573 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:43:04.090  4537  4573 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+12-25 19:43:18.401  1029  1062 V WifiManager: registerSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@34721fe, executor=android.os.HandlerExecutor@c5748c5
+12-25 19:43:18.415  1029  1029 V WifiManager: unregisterSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@34721fe
+12-25 19:43:19.101  1029  4082 V WifiManager: registerSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@90c0b16, executor=android.os.HandlerExecutor@c5748c5
+12-25 19:43:19.102  1029  1029 V WifiManager: unregisterSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@90c0b16
+12-25 19:43:19.496  1497  1567 I AbstractSyncResultCallback: AbstractSyncResultCallback.onFailure():36 onFailure(): delight.sync cancelled; expected if new request supersedes pending one.
+== picker probe runs on api33 only, skipping on api34
+RESULT {"leg": "api34", "api": 34, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api34 finished: PASS (stage done) exit 0

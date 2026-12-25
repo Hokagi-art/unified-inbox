@@ -1,0 +1,68 @@
+using system-images;android-26;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:41 leg-api26.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:41 leg-api26.ini
+== leg-api26.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api26.avd
+target=android-26
+== starting emulator for system-images;android-26;google_apis;x86_64
+emulator pid 2717
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+booted in 30s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 8.0.0 (API 26)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+Activity: dev.unifiedinbox.app/.MainActivity
+ThisTime: 249
+TotalTime: 249
+WaitTime: 266
+Complete
+== pid: 4358
+== resumed:
+    mResumedActivity: ActivityRecord{d14a603 u0 dev.unifiedinbox.app/.MainActivity t6}
+== crash buffer: clean
+== screen.png 231870 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 2429 bytes
+== logcat lines: 1814
+12-25 19:42:35.453  1620  4334 I ActivityManager: START u0 {flg=0x10000000 cmp=dev.unifiedinbox.app/.MainActivity} from uid 2000
+12-25 19:42:35.472  1620  3931 I ActivityManager: Start proc 4358:dev.unifiedinbox.app/u0a77 for activity dev.unifiedinbox.app/.MainActivity
+12-25 19:42:35.509  1620  3525 D VoldConnector: SND -> {39 volume mkdirs /storage/emulated/0/Android/obb/dev.unifiedinbox.app/}
+12-25 19:42:35.518  1620  3525 D VoldConnector: SND -> {40 volume mkdirs /storage/emulated/0/Android/data/dev.unifiedinbox.app/files/}
+12-25 19:42:35.536  4358  4377 I zygote64: Rejecting re-init on previously-failed class java.lang.Class<dev.slint.android.SlintAndroidJavaHelper$1>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/WindowInsetsAnimation$Callback;
+12-25 19:42:35.536  4358  4377 I zygote64: Rejecting re-init on previously-failed class java.lang.Class<dev.slint.android.SlintAndroidJavaHelper$1>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/WindowInsetsAnimation$Callback;
+12-25 19:42:35.579  2531  2682 D EGL_emulation: eglMakeCurrent: 0x773a3d1edd40: ver 3 0 (tinfo 0x773a3cd31620)
+12-25 19:42:35.579  2567  2838 D EGL_emulation: eglMakeCurrent: 0xcb171540: ver 3 0 (tinfo 0xcb951120)
+12-25 19:42:35.704  4358  4377 D EGL_emulation: eglCreateContext: 0x773a4afa8540: maj 3 min 0 rcv 3
+12-25 19:42:35.718  1620  1655 I ActivityManager: Displayed dev.unifiedinbox.app/.MainActivity: +249ms
+12-25 19:42:35.761  4358  4377 D EGL_emulation: eglMakeCurrent: 0x773a4afa8540: ver 3 0 (tinfo 0x773a3cd4be00)
+12-25 19:42:35.788  1793  2118 D EGL_emulation: eglMakeCurrent: 0x773a4123cd20: ver 3 0 (tinfo 0x773a4120d9c0)
+12-25 19:42:36.258  1764  4386 I OpenGLRenderer: Initialized EGL, version 1.4
+12-25 19:42:36.260  1764  4386 D EGL_emulation: eglCreateContext: 0x773a3d1ec4e0: maj 3 min 0 rcv 3
+12-25 19:42:36.344  1764  4386 D EGL_emulation: eglMakeCurrent: 0x773a3d1ec4e0: ver 3 0 (tinfo 0x773a34a72920)
+12-25 19:42:39.785  2151  3092 I CheckinCompat: Done disabling old GoogleServicesFramework version [CONTEXT service_id=130 ]
+12-25 19:42:40.311  1620  4220 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-25 19:42:40.311  1620  1645 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-25 19:42:40.311  1620  1645 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-25 19:42:40.311  1620  1645 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-25 19:42:42.822  3485  3566 D EGL_emulation: eglCreateContext: 0x773a4123e760: maj 3 min 0 rcv 3
+12-25 19:42:42.823  3485  3566 D EGL_emulation: eglMakeCurrent: 0x773a4123e760: ver 3 0 (tinfo 0x773a4125ee80)
+12-25 19:43:00.013  1793  2118 D EGL_emulation: eglMakeCurrent: 0x773a4123cd20: ver 3 0 (tinfo 0x773a4120d9c0)
+12-25 19:43:01.254  4800  4800 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:01.453  4800  4800 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:02.476  4800  4800 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 4358
+12-25 19:42:35.645  4358  4376 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:42:35.645  4358  4376 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+== picker probe runs on api33 only, skipping on api26
+RESULT {"leg": "api26", "api": 26, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api26 finished: PASS (stage done) exit 0

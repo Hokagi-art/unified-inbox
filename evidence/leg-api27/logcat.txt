@@ -1,0 +1,327 @@
+--------- beginning of main
+12-25 19:42:29.159  2711  2711 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:42:29.185  2711  2711 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:42:29.187  2711  2711 I app_process: The ClassLoaderContext is a special shared library.
+12-25 19:42:29.195  2711  2711 D AndroidRuntime: Calling main entry com.android.commands.wm.Wm
+12-25 19:42:29.196  2711  2711 D AndroidRuntime: Shutting down VM
+12-25 19:42:29.287  2721  2721 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:42:29.314  2721  2721 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:42:29.314  2721  2721 I app_process: The ClassLoaderContext is a special shared library.
+12-25 19:42:29.323  2721  2721 D AndroidRuntime: Calling main entry com.android.commands.wm.Wm
+12-25 19:42:29.324  2721  2721 D AndroidRuntime: Shutting down VM
+12-25 19:42:29.980  2744  2744 W zygote64: Unexpected CPU variant for X86 using defaults: x86_64
+--------- beginning of system
+12-25 19:42:29.985  1573  1632 I ActivityManager: Start proc 2744:com.android.defcontainer/u0a8 for service com.android.defcontainer/.DefaultContainerService
+12-25 19:42:29.986  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:29.986  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:29.992  2744  2744 I zygote64: The ClassLoaderContext is a special shared library.
+12-25 19:42:30.005  1573  1632 I PackageManager.DexOptimizer: Running dexopt (dexoptNeeded=1) on: /data/app/dev.unifiedinbox.app-4WzYKioHx9FSJ7y3btJbNg==/base.apk pkg=dev.unifiedinbox.app isa=x86_64 dexoptFlags=boot_complete,public target-filter=quicken oatDir=/data/app/dev.unifiedinbox.app-4WzYKioHx9FSJ7y3btJbNg==/oat sharedLibraries=PCL[]
+12-25 19:42:30.012  2761  2761 W dex2oat : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:42:30.012  2761  2761 I dex2oat : /system/bin/dex2oat --input-vdex-fd=-1 --output-vdex-fd=10 --compiler-filter=quicken --classpath-dir=/data/app/dev.unifiedinbox.app-4WzYKioHx9FSJ7y3btJbNg== --class-loader-context=PCL[]
+12-25 19:42:30.085  2761  2761 I dex2oat : dex2oat took 72.890ms (67.842ms cpu) (threads: 2) arena alloc=167KB (171992B) java alloc=376KB (385136B) native alloc=1198KB (1227416B) free=2MB (2966888B)
+12-25 19:42:30.109  1492  2143 D installd: Applied hard quotas for 10059
+12-25 19:42:30.109  1573  1632 D PackageManager: Ephemeral installer not found with new action; try old one
+12-25 19:42:30.109  1573  1632 D PackageManager: Clear ephemeral installer activity
+12-25 19:42:30.110  1573  1573 I GnssLocationProvider: WakeLock acquired by sendMessage(SET_REQUEST, 0, com.android.server.location.GnssLocationProvider$GpsRequest@7f394bf)
+12-25 19:42:30.110  1573  1606 I GnssLocationProvider: WakeLock released by handleMessage(SET_REQUEST, 0, com.android.server.location.GnssLocationProvider$GpsRequest@7f394bf)
+12-25 19:42:30.111  1492  2143 E         : Couldn't opendir /data/app/vmdl1850666649.tmp: No such file or directory
+12-25 19:42:30.111  1492  2143 E installd: Failed to delete /data/app/vmdl1850666649.tmp: No such file or directory
+12-25 19:42:30.117  1573  1689 I InputReader: Reconfiguring input devices.  changes=0x00000010
+12-25 19:42:30.123  1573  1921 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.svox.pico/.VoiceDataInstallerReceiver
+12-25 19:42:30.126  1573  1573 I Telecom : DefaultDialerCache: Refreshing default dialer for user 0: now com.android.dialer: DDC.oR@AFw
+12-25 19:42:30.135  1854  1854 D CarrierSvcBindHelper: No carrier app for: 0
+12-25 19:42:30.137  1854  1854 D ImsResolver: maybeAddedImsService, packageName: dev.unifiedinbox.app
+12-25 19:42:30.138  1854  1854 D CarrierConfigLoader: mHandler: 9 phoneId: 0
+12-25 19:42:30.152  1573  1921 I ActivityManager: START u0 {flg=0x10000000 cmp=dev.unifiedinbox.app/.MainActivity} from uid 2000
+12-25 19:42:30.155  1573  1672 W System  : ClassLoader referenced unknown path: 
+12-25 19:42:30.155  1573  1606 D AutofillManagerServiceImpl: Reset component for user 0
+12-25 19:42:30.155  1573  1606 D AutofillManagerServiceImpl: Reset component for user 0
+12-25 19:42:30.155  1573  1606 W VoiceInteractionManagerService: no available voice recognition services found for user 0
+12-25 19:42:30.155  1573  1610 D AutofillUI: destroySaveUiUiThread(): already destroyed
+12-25 19:42:30.163  2781  2781 W zygote64: Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:42:30.166  1573  1765 I ActivityManager: Start proc 2781:dev.unifiedinbox.app/u0a59 for activity dev.unifiedinbox.app/.MainActivity
+12-25 19:42:30.170  1573  1765 D AutofillManagerServiceImpl: Reset component for user 0
+12-25 19:42:30.190  1573  1765 D VoldConnector: SND -> {34 volume mkdirs /storage/emulated/0/Android/obb/dev.unifiedinbox.app/}
+12-25 19:42:30.190  1573  1694 D VoldConnector: RCV <- {200 34 Command succeeded}
+12-25 19:42:30.191  1573  1765 D VoldConnector: SND -> {35 volume mkdirs /storage/emulated/0/Android/data/dev.unifiedinbox.app/files/}
+12-25 19:42:30.192  1573  1694 D VoldConnector: RCV <- {200 35 Command succeeded}
+12-25 19:42:30.194  2781  2781 I android-activity: Creating: Activity = 0x1e66, saved state size = 0
+12-25 19:42:30.197  1391  1391 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:42:30.201  1404  2095 D         : HostConnection::get() New Host Connection established 0x7fcc48b1c1c0, tid 2095
+12-25 19:42:30.206  2781  2800 I zygote64: Rejecting re-init on previously-failed class java.lang.Class<dev.slint.android.SlintAndroidJavaHelper$1>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/WindowInsetsAnimation$Callback;
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.defineClassNative(java.lang.String, java.lang.ClassLoader, java.lang.Object, dalvik.system.DexFile) (DexFile.java:-2)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.defineClass(java.lang.String, java.lang.ClassLoader, java.lang.Object, dalvik.system.DexFile, java.util.List) (DexFile.java:282)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.loadClassBinaryName(java.lang.String, java.lang.ClassLoader, java.util.List) (DexFile.java:275)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexPathList$Element.findClass(java.lang.String, java.lang.ClassLoader, java.util.List) (DexPathList.java:677)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexPathList.findClass(java.lang.String, java.util.List) (DexPathList.java:466)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:123)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+12-25 19:42:30.206  2781  2800 I zygote64: Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.WindowInsetsAnimation$Callback" on path: DexPathList[[dex file "InMemoryDexFile[cookie=[0, 138642190483616]]"],nativeLibraryDirectories=[/system/lib64, /vendor/lib64]]
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:125)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.defineClassNative(java.lang.String, java.lang.ClassLoader, java.lang.Object, dalvik.system.DexFile) (DexFile.java:-2)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.defineClass(java.lang.String, java.lang.ClassLoader, java.lang.Object, dalvik.system.DexFile, java.util.List) (DexFile.java:282)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.loadClassBinaryName(java.lang.String, java.lang.ClassLoader, java.util.List) (DexFile.java:275)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexPathList$Element.findClass(java.lang.String, java.lang.ClassLoader, java.util.List) (DexPathList.java:677)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexPathList.findClass(java.lang.String, java.util.List) (DexPathList.java:466)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:123)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+12-25 19:42:30.206  2781  2800 I zygote64: 
+12-25 19:42:30.206  2781  2800 I zygote64: Rejecting re-init on previously-failed class java.lang.Class<dev.slint.android.SlintAndroidJavaHelper$1>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/WindowInsetsAnimation$Callback;
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.defineClassNative(java.lang.String, java.lang.ClassLoader, java.lang.Object, dalvik.system.DexFile) (DexFile.java:-2)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.defineClass(java.lang.String, java.lang.ClassLoader, java.lang.Object, dalvik.system.DexFile, java.util.List) (DexFile.java:282)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.loadClassBinaryName(java.lang.String, java.lang.ClassLoader, java.util.List) (DexFile.java:275)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexPathList$Element.findClass(java.lang.String, java.lang.ClassLoader, java.util.List) (DexPathList.java:677)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexPathList.findClass(java.lang.String, java.util.List) (DexPathList.java:466)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:123)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+12-25 19:42:30.206  2781  2800 I zygote64: Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.WindowInsetsAnimation$Callback" on path: DexPathList[[dex file "InMemoryDexFile[cookie=[0, 138642190483616]]"],nativeLibraryDirectories=[/system/lib64, /vendor/lib64]]
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:125)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.defineClassNative(java.lang.String, java.lang.ClassLoader, java.lang.Object, dalvik.system.DexFile) (DexFile.java:-2)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.defineClass(java.lang.String, java.lang.ClassLoader, java.lang.Object, dalvik.system.DexFile, java.util.List) (DexFile.java:282)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexFile.loadClassBinaryName(java.lang.String, java.lang.ClassLoader, java.util.List) (DexFile.java:275)
+12-25 19:42:30.206  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexPathList$Element.findClass(java.lang.String, java.lang.ClassLoader, java.util.List) (DexPathList.java:677)
+12-25 19:42:30.207  2781  2800 I zygote64:   at java.lang.Class dalvik.system.DexPathList.findClass(java.lang.String, java.util.List) (DexPathList.java:466)
+12-25 19:42:30.207  2781  2800 I zygote64:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:123)
+12-25 19:42:30.207  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+12-25 19:42:30.207  2781  2800 I zygote64:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+12-25 19:42:30.207  2781  2800 I zygote64: 
+12-25 19:42:30.208  1573  1672 D         : HostConnection::get() New Host Connection established 0x7e18128cda80, tid 1672
+12-25 19:42:30.238  1392  2786 D         : HostConnection::get() New Host Connection established 0x7025c462f6c0, tid 2786
+12-25 19:42:30.261  1493  1493 I keystore: del USRPKEY_unified-inbox-vault-v1 10059
+12-25 19:42:30.262  1493  1493 I keystore: del USRSKEY_unified-inbox-vault-v1 10059
+12-25 19:42:30.263  1493  1493 I keystore: del USRCERT_unified-inbox-vault-v1 10059
+12-25 19:42:30.263  1493  1493 I keystore: del CACERT_unified-inbox-vault-v1 10059
+12-25 19:42:30.304  2781  2800 W unified-inbox: safe-area: source=fallback reason=no root window insets left=0 top=0 right=0 bottom=0
+12-25 19:42:30.308  2781  2799 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:42:30.308  2781  2799 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+12-25 19:42:30.308  2781  2799 I RustStdoutStderr: device: 1080x2208 px, density 2.75, 393x803 dp, app language ar
+12-25 19:42:30.313  2781  2800 W unified-inbox: safe-area: source=fallback reason=no root window insets left=0 top=0 right=0 bottom=0
+12-25 19:42:30.328  2207  2414 D EGL_emulation: eglMakeCurrent: 0x7e182683d720: ver 3 0 (tinfo 0x7e182680d800)
+12-25 19:42:30.372  1742  2039 D EGL_emulation: eglMakeCurrent: 0x7e182683ebc0: ver 3 0 (tinfo 0x7e182680d9a0)
+12-25 19:42:30.377  2781  2781 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:42:30.381  2781  2800 D         : HostConnection::get() New Host Connection established 0x7e1826850560, tid 2800
+12-25 19:42:30.406  2781  2781 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:42:30.410  2781  2800 I zygote64: android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasWideColorDisplay retrieved: 0
+12-25 19:42:30.418  2781  2800 D EGL_emulation: eglCreateContext: 0x7e182683f160: maj 3 min 0 rcv 3
+12-25 19:42:30.419  1391  1391 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:42:30.420  1573  1619 I ActivityManager: Displayed dev.unifiedinbox.app/.MainActivity: +253ms
+12-25 19:42:30.445  1742  2039 D EGL_emulation: eglMakeCurrent: 0x7e182683ebc0: ver 3 0 (tinfo 0x7e182680d9a0)
+12-25 19:42:30.449  2781  2800 D EGL_emulation: eglMakeCurrent: 0x7e182683f160: ver 3 0 (tinfo 0x7e1826861e20)
+12-25 19:42:30.463  1742  2039 D EGL_emulation: eglMakeCurrent: 0x7e182683ebc0: ver 3 0 (tinfo 0x7e182680d9a0)
+12-25 19:42:30.471  1732  1732 W RichInputMethodSubtype: Can't find emoji subtype
+12-25 19:42:30.473  1732  1732 W RichInputMethodSubtype: No input method subtype found; returning dummy subtype: Multi-lingual subtype: android.view.inputmethod.InputMethodSubtype@d78b2ed0, zz
+12-25 19:42:30.508  2781  2800 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:42:30.527  2781  2800 D skia    : [SkFontMgr Android Parser] '/product/etc/fonts_customization.xml' could not be opened
+12-25 19:42:30.588  1732  1738 I zygote64: Do partial code cache collection, code=30KB, data=22KB
+12-25 19:42:30.589  1732  1738 I zygote64: After code cache collection, code=25KB, data=20KB
+12-25 19:42:30.589  1732  1738 I zygote64: Increasing code cache capacity to 128KB
+12-25 19:42:30.593  1732  1732 I EmojiCategory: Last Emoji category id is 8
+12-25 19:42:30.613  1732  1732 W ViewPager: Requested offscreen page limit 0 too small; defaulting to 1
+12-25 19:42:30.620  1732  1732 I LatinIME: Starting input. Cursor position = -1,-1
+12-25 19:42:30.620  1732  1732 E RichInputConnection: Unable to connect to the editor to retrieve text.
+12-25 19:42:30.620  1732  1732 D RichInputConnection: Will try to retrieve text later.
+12-25 19:42:30.620  1732  1732 I InputAttributes: InputType.TYPE_NULL is specified
+12-25 19:42:30.635  1404  1949 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:42:30.635  1732  2808 D OpenGLRenderer: HWUI GL Pipeline
+12-25 19:42:30.639  1732  1732 I LatinIME: Starting input. Cursor position = 0,0
+12-25 19:42:30.688  1573  1609 I ActivityManager: Waited long enough for: ServiceRecord{3852537 u0 com.android.calendar/.alerts.InitAlarmsService}
+12-25 19:42:31.276  1391  1391 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:42:31.280  2781  2799 I RustStdoutStderr: safe-area: top=24 bottom=48 left=0 right=0
+12-25 19:42:31.280  2781  2800 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:42:31.280  2781  2800 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:42:31.326  1391  1391 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:42:32.121  1573  2653 D AlarmManagerService: Kernel timezone updated to 0 minutes west of GMT
+12-25 19:42:32.121  1573  2653 D AlarmManagerService: Setting time of day to sec=1798227755
+12-25 19:42:35.002  1573  2653 W AlarmManagerService: Unable to set rtc to 1798227755: No such device
+12-25 19:42:35.003  1573  1573 D ConditionProviders.SCP: onReceive android.intent.action.TIME_SET
+12-25 19:42:35.003  1573  1573 D ConditionProviders.SCP: notifyCondition condition://android/schedule?days=6.7&start=23.30&end=10.0&exitAtAlarm=false STATE_FALSE reason=!meetsSchedule
+12-25 19:42:35.003  1573  1573 D ConditionProviders.SCP: notifyCondition condition://android/schedule?days=1.2.3.4.5&start=22.0&end=7.0&exitAtAlarm=false STATE_FALSE reason=!meetsSchedule
+12-25 19:42:35.003  1573  1573 D ConditionProviders.SCP: Scheduling evaluate for Fri Dec 25 22:00:00 GMT+00:00 2026 (1798236000000), in +2h17m24s997ms, now=Fri Dec 25 19:42:35 GMT+00:00 2026 (1798227755003)
+12-25 19:42:35.004  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:35.004  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:35.005  2060  2060 I AlarmClock: AlarmInitReceiver android.intent.action.TIME_SET
+12-25 19:42:35.006  2060  2080 I AlarmClock: Fixing alarm instances
+12-25 19:42:35.008  2060  2080 V AlarmClock: AlarmInitReceiver finished
+12-25 19:42:35.010  2060  2060 I DigitalWidgetProvider: onReceive: Intent { act=android.intent.action.TIME_SET flg=0x25200010 cmp=com.android.deskclock/com.android.alarmclock.DigitalAppWidgetProvider }
+12-25 19:42:35.016  1573  1606 I UsageStatsService: Time changed in UsageStats by 2 seconds
+12-25 19:42:35.016  1573  1606 I UsageStatsService: User[0] Flushing usage stats to disk
+12-25 19:42:35.018  1742  2039 D EGL_emulation: eglMakeCurrent: 0x7e182683ebc0: ver 3 0 (tinfo 0x7e182680d9a0)
+12-25 19:42:35.027  1573  1606 I UsageStatsDatabase: Time changed by +2s880ms. files deleted: 0 files moved: 4
+12-25 19:42:35.028  1573  1606 I UsageStatsService: User[0] Rollover scheduled @ 2026-12-26 19:42:13(1798314133806)
+12-25 19:42:35.192  2781  2799 I RustStdoutStderr: window: 393x851 dp (1080x2340 px, scale 2.75)
+12-25 19:42:35.519  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:35.519Z[Etc/UTC]
+12-25 19:42:35.519  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:35.519Z[Etc/UTC]
+12-25 19:42:35.520  1573  1701 D RecurrenceRule: Cycle 23 from 2026-12-25T00:00Z[Etc/UTC] to 2027-01-25T00:00Z[Etc/UTC]
+12-25 19:42:35.520  1573  1701 D NetworkStats: Resolving plan for NetworkTemplate: matchRule=MOBILE_ALL, subscriberId=310260..., matchSubscriberIds=[310260...]
+12-25 19:42:35.520  1573  1701 D NetworkStats: Found active matching subId 1
+12-25 19:42:35.521  1573  1701 D NetworkStats: Resolved to plan null
+12-25 19:42:36.585  1573  1729 E TaskPersister: File error accessing recents directory (directory doesn't exist?).
+12-25 19:42:38.480  1573  1591 D WificondControl: Scan result ready event
+12-25 19:42:38.481  1573  1704 W WifiConfigManager: Looking up network with invalid networkId -1
+12-25 19:42:38.481  1573  1704 W WifiConfigManager: Looking up network with invalid networkId -1
+12-25 19:42:38.481  1573  1704 D WifiStateMachine: CMD_START_CONNECT sup state UninitializedState my state DisconnectedState nid=0 roam=false
+12-25 19:42:38.482  1502  1502 W wificond: Scan is not started. Ignore abort request
+12-25 19:42:38.482  1573  1704 D SupplicantStaIfaceHal: connectToNetwork "AndroidWifi"NONE
+12-25 19:42:38.482  1573  1704 I SupplicantStaIfaceHal: addSupplicantStaNetwork via HIDL
+12-25 19:42:38.484  1981  1981 I wpa_supplicant: wlan0: SME: Trying to authenticate with 02:00:00:00:01:00 (SSID='AndroidWifi' freq=2447 MHz)
+12-25 19:42:38.487  1654  1654 I hostapd : wlan1: STA 02:00:00:44:55:66 IEEE 802.11: authenticated
+12-25 19:42:38.487  1654  1654 I hostapd : wlan1: STA 02:00:00:44:55:66 IEEE 802.11: authenticated
+12-25 19:42:38.488  1981  1981 I wpa_supplicant: wlan0: Trying to associate with 02:00:00:00:01:00 (SSID='AndroidWifi' freq=2447 MHz)
+12-25 19:42:38.491  1654  1654 I hostapd : wlan1: STA 02:00:00:44:55:66 IEEE 802.11: associated (aid 1)
+12-25 19:42:38.491  1654  1654 I hostapd : wlan1: STA 02:00:00:44:55:66 IEEE 802.11: associated (aid 1)
+12-25 19:42:38.491  1654  1654 I hostapd : wlan1: AP-STA-CONNECTED 02:00:00:44:55:66
+12-25 19:42:38.494  1981  1981 I wpa_supplicant: wlan0: Associated with 02:00:00:00:01:00
+12-25 19:42:38.494  1981  1981 I wpa_supplicant: wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:01:00 completed [id=0 id_str=%7B%22configKey%22%3A%22%5C%22AndroidWifi%5C%22NONE%22%2C%22creatorUid%22%3A%221000%22%7D]
+12-25 19:42:38.495  1981  1981 I wpa_supplicant: wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0
+12-25 19:42:38.496  1573  1704 D ConnectivityService: registerNetworkAgent NetworkAgentInfo{ ni{[type: WIFI[], state: CONNECTING/CONNECTING, reason: (unspecified), extra: "AndroidWifi", failover: false, available: true, roaming: false]}  network{101}  nethandle{433808132830}  lp{{LinkAddresses: []  Routes: [] DnsAddresses: [] Domains: null MTU: 0}}  nc{[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN LinkUpBandwidth>=1048576Kbps LinkDnBandwidth>=1048576Kbps]}  Score{20}  everValidated{false}  lastValidated{false}  created{false} lingering{false} explicitlySelected{false} acceptUnvalidated{false} everCaptivePortalDetected{false} lastCaptivePortalDetected{false} clat{null} }
+12-25 19:42:38.496  1573  1708 D ConnectivityService: NetworkAgentInfo [WIFI () - 101] EVENT_NETWORK_INFO_CHANGED, going from null to CONNECTING
+12-25 19:42:38.530  1573  2818 D DhcpClient: Receive thread started
+12-25 19:42:38.531  1573  2816 D DhcpClient: Broadcasting DHCPDISCOVER
+12-25 19:42:38.532  1573  2818 D DhcpClient: Received packet: 02:00:00:44:55:66 OFFER, ip /192.168.232.2, mask /255.255.248.0, DNS servers: /10.0.2.3 , gateways [/192.168.232.1] lease time 1476526080, domain null
+12-25 19:42:38.532  1573  2816 D DhcpClient: Got pending lease: IP address 192.168.232.2/21 Gateway 192.168.232.1  DNS servers: [ 10.0.2.3 ] Domains  DHCP server /192.168.232.1 Vendor info null lease 1476526080 seconds
+12-25 19:42:38.533  1573  2816 D DhcpClient: Broadcasting DHCPREQUEST ciaddr=0.0.0.0 request=192.168.232.2 serverid=192.168.232.1
+12-25 19:42:38.533  1573  2818 D DhcpClient: Received packet: 02:00:00:44:55:66 ACK: your new IP /192.168.232.2, netmask /255.255.248.0, gateways [/192.168.232.1] DNS servers: /10.0.2.3 , lease time 1476526080
+12-25 19:42:38.533  1573  2816 D DhcpClient: Confirmed lease: IP address 192.168.232.2/21 Gateway 192.168.232.1  DNS servers: [ 10.0.2.3 ] Domains  DHCP server /192.168.232.1 Vendor info null lease 1476526080 seconds
+12-25 19:42:38.534  1500  1571 D CommandListener: Setting iface cfg
+12-25 19:42:38.535  1573  2816 D DhcpClient: Scheduling renewal in 738263039s
+12-25 19:42:38.535  1573  2816 D DhcpClient: Scheduling rebind in 1291960319s
+12-25 19:42:38.535  1573  2816 D DhcpClient: Scheduling expiry in 1476526079s
+12-25 19:42:38.536  1573  1708 D ConnectivityService: NetworkAgentInfo [WIFI () - 101] EVENT_NETWORK_INFO_CHANGED, going from CONNECTING to CONNECTED
+12-25 19:42:38.537  1573  1708 D ConnectivityService: Adding iface wlan0 to network 101
+12-25 19:42:38.538  1573  1708 D ConnectivityService: Setting DNS servers for network 101 to [/10.0.2.3]
+12-25 19:42:38.542  1573  1708 I WifiService: getConnectionInfo uid=1000
+12-25 19:42:38.543  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:38.543Z[Etc/UTC]
+12-25 19:42:38.543  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:38.543Z[Etc/UTC]
+12-25 19:42:38.543  1573  1701 D RecurrenceRule: Cycle 23 from 2026-12-25T00:00Z[Etc/UTC] to 2027-01-25T00:00Z[Etc/UTC]
+12-25 19:42:38.544  1573  1701 D NetworkStats: Resolving plan for NetworkTemplate: matchRule=MOBILE_ALL, subscriberId=310260..., matchSubscriberIds=[310260...]
+12-25 19:42:38.544  1573  1613 I WifiService: requestActivityInfo uid=1000
+12-25 19:42:38.544  1573  1613 I WifiService: reportActivityInfo uid=1000
+12-25 19:42:38.544  1573  1613 I WifiService: getSupportedFeatures uid=1000
+12-25 19:42:38.544  1573  1701 D NetworkStats: Found active matching subId 1
+12-25 19:42:38.544  1573  1708 I WifiService: getConnectionInfo uid=1000
+12-25 19:42:38.545  1573  1704 D WifiNetworkAgent: NetworkAgent: Received signal strength thresholds: []
+12-25 19:42:38.545  1573  1704 E WifiVendorHal: stopRssiMonitoring(l.2156) failed {.code = ERROR_NOT_AVAILABLE, .description = }
+12-25 19:42:38.546  1573  1701 D NetworkStats: Resolved to plan null
+12-25 19:42:38.546  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:38.546Z[Etc/UTC]
+12-25 19:42:38.547  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:38.547Z[Etc/UTC]
+12-25 19:42:38.547  1573  1701 D RecurrenceRule: Cycle 23 from 2026-12-25T00:00Z[Etc/UTC] to 2027-01-25T00:00Z[Etc/UTC]
+12-25 19:42:38.547  1573  1701 D NetworkStats: Resolving plan for NetworkTemplate: matchRule=MOBILE_ALL, subscriberId=310260..., matchSubscriberIds=[310260...]
+12-25 19:42:38.547  1573  1701 D NetworkStats: Found active matching subId 1
+12-25 19:42:38.548  1573  1701 D NetworkStats: Resolved to plan null
+12-25 19:42:38.548  1573  1721 I WifiService: getConnectionInfo uid=1000
+12-25 19:42:38.548  1573  1721 I GnssLocationProvider: WakeLock acquired by sendMessage(DOWNLOAD_XTRA_DATA, 0, null)
+12-25 19:42:38.548  1573  1721 I GnssLocationProvider: WakeLock acquired by sendMessage(UPDATE_NETWORK_STATE, 0, 101)
+12-25 19:42:38.548  1573  1606 D GnssLocationProvider: handleDownloadXtraData() called when Xtra not supported
+12-25 19:42:38.548  1573  1606 I GnssLocationProvider: WakeLock released by handleMessage(DOWNLOAD_XTRA_DATA, 0, null)
+12-25 19:42:38.549  1573  1606 I GnssLocationProvider: WakeLock released by handleMessage(UPDATE_NETWORK_STATE, 0, 101)
+12-25 19:42:38.550  1573  2821 D NetworkMonitor/NetworkAgentInfo [WIFI () - 101]: PROBE_DNS connectivitycheck.gstatic.com 5ms OK 142.251.150.120
+12-25 19:42:38.552  1573  2820 D NetworkMonitor/NetworkAgentInfo [WIFI () - 101]: PROBE_DNS www.google.com 6ms OK 142.251.152.119
+12-25 19:42:38.593  1573  2821 D NetworkMonitor/NetworkAgentInfo [WIFI () - 101]: PROBE_HTTP http://connectivitycheck.gstatic.com/generate_204 time=42ms ret=204 request={User-Agent=[Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.32 Safari/537.36]} headers={null=[HTTP/1.1 204 No Content], Content-Length=[0], Cross-Origin-Resource-Policy=[cross-origin], Date=[Fri, 25 Dec 2026 19:42:38 GMT], X-Android-Received-Millis=[1798227758593], X-Android-Response-Source=[NETWORK 204], X-Android-Selected-Protocol=[http/1.1], X-Android-Sent-Millis=[1798227758569]}
+12-25 19:42:38.635  1573  2820 D NetworkMonitor/NetworkAgentInfo [WIFI () - 101]: PROBE_HTTPS https://www.google.com/generate_204 time=83ms ret=204 request={User-Agent=[Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.32 Safari/537.36]} headers={null=[HTTP/1.1 204 No Content], Alt-Svc=[h3=":443"; ma=2592000,h3-29=":443"; ma=2592000], Content-Length=[0], Cross-Origin-Resource-Policy=[cross-origin], Date=[Fri, 25 Dec 2026 19:42:38 GMT], X-Android-Received-Millis=[1798227758635], X-Android-Response-Source=[NETWORK 204], X-Android-Selected-Protocol=[http/1.1], X-Android-Sent-Millis=[1798227758624]}
+12-25 19:42:38.636  1573  1708 D ConnectivityService: NetworkAgentInfo [WIFI () - 101] validation passed
+12-25 19:42:38.636  1573  1708 D ConnectivityService: Switching to new default network: NetworkAgentInfo{ ni{[type: WIFI[], state: CONNECTED/CONNECTED, reason: (unspecified), extra: "AndroidWifi", failover: false, available: true, roaming: false]}  network{101}  nethandle{433808132830}  lp{{InterfaceName: wlan0 LinkAddresses: [fe80::ff:fe44:5566/64,192.168.232.2/21,]  Routes: [fe80::/64 -> :: wlan0,192.168.232.0/21 -> 0.0.0.0 wlan0,0.0.0.0/0 -> 192.168.232.1 wlan0,] DnsAddresses: [10.0.2.3,] Domains: null MTU: 0 TcpBufferSizes: 524288,1048576,2097152,262144,524288,1048576}}  nc{[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&FOREGROUND LinkUpBandwidth>=1048576Kbps LinkDnBandwidth>=1048576Kbps SignalStrength: -50]}  Score{57}  everValidated{true}  lastValidated{true}  created{true} lingering{false} explicitlySelected{false} acceptUnvalidated{false} everCaptivePortalDetected{false} lastCaptivePortalDetected{false} clat{null} }
+12-25 19:42:38.638  1573  1852 D NetworkTimeUpdateService: New default network 101; checking time.
+12-25 19:42:38.638  1573  1708 D ConnectivityService: Lingering NetworkAgentInfo [MOBILE (LTE) - 100] for 30000ms
+12-25 19:42:38.638  1573  1708 D ConnectivityService: Sending DISCONNECTED broadcast for type 0 NetworkAgentInfo [MOBILE (LTE) - 100] isDefaultNetwork=true
+12-25 19:42:38.639  1573  1701 I WifiService: getConnectionInfo uid=1000
+12-25 19:42:38.640  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:38.640Z[Etc/UTC]
+12-25 19:42:38.640  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:38.640Z[Etc/UTC]
+12-25 19:42:38.640  1573  1701 D RecurrenceRule: Cycle 23 from 2026-12-25T00:00Z[Etc/UTC] to 2027-01-25T00:00Z[Etc/UTC]
+12-25 19:42:38.640  1573  1701 D NetworkStats: Resolving plan for NetworkTemplate: matchRule=MOBILE_ALL, subscriberId=310260..., matchSubscriberIds=[310260...]
+12-25 19:42:38.641  1573  1708 D ConnectivityService: Sending CONNECTED broadcast for type 1 NetworkAgentInfo [WIFI () - 101] isDefaultNetwork=true
+12-25 19:42:38.642  1573  1701 D NetworkStats: Found active matching subId 1
+12-25 19:42:38.644  1573  1701 D NetworkStats: Resolved to plan null
+12-25 19:42:38.646  1573  1701 I WifiService: getConnectionInfo uid=1000
+12-25 19:42:38.646  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:38.646Z[Etc/UTC]
+12-25 19:42:38.647  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:38.647Z[Etc/UTC]
+12-25 19:42:38.647  1573  1701 D RecurrenceRule: Cycle 23 from 2026-12-25T00:00Z[Etc/UTC] to 2027-01-25T00:00Z[Etc/UTC]
+12-25 19:42:38.647  1573  1701 D NetworkStats: Resolving plan for NetworkTemplate: matchRule=MOBILE_ALL, subscriberId=310260..., matchSubscriberIds=[310260...]
+12-25 19:42:38.647  1573  1701 D NetworkStats: Found active matching subId 1
+12-25 19:42:38.648  1573  1701 D NetworkStats: Resolved to plan null
+12-25 19:42:39.492  1500  1571 E Netd    : Error adding route ::/0 -> fe80::ff:fe00:100 wlan0 to table 1003: File exists
+12-25 19:42:39.493  1573  1708 I WifiService: getConnectionInfo uid=1000
+12-25 19:42:39.495  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:39.495Z[Etc/UTC]
+12-25 19:42:39.495  1573  1701 D RecurrenceRule: Resolving using anchor 2026-12-25T19:42:39.495Z[Etc/UTC]
+12-25 19:42:39.495  1573  1701 D RecurrenceRule: Cycle 23 from 2026-12-25T00:00Z[Etc/UTC] to 2027-01-25T00:00Z[Etc/UTC]
+12-25 19:42:39.496  1573  1701 D NetworkStats: Resolving plan for NetworkTemplate: matchRule=MOBILE_ALL, subscriberId=310260..., matchSubscriberIds=[310260...]
+12-25 19:42:39.496  1573  1701 D NetworkStats: Found active matching subId 1
+12-25 19:42:39.497  1573  1701 D NetworkStats: Resolved to plan null
+12-25 19:42:40.004  1573  1609 I ActivityManager: Killing 2221:com.android.carrierconfig/u0a3 (adj 906): empty #17
+12-25 19:42:40.004  1573  1609 I ActivityManager: Killing 2130:android.ext.services/u0a10 (adj 906): empty #18
+12-25 19:42:40.004  1573  1612 W zygote64: kill(-2221, 9) failed: No such process
+12-25 19:42:40.008  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:40.008  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:40.014  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:40.014  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:40.051  1573  1612 W zygote64: kill(-2221, 9) failed: No such process
+12-25 19:42:40.052  1573  1612 I zygote64: Successfully killed process cgroup uid 10003 pid 2221 in 47ms
+12-25 19:42:40.052  1573  1612 W zygote64: kill(-2130, 9) failed: No such process
+12-25 19:42:40.052  1573  1612 I zygote64: Successfully killed process cgroup uid 10010 pid 2130 in 0ms
+12-25 19:42:40.066  1392  1433 D         : HostConnection::get() New Host Connection established 0x7025c4024180, tid 1433
+12-25 19:42:42.891  1573  2653 I ActivityManager: Killing 2338:com.android.sdksetup/u0a20 (adj 906): empty #17
+12-25 19:42:42.891  1573  1612 W zygote64: kill(-2338, 9) failed: No such process
+12-25 19:42:42.929  1573  1612 W zygote64: kill(-2338, 9) failed: No such process
+12-25 19:42:42.929  1573  1612 I zygote64: Successfully killed process cgroup uid 10020 pid 2338 in 38ms
+12-25 19:42:44.942  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:44.942  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:48.589  2505  2541 D InitAlarmsService: Clearing and rescheduling alarms.
+12-25 19:42:48.591  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:48.591  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:48.591  1573  1765 I ActivityManager: Killing 2408:com.android.quicksearchbox/u0a55 (adj 906): empty #17
+12-25 19:42:48.591  1573  1612 W zygote64: kill(-2408, 9) failed: No such process
+12-25 19:42:48.597  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:48.597  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:48.602  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:48.602  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:48.607  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:48.607  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:48.612  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:48.612  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:48.616  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:48.616  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:48.629  1573  1612 W zygote64: kill(-2408, 9) failed: No such process
+12-25 19:42:48.660  1573  1612 W zygote64: kill(-2408, 9) failed: No such process
+12-25 19:42:48.660  1573  1612 I zygote64: Successfully killed process cgroup uid 10055 pid 2408 in 68ms
+12-25 19:42:49.511  1573  1613 E BatteryExternalStatsWorker: modem info is invalid: ModemActivityInfo{ mTimestamp=0 mSleepTimeMs=0 mIdleTimeMs=0 mTxTimeMs[]=[0, 0, 0, 0, 0] mRxTimeMs=0 mEnergyUsed=0}
+12-25 19:42:53.590  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:53.590  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:53.596  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:53.596  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:53.602  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:53.602  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:53.607  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:53.607  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:53.612  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:53.612  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:53.617  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:53.617  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:53.622  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:42:53.622  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:42:55.515  1573  1704 W AlarmManager: Unrecognized alarm listener com.android.server.wifi.WifiConfigStore$1@1c748f3
+12-25 19:42:55.519  1573  1704 D WifiConfigStore: Writing to stores completed in 4 ms.
+12-25 19:42:58.391  1404  1420 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:42:58.392  1404  1420 D PermissionCache: checking android.permission.READ_FRAME_BUFFER for uid=2000 => granted (135 us)
+12-25 19:42:58.397  1391  1391 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:42:58.398  2841  2841 D         : HostConnection::get() New Host Connection established 0x728b38e2ff00, tid 2841
+12-25 19:42:58.490  1573  1765 D WificondControl: Scan result ready event
+12-25 19:42:58.602  1404  1420 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:42:58.608  1391  1391 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:42:58.610  2846  2846 D         : HostConnection::get() New Host Connection established 0x7710ce62ff00, tid 2846
+12-25 19:42:58.852  2849  2849 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:42:58.854  2849  2849 I app_process: RelocateImage: /system/bin/patchoat --input-image-location=/system/framework/boot.art --output-image-file=/data/local/tmp/dalvik-cache/x86_64/system@framework@boot.art --instruction-set=x86_64 --base-offset-delta=-10637312
+12-25 19:42:58.989  2849  2849 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:42:58.990  2849  2849 I app_process: The ClassLoaderContext is a special shared library.
+12-25 19:42:58.991  2849  2849 I app_process: The ClassLoaderContext is a special shared library.
+12-25 19:42:59.002  2849  2849 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:00.000  1573  1606 E memtrack: Couldn't load memtrack module
+12-25 19:43:00.000  1573  1606 W android.os.Debug: failed to get memory consumption info: -1
+12-25 19:43:00.010  2849  2849 W AccessibilityNodeInfoDumper: Fetch time: 1ms
+12-25 19:43:00.011  1573  2321 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@c57a46a
+12-25 19:43:00.014  2849  2849 D AndroidRuntime: Shutting down VM

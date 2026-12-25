@@ -1,0 +1,12 @@
+{
+  "leg": "api27",
+  "api": 27,
+  "result": "PASS",
+  "failed_at_stage": null,
+  "booted": true,
+  "installed": true,
+  "launched": true,
+  "alive_after_launch": true,
+  "crash_recorded": false,
+  "note": "app running, screen captured, strip and back probes run"
+}

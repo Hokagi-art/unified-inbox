@@ -1,0 +1,82 @@
+using system-images;android-29;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:41 leg-api29.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:41 leg-api29.ini
+== leg-api29.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api29.avd
+target=android-29
+== starting emulator for system-images;android-29;google_apis;x86_64
+emulator pid 2725
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+booted in 30s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 10 (API 29)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 1151
+WaitTime: 1155
+Complete
+== pid: 4308
+== resumed:
+    mResumedActivity: ActivityRecord{dcede0f u0 dev.unifiedinbox.app/.MainActivity t6}
+== crash buffer: clean
+== screen.png 231109 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 2430 bytes
+== logcat lines: 5067
+12-25 19:42:46.502  2958  3434 E ACS.ResponseHandler: com.google.android.apps.gsa.shared.util.b.e: ACS.ResponseHandler: #onFatalError: com.google.android.apps.gsa.shared.speech.c.n: errorCode: 13, engine: 2
+12-25 19:42:55.706  2496  2732 I CheckinCompat: Done disabling old GoogleServicesFramework version [CONTEXT service_id=130 ]
+12-25 19:42:57.697  5294  5320 D libEGL  : Emulator has host GPU support, qemu.gles is set to 1.
+12-25 19:42:57.697  5294  5320 W libc    : Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-25 19:42:57.775  5294  5320 D libEGL  : loaded /vendor/lib64/egl/libEGL_emulation.so
+12-25 19:42:57.777  5294  5320 D libEGL  : loaded /vendor/lib64/egl/libGLESv1_CM_emulation.so
+12-25 19:42:57.778  5294  5320 D libEGL  : loaded /vendor/lib64/egl/libGLESv2_emulation.so
+12-25 19:42:57.808  5294  5320 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:42:57.820  5294  5320 D EGL_emulation: eglCreateContext: 0x786aae713160: maj 3 min 0 rcv 3
+12-25 19:42:57.822  5294  5320 D EGL_emulation: eglMakeCurrent: 0x786aae713160: ver 3 0 (tinfo 0x786aae83dd60)
+12-25 19:42:58.027  5341  5341 W BugleStartup: StartupHandler: ContentProvider startup tasks did not execute before Application onCreate(), executed in onApplicationCreated().
+12-25 19:43:00.552  5855  5922 D libEGL  : Emulator has host GPU support, qemu.gles is set to 1.
+12-25 19:43:00.563  5855  5922 W libc    : Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-25 19:43:00.614  5855  5922 D libEGL  : loaded /vendor/lib64/egl/libEGL_emulation.so
+12-25 19:43:00.615  5855  5922 D libEGL  : loaded /vendor/lib64/egl/libGLESv1_CM_emulation.so
+12-25 19:43:00.615  5855  5922 D libEGL  : loaded /vendor/lib64/egl/libGLESv2_emulation.so
+12-25 19:43:00.643  5855  5922 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:00.656  5855  5922 D EGL_emulation: eglCreateContext: 0x786a604a2e00: maj 3 min 0 rcv 3
+12-25 19:43:00.657  5855  5922 D EGL_emulation: eglMakeCurrent: 0x786a604a2e00: ver 3 0 (tinfo 0x786a603ca7a0)
+12-25 19:43:00.684  5855  5922 W id.gms.unstabl: Core platform API violation: Ljava/nio/Buffer;->position:I from Landroid/opengl/GLES20; using JNI
+12-25 19:43:00.684  5855  5922 W id.gms.unstabl: Core platform API violation: Ljava/nio/Buffer;->limit:I from Landroid/opengl/GLES20; using JNI
+12-25 19:43:00.684  5855  5922 W id.gms.unstabl: Core platform API violation: Ljava/nio/Buffer;->_elementSizeShift:I from Landroid/opengl/GLES20; using JNI
+12-25 19:43:00.993  5855  5873 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:00.994  5855  5873 D EGL_emulation: eglCreateContext: 0x786aaec32c20: maj 3 min 0 rcv 3
+12-25 19:43:00.995  5855  5873 D EGL_emulation: eglMakeCurrent: 0x786aaec32c20: ver 3 0 (tinfo 0x786aaec2c0a0)
+12-25 19:43:03.572  6164  6164 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:03.572  6164  6164 D eglCodecCommon: allocate: Ask for block of size 0x1000
+12-25 19:43:03.572  6164  6164 D eglCodecCommon: allocate: ioctl allocate returned offset 0x3ffff8000 size 0x2000
+12-25 19:43:03.591  6164  6164 D eglCodecCommon: allocate: Ask for block of size 0x9a4000
+12-25 19:43:03.591  6164  6164 D eglCodecCommon: allocate: ioctl allocate returned offset 0x3feca6000 size 0x9a5000
+12-25 19:43:03.810  6168  6168 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:03.810  6168  6168 D eglCodecCommon: allocate: Ask for block of size 0x1000
+12-25 19:43:03.810  6168  6168 D eglCodecCommon: allocate: ioctl allocate returned offset 0x3ffff8000 size 0x2000
+12-25 19:43:03.825  6168  6168 D eglCodecCommon: allocate: Ask for block of size 0x9a4000
+12-25 19:43:03.826  6168  6168 D eglCodecCommon: allocate: ioctl allocate returned offset 0x3feca6000 size 0x9a5000
+12-25 19:43:04.082  6170  6170 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:04.092  6170  6170 I AndroidRuntime: Using default boot image
+12-25 19:43:04.092  6170  6170 I AndroidRuntime: Leaving lock profiling enabled
+12-25 19:43:04.280  6170  6170 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:05.413  6170  6170 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 4308
+12-25 19:42:38.172  4308  4335 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:42:38.172  4308  4335 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+== picker probe runs on api33 only, skipping on api29
+RESULT {"leg": "api29", "api": 29, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api29 finished: PASS (stage done) exit 0

@@ -1,0 +1,83 @@
+using system-images;android-30;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:41 leg-api30.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:41 leg-api30.ini
+== leg-api30.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api30.avd
+target=android-30
+== starting emulator for system-images;android-30;google_apis;x86_64
+emulator pid 2861
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+  waiting: adb state='device' sys.boot_completed='none' elapsed 30s
+booted in 60s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 11 (API 30)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 1006
+WaitTime: 1048
+Complete
+== pid: 3931
+== resumed:
+    mResumedActivity: ActivityRecord{8ea345a u0 dev.unifiedinbox.app/.MainActivity t9}
+== crash buffer: clean
+== screen.png 230165 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 1743 bytes
+== logcat lines: 6700
+12-25 19:42:50.375  3931  3954 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:42:50.376  3931  3954 D EGL_emulation: eglMakeCurrent: 0x7dfdcab13190: ver 3 0 (tinfo 0x7dfd6ab4af40) (first time)
+12-25 19:42:50.390   491   529 D ArtManagerInternalImpl: /data/misc/iorapd/dev.unifiedinbox.app/1/dev.unifiedinbox.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-25 19:42:50.392   491   529 I ActivityTaskManager: Displayed dev.unifiedinbox.app/.MainActivity: +1s6ms
+12-25 19:42:51.297  3870  3898 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:42:51.519  2878  2901 D EGL_emulation: eglCreateContext: 0x7dfdcab175a0: maj 3 min 0 rcv 3
+12-25 19:42:52.021  3870  3898 D EGL_emulation: eglCreateContext: 0x7dfdcab17f40: maj 3 min 0 rcv 3
+12-25 19:42:52.023  3870  3898 D EGL_emulation: eglMakeCurrent: 0x7dfdcab17f40: ver 3 0 (tinfo 0x7dfd6ab4bb70) (first time)
+12-25 19:42:53.201  2878  2901 D EGL_emulation: eglCreateContext: 0x7dfdcab13f50: maj 3 min 0 rcv 3
+12-25 19:42:53.859  2878  2901 D EGL_emulation: eglCreateContext: 0x7dfdcab3ce80: maj 3 min 0 rcv 3
+12-25 19:42:55.524  2878  2901 D EGL_emulation: eglCreateContext: 0x7dfdcab14e70: maj 3 min 0 rcv 3
+12-25 19:42:57.063   432  3927 I iorapd  : Perfetto TraceBuffer saved to file: /data/misc/iorapd/dev.unifiedinbox.app/1/dev.unifiedinbox.app.MainActivity/raw_traces/1798227776303604720.perfetto_trace.pb
+12-25 19:42:57.351  1377  2787 I CheckinCompat: Done disabling old GoogleServicesFramework version [CONTEXT service_id=130 ]
+12-25 19:42:58.445  2878  4682 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:42:58.448  2878  4682 D EGL_emulation: eglCreateContext: 0x7dfdcab1a1a0: maj 3 min 0 rcv 3
+12-25 19:42:58.449  2878  4682 D EGL_emulation: eglMakeCurrent: 0x7dfdcab1a1a0: ver 3 0 (tinfo 0x7dfd6ab6e220) (first time)
+12-25 19:42:59.088  2878  2952 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:42:59.091  2878  2952 D EGL_emulation: eglCreateContext: 0x7dfdcab1a1a0: maj 3 min 0 rcv 3
+12-25 19:42:59.092  2878  2952 D EGL_emulation: eglMakeCurrent: 0x7dfdcab1a1a0: ver 3 0 (tinfo 0x7dfd6ab72390) (first time)
+12-25 19:43:00.608  2878  2952 D EGL_emulation: eglCreateContext: 0x7dfdcab1c820: maj 3 min 0 rcv 3
+12-25 19:43:01.044  5020  5051 D libEGL  : loaded /vendor/lib64/egl/libEGL_emulation.so
+12-25 19:43:01.045  5020  5051 D libEGL  : loaded /vendor/lib64/egl/libGLESv1_CM_emulation.so
+12-25 19:43:01.053  5020  5051 D libEGL  : loaded /vendor/lib64/egl/libGLESv2_emulation.so
+12-25 19:43:01.373  5020  5051 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:01.391  5020  5051 D EGL_emulation: eglCreateContext: 0x7dfdcab137c0: maj 3 min 0 rcv 3
+12-25 19:43:01.392  5020  5051 D EGL_emulation: eglMakeCurrent: 0x7dfdcab137c0: ver 3 0 (tinfo 0x7dfd6ab43230) (first time)
+12-25 19:43:01.617   491  2466 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+12-25 19:43:01.617   491   530 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-25 19:43:01.617   491   530 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-25 19:43:01.617   491   530 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-25 19:43:01.624   491   530 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-25 19:43:01.624   491   530 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-25 19:43:01.631  1179  5010 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package:dev.unifiedinbox.app flg=0x5000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+12-25 19:43:15.702  5653  5653 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:15.960  5657  5657 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:43:16.229  5659  5659 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:16.238  5659  5659 I AndroidRuntime: Using default boot image
+12-25 19:43:16.238  5659  5659 I AndroidRuntime: Leaving lock profiling enabled
+12-25 19:43:16.415  5659  5659 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:17.507  5659  5659 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 3931
+12-25 19:42:50.124  3931  3953 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:42:50.124  3931  3953 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+== picker probe runs on api33 only, skipping on api30
+RESULT {"leg": "api30", "api": 30, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api30 finished: PASS (stage done) exit 0

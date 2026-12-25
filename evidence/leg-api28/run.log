@@ -1,0 +1,82 @@
+using system-images;android-28;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:41 leg-api28.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:41 leg-api28.ini
+== leg-api28.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api28.avd
+target=android-28
+== starting emulator for system-images;android-28;google_apis;x86_64
+emulator pid 2764
+  waiting: adb state='none' sys.boot_completed='none' elapsed 1s
+booted in 31s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 9 (API 28)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+Activity: dev.unifiedinbox.app/.MainActivity
+ThisTime: 455
+TotalTime: 455
+WaitTime: 519
+Complete
+== pid: 4574
+== resumed:
+    mResumedActivity: ActivityRecord{419272 u0 dev.unifiedinbox.app/.MainActivity t6}
+== crash buffer: clean
+== screen.png 229428 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 2430 bytes
+== logcat lines: 8846
+12-25 19:42:28.290  1931  1937 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen dev.unifiedinbox.app#0
+12-25 19:42:28.290  1931  1937 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen dev.unifiedinbox.app#0
+12-25 19:42:28.304  2149  2366 D EGL_emulation: eglMakeCurrent: 0x79ff9c48a560: ver 3 0 (tinfo 0x79ffaacecde0)
+12-25 19:42:28.321  2149  2366 D EGL_emulation: eglMakeCurrent: 0x79ff9c48a560: ver 3 0 (tinfo 0x79ffaacecde0)
+12-25 19:42:28.348  4574  4612 D eglCodecCommon: setVertexArrayObject: set vao to 0 (0) 2 0
+12-25 19:42:28.536  2557  3507 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-25 19:42:28.543  2557  3502 I FontLog : Package dev.unifiedinbox.app has no metadata [CONTEXT service_id=132 ]
+12-25 19:42:28.645  2557  3507 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://rqu8LVU8RKztn9NBKoLWRNedwD_cSruXevbUa6U1GDs8Vud1TxUgpnFCYrixwNWcK5O1msnHIspa_0Li0tkGlw==@dev.unifiedinbox.app/ was not found. Marking affiliation data as stale...
+12-25 19:42:29.234  3542  3555 D eglCodecCommon: setVertexArrayObject: set vao to 0 (0) 0 0
+12-25 19:42:29.234  3542  3555 D EGL_emulation: eglCreateContext: 0x79ffa923e8a0: maj 3 min 0 rcv 3
+12-25 19:42:29.259  3542  3555 D EGL_emulation: eglMakeCurrent: 0x79ffa923e8a0: ver 3 0 (tinfo 0x79ffa92df7e0)
+12-25 19:42:29.536  3542  3580 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_YUV420_888_to_NV21 ANDROID_EMU_YUV_Cache ANDROID_EMU_sync_buffer_data ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:42:29.537  3542  3580 D eglCodecCommon: setVertexArrayObject: set vao to 0 (0) 0 0
+12-25 19:42:29.537  3542  3580 D EGL_emulation: eglCreateContext: 0x79ffac65b4e0: maj 3 min 0 rcv 3
+12-25 19:42:29.538  3542  3580 D EGL_emulation: eglMakeCurrent: 0x79ffac65b4e0: ver 3 0 (tinfo 0x79ffb43d3660)
+12-25 19:42:29.915  2149  2366 D EGL_emulation: eglMakeCurrent: 0x79ff9c48a560: ver 3 0 (tinfo 0x79ffaacecde0)
+12-25 19:42:30.230  3542  3555 D eglCodecCommon: setVertexArrayObject: set vao to 0 (0) 0 0
+12-25 19:42:30.230  3542  3555 D EGL_emulation: eglCreateContext: 0x79ffa923f2a0: maj 3 min 0 rcv 3
+12-25 19:42:30.230  3542  3555 D EGL_emulation: eglMakeCurrent: 0x79ffa923f2a0: ver 3 0 (tinfo 0x79ffa92df7e0)
+12-25 19:42:30.335  3542  3580 D eglCodecCommon: setVertexArrayObject: set vao to 0 (0) 0 0
+12-25 19:42:30.335  3542  3580 D EGL_emulation: eglCreateContext: 0x79ffac65b080: maj 3 min 0 rcv 3
+12-25 19:42:30.335  3542  3580 D EGL_emulation: eglMakeCurrent: 0x79ffac65b080: ver 3 0 (tinfo 0x79ffb43d3660)
+12-25 19:42:35.694  2557  3183 I CheckinCompat: Done disabling old GoogleServicesFramework version [CONTEXT service_id=130 ]
+12-25 19:42:40.808  1980  4279 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.android.musicfx/.Compatibility$Receiver
+12-25 19:42:40.808  1980  1995 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-25 19:42:40.809  1980  1995 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-25 19:42:40.809  1980  1995 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-25 19:42:40.809  1980  1995 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-25 19:42:40.809  1980  1995 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-25 19:42:41.436  3542  4800 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_YUV420_888_to_NV21 ANDROID_EMU_YUV_Cache ANDROID_EMU_sync_buffer_data ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:42:41.438  3542  4800 D eglCodecCommon: setVertexArrayObject: set vao to 0 (0) 0 0
+12-25 19:42:41.438  3542  4800 D EGL_emulation: eglCreateContext: 0x79ffac65b260: maj 3 min 0 rcv 3
+12-25 19:42:41.439  3542  4800 D EGL_emulation: eglMakeCurrent: 0x79ffac65b260: ver 3 0 (tinfo 0x79ffb425e5a0)
+12-25 19:42:53.393  5112  5112 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_YUV420_888_to_NV21 ANDROID_EMU_YUV_Cache ANDROID_EMU_sync_buffer_data ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:42:53.393  5112  5112 E eglCodecCommon: GoldfishAddressSpaceHostMemoryAllocator: ioctl_ping failed for device_type=5, ret=-1
+12-25 19:42:53.535  5116  5116 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_YUV420_888_to_NV21 ANDROID_EMU_YUV_Cache ANDROID_EMU_sync_buffer_data ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-25 19:42:53.535  5116  5116 E eglCodecCommon: GoldfishAddressSpaceHostMemoryAllocator: ioctl_ping failed for device_type=5, ret=-1
+12-25 19:42:53.695  5118  5118 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:42:53.909  5118  5118 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:42:54.942  5118  5118 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 4574
+12-25 19:42:28.197  4574  4611 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:42:28.197  4574  4611 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+== picker probe runs on api33 only, skipping on api28
+RESULT {"leg": "api28", "api": 28, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api28 finished: PASS (stage done) exit 0

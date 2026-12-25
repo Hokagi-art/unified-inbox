@@ -1,0 +1,91 @@
+using system-images;android-35;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:42 leg-api35.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:42 leg-api35.ini
+== leg-api35.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api35.avd
+target=android-35
+== starting emulator for system-images;android-35;google_apis;x86_64
+emulator pid 2529
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+  waiting: adb state='device' sys.boot_completed='none' elapsed 30s
+booted in 60s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 15 (API 35)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 1651
+WaitTime: 1661
+Complete
+== pid: 3364
+== resumed:
+    topResumedActivity=ActivityRecord{2a28eed u0 dev.unifiedinbox.app/.MainActivity t8}
+== crash buffer: clean
+== screen.png 234306 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 1737 bytes
+== logcat lines: 18140
+12-25 19:43:26.416  3142  3204 I BugleSimStateTracker: allNewlyBuiltSimSubscriptionInfos (simId, loggableGuid): [(redacted-pii:sim_id[chars:20,last3:897], 94bee0af-1118-4a69-b9b7-1e03271bf3b6)]
+12-25 19:43:26.417  3142  3204 I BugleSimStateTracker: Storing updatedSimSubscriptionInfos: [(redacted-pii:sim_id[chars:20,last3:897], 94bee0af-1118-4a69-b9b7-1e03271bf3b6)]
+12-25 19:43:26.452  3142  3204 I BugleSimStateTracker: Default call SIM changed. Broadcasting SIM SWAP. Old simId redacted-pii:sim_id[chars:0,last3:], new simId: redacted-pii:sim_id[chars:20,last3:897]
+12-25 19:43:26.452  3142  3204 I BugleSimStateTracker: Default SMS SIM changed. Old simId redacted-pii:sim_id[chars:0,last3:], new simId: redacted-pii:sim_id[chars:20,last3:897]
+12-25 19:43:26.452  3142  3204 I BugleSimStateTracker: Broadcasting SIM_LOADED event for newly loaded SIMs: [(redacted-pii:sim_id[chars:20,last3:897], 94bee0af-1118-4a69-b9b7-1e03271bf3b6)]
+12-25 19:43:27.625  2133  2147 I EGL_emulation: Opening libGLESv1_CM_emulation.so
+12-25 19:43:27.626  2133  2147 I EGL_emulation: Opening libGLESv2_emulation.so
+12-25 19:43:27.909  2133  2148 I EGL_emulation: Opening libGLESv1_CM_emulation.so
+12-25 19:43:27.909  2133  2148 I EGL_emulation: Opening libGLESv2_emulation.so
+12-25 19:43:28.305  3142  3211 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:28.816  3142  3230 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:28.899  3142  3233 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:29.074  1343  1358 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /system_ext/priv-app/GoogleServicesFramework/GoogleServicesFramework.apk' with 1 weak references
+12-25 19:43:29.080  1343  1358 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /apex/com.android.permission/priv-app/GoogleSafetyCenterResources@350820360/GoogleSafetyCenterResources.apk' with 1 weak references
+12-25 19:43:29.923  3142  3225 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:30.872  1050  1111 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.android.settings.development.transcode.TranscodeGlobalTogglePreferenceController
+12-25 19:43:30.883  1050  1111 V GraphicsEnableAngleCtrl: Value of persist.graphics.egl is: 
+12-25 19:43:30.897  1050  1061 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.google.android.settings.update.GoogleSystemUpdatePreferenceController
+12-25 19:43:30.919  1050  1111 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.google.android.settings.update.GoogleSystemUpdatePreferenceController
+12-25 19:43:30.955  3693  3693 D nativeloader: InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libapexsupport.so:libbinder_ndk.so:libc.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libselinux.so:libsync.so:libvendorsupport.so:libvndksupport.so:libvulkan.so
+12-25 19:43:31.259  1050  3070 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.android.settings.development.transcode.TranscodeGlobalTogglePreferenceController
+12-25 19:43:31.261  1050  3070 V GraphicsEnableAngleCtrl: Value of persist.graphics.egl is: 
+12-25 19:43:31.300  1050  3070 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.google.android.settings.update.GoogleSystemUpdatePreferenceController
+12-25 19:43:32.116  1343  1358 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /system_ext/priv-app/GoogleServicesFramework/GoogleServicesFramework.apk' with 1 weak references
+12-25 19:43:32.149  1343  1358 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /apex/com.android.permission/priv-app/GoogleSafetyCenterResources@350820360/GoogleSafetyCenterResources.apk' with 1 weak references
+12-25 19:43:32.655  3142  3225 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:36.668  1343  1358 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /system_ext/priv-app/GoogleServicesFramework/GoogleServicesFramework.apk' with 1 weak references
+12-25 19:43:36.669  1343  1358 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /apex/com.android.permission/priv-app/GoogleSafetyCenterResources@350820360/GoogleSafetyCenterResources.apk' with 1 weak references
+12-25 19:43:36.695   895  1005 D EGL_emulation: app_time_stats: avg=10791.28ms min=16.84ms max=21565.72ms count=2
+12-25 19:43:37.488   896   910 W ssioncontroller: ApkAssets: Deleting an ApkAssets object '<empty> and /apex/com.android.permission/priv-app/GoogleSafetyCenterResources@350820360/GoogleSafetyCenterResources.apk' with 1 weak references
+12-25 19:43:37.931  3142  3230 I BugleRcsProvisioning: BugleSystemBindingManager: onBuglePhenotypeFlagChanged
+12-25 19:43:38.062  2133  2148 I EGL_emulation: Opening libGLESv1_CM_emulation.so
+12-25 19:43:38.062  2133  2148 I EGL_emulation: Opening libGLESv2_emulation.so
+12-25 19:43:40.717  1479  1497 W gle.android.gms: ApkAssets: Deleting an ApkAssets object '<empty> and /system_ext/priv-app/GoogleServicesFramework/GoogleServicesFramework.apk' with 1 weak references
+12-25 19:43:42.616  3891  3891 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:42.654  3891  3891 I AndroidRuntime: Using default boot image
+12-25 19:43:42.655  3891  3891 I AndroidRuntime: Leaving lock profiling enabled
+12-25 19:43:43.086  3891  3891 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-25 19:43:43.335  3891  3891 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:44.573  3891  3891 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 3364
+12-25 19:43:27.178  2604  2651 I RkpdRegistrationBinder: Key requested for : android.hardware.security.keymint.IRemotelyProvisionedComponent/default, clientUid: 1017, keyId: 10143, callback: 217829040
+12-25 19:43:27.795  2604  2697 I RkpdRegistrationBinder: Key requested for : android.hardware.security.keymint.IRemotelyProvisionedComponent/default, clientUid: 1017, keyId: 10143, callback: 214338127
+12-25 19:43:30.801  1050  1061 V WifiManager: registerSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@c156cdf, executor=android.os.HandlerExecutor@f489c2
+12-25 19:43:30.802  1050  1111 V WifiManager: registerSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@fc57d2c, executor=android.os.HandlerExecutor@f489c2
+12-25 19:43:30.803  1050  1050 V WifiManager: unregisterSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@fc57d2c
+12-25 19:43:30.812  1050  1050 V WifiManager: unregisterSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@c156cdf
+12-25 19:43:31.171  1050  3070 V WifiManager: registerSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@1cd0bea, executor=android.os.HandlerExecutor@f489c2
+12-25 19:43:31.172  1050  1050 V WifiManager: unregisterSoftApCallback: callback=com.android.settings.wifi.tether.WifiTetherSecurityPreferenceController@1cd0bea
+12-25 19:43:32.990  1312  1715 I AbstractSyncResultCallback: AbstractSyncResultCallback.onFailure():38 onFailure(): handwriting_recognition.sync cancelled; expected if new request supersedes pending one.
+12-25 19:43:37.530  2604  2699 I RkpdRegistrationBinder: Key requested for : android.hardware.security.keymint.IRemotelyProvisionedComponent/default, clientUid: 1017, keyId: 10143, callback: 92861882
+== picker probe runs on api33 only, skipping on api35
+RESULT {"leg": "api35", "api": 35, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api35 finished: PASS (stage done) exit 0

@@ -1,0 +1,67 @@
+using system-images;android-24;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:41 leg-api24.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:41 leg-api24.ini
+== leg-api24.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api24.avd
+target=android-24
+== starting emulator for system-images;android-24;google_apis;x86_64
+emulator pid 2506
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+  waiting: adb state='device' sys.boot_completed='none' elapsed 30s
+booted in 60s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 7.0 (API 24)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+Activity: dev.unifiedinbox.app/.MainActivity
+ThisTime: 346
+TotalTime: 346
+WaitTime: 363
+Complete
+== pid: 4271
+== resumed:
+    mResumedActivity: ActivityRecord{5fb98a6 u0 dev.unifiedinbox.app/.MainActivity t4}
+== crash buffer: clean
+== screen.png 230426 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 2429 bytes
+== logcat lines: 191
+12-25 19:42:53.339  4261  4261 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:42:53.340  4261  4261 D AndroidRuntime: CheckJNI is OFF
+12-25 19:42:53.364  4261  4261 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-25 19:42:53.369  1623  2100 I ActivityManager: START u0 {flg=0x10000000 cmp=dev.unifiedinbox.app/.MainActivity} from uid 2000 on display 0
+12-25 19:42:53.393  1623  3844 I ActivityManager: Start proc 4271:dev.unifiedinbox.app/u0a78 for activity dev.unifiedinbox.app/.MainActivity
+12-25 19:42:53.450  1623  1758 D VoldConnector: SND -> {33 volume mkdirs /storage/emulated/0/Android/obb/dev.unifiedinbox.app/}
+12-25 19:42:53.479  1623  2923 D VoldConnector: SND -> {34 volume mkdirs /storage/emulated/0/Android/data/dev.unifiedinbox.app/files/}
+12-25 19:42:53.500  4288  4288 I dex2oat : /system/bin/dex2oat --dex-file=/data/user/0/dev.unifiedinbox.app/code_cache/i_slint_backend_android_activity.dex --oat-fd=45 --oat-location=/data/user/0/dev.unifiedinbox.app/code_cache/oats/i_slint_backend_android_activity.dex --compiler-filter=speed
+12-25 19:42:53.545  2332  2430 D EGL_emulation: eglMakeCurrent: 0x7b8511e49140: ver 3 0 (tinfo 0x7b8511e0cac0)
+12-25 19:42:53.712  4271  4287 E libEGL  : validate_display:99 error 3008 (EGL_BAD_DISPLAY)
+12-25 19:42:53.722  4271  4287 D EGL_emulation: eglCreateContext: 0x7b8511e4ca20: maj 3 min 0 rcv 3
+12-25 19:42:53.729  1623  1644 I ActivityManager: Displayed dev.unifiedinbox.app/.MainActivity: +346ms
+12-25 19:42:53.729  4261  4261 D AndroidRuntime: Shutting down VM
+12-25 19:42:53.735  4271  4287 D EGL_emulation: eglMakeCurrent: 0x7b8511e4ca20: ver 3 0 (tinfo 0x7b8511f112a0)
+12-25 19:42:53.759  4271  4287 E eglCodecCommon: glUtilsParamSize: unknow param 0x00008cdf
+12-25 19:42:53.760  4271  4287 E eglCodecCommon: glUtilsParamSize: unknow param 0x00008824
+12-25 19:42:53.764  1623  1644 I WindowManager: Destroying surface Surface(name=Starting dev.unifiedinbox.app) called by com.android.server.wm.WindowStateAnimator.destroySurface:2016 com.android.server.wm.WindowStateAnimator.destroySurfaceLocked:882 com.android.server.wm.WindowState.destroyOrSaveSurface:2100 com.android.server.wm.AppWindowToken.destroySurfaces:363 com.android.server.wm.WindowStateAnimator.finishExit:565 com.android.server.wm.WindowStateAnimator.stepAnimationLocked:491 com.android.server.wm.WindowAnimator.updateWindowsLocked:303 com.android.server.wm.WindowAnimator.animateLocked:704 
+12-25 19:42:53.787  4271  4287 E eglCodecCommon: glUtilsParamSize: unknow param 0x000087fe
+12-25 19:42:53.931  1798  2017 D EGL_emulation: eglMakeCurrent: 0x7b85184ad200: ver 3 0 (tinfo 0x7b85184b1b60)
+12-25 19:43:00.042  1798  2017 D EGL_emulation: eglMakeCurrent: 0x7b85184ad200: ver 3 0 (tinfo 0x7b85184b1b60)
+12-25 19:43:19.088  4336  4336 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:19.089  4336  4336 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:19.221  4336  4336 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:20.266  4336  4336 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 4271
+12-25 19:42:53.670  4271  4286 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:42:53.670  4271  4286 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+== picker probe runs on api33 only, skipping on api24
+RESULT {"leg": "api24", "api": 24, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api24 finished: PASS (stage done) exit 0

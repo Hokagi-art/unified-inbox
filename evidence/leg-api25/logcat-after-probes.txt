@@ -1,0 +1,430 @@
+--------- beginning of system
+12-25 19:43:06.995  1585  1613 W InputMethodInfo: Duplicated subtype definition found: , voice
+12-25 19:43:07.013  1585  1605 I ActivityManager: Killing 3507:com.google.android.configupdater/u0a5 (adj 906): empty #17
+12-25 19:43:07.078  1585  1717 D ActivityManager: cleanUpApplicationRecord -- 3507
+--------- beginning of main
+12-25 19:43:07.103  4403  4403 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:07.104  4403  4403 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:07.105  2182  4416 I Auth    : [SupervisedAccountIntentOperation] onHandleIntent(): android.intent.action.PACKAGE_ADDED
+12-25 19:43:07.108  2182  4416 I Auth    : [SupervisedAccountIntentOperation] This operation is disabled
+12-25 19:43:07.118  2182  4417 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-25 19:43:07.128  4403  4403 W art     : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:43:07.129  1808  4420 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-25 19:43:07.130  1808  4420 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.unifiedinbox.app flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-25 19:43:07.138  4403  4403 D ICU     : No timezone override file found: /data/misc/zoneinfo/current/icu/icu_tzdata.dat
+12-25 19:43:07.143  2182  4411 I FontLog : Package dev.unifiedinbox.app has no metadata [CONTEXT service_id=132 ]
+12-25 19:43:07.178  2182  4417 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://rqu8LVU8RKztn9NBKoLWRNedwD_cSruXevbUa6U1GDs8Vud1TxUgpnFCYrixwNWcK5O1msnHIspa_0Li0tkGlw==@dev.unifiedinbox.app/ was not found. Marking affiliation data as stale...
+12-25 19:43:07.206  4403  4403 E memtrack: Couldn't load memtrack module (No such file or directory)
+12-25 19:43:07.206  4403  4403 E android.os.Debug: failed to load memtrack module: -2
+12-25 19:43:07.206  4403  4403 I Radio-JNI: register_android_hardware_Radio DONE
+12-25 19:43:07.210  2411  4413 I UpdateIcingCorporaServi: Updating corpora: APPS=dev.unifiedinbox.app, CONTACTS=MAYBE
+12-25 19:43:07.213  4403  4403 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-25 19:43:07.219  1585  1604 I ActivityManager: START u0 {flg=0x10000000 cmp=dev.unifiedinbox.app/.MainActivity} from uid 2000 on display 0
+12-25 19:43:07.228  1808  1823 W art     : Suspending all threads took: 18.239ms
+12-25 19:43:07.231  1808  1823 I art     : Background sticky concurrent mark sweep GC freed 7131(488KB) AllocSpace objects, 3(84KB) LOS objects, 3% free, 15MB/16MB, paused 19.619ms total 79.082ms
+12-25 19:43:07.236  2182  2635 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.googlequicksearchbox componentName=null serviceId=36
+12-25 19:43:07.238  1585  2264 I ActivityManager: Start proc 4440:dev.unifiedinbox.app/u0a84 for activity dev.unifiedinbox.app/.MainActivity
+12-25 19:43:07.245  4440  4440 W art     : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:43:07.249  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:07.270  2182  2635 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=AppsCorpus serviceId=36
+12-25 19:43:07.277  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:07.281  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:07.287  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:07.293  2411  4413 I UpdateIcingCorporaServi: UpdateCorporaTask done [took 82 ms] updated apps [took 82 ms] 
+12-25 19:43:07.299  1311  2058 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:43:07.306  1585  3039 I ActivityManager: Killing 2759:com.google.android.deskclock/u0a67 (adj 906): empty #17
+12-25 19:43:07.312  1585  1717 D ActivityManager: cleanUpApplicationRecord -- 2759
+12-25 19:43:07.316  2182  2635 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=null serviceId=30
+12-25 19:43:07.318  1585  2372 D VoldConnector: SND -> {35 volume mkdirs /storage/emulated/0/Android/obb/dev.unifiedinbox.app/}
+12-25 19:43:07.318  2182  2588 W Icing   : No valid account for uploading user actions
+12-25 19:43:07.336  1585  1732 D VoldConnector: RCV <- {200 35 Command succeeded}
+12-25 19:43:07.338  1585  2012 D VoldConnector: SND -> {36 volume mkdirs /storage/emulated/0/Android/data/dev.unifiedinbox.app/files/}
+12-25 19:43:07.338  1585  1732 D VoldConnector: RCV <- {200 36 Command succeeded}
+12-25 19:43:07.357  4440  4440 I android-activity: Creating: Activity = 0x10072e, saved state size = 0
+12-25 19:43:07.361  2411  2411 W SearchService: Abort, client detached.
+12-25 19:43:07.366  2451  2505 D EGL_emulation: eglMakeCurrent: 0x7a0dd9867480: ver 3 0 (tinfo 0x7a0dd98fbb40)
+12-25 19:43:07.377  4457  4457 W dex2oat : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:43:07.378  4457  4457 I dex2oat : /system/bin/dex2oat --dex-file=/data/user/0/dev.unifiedinbox.app/code_cache/i_slint_backend_android_activity.dex --oat-fd=44 --oat-location=/data/user/0/dev.unifiedinbox.app/code_cache/oats/i_slint_backend_android_activity.dex --compiler-filter=speed
+12-25 19:43:07.385  2182  2588 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:07.388  2182  4412 I Vision  : Requesting optional module download of ocr.
+12-25 19:43:07.388  2182  4412 I Vision  : Exceeded maximum feature download tries for ocr
+12-25 19:43:07.388  2182  4412 W Vision  : Request of optional module download of ocr failed.
+12-25 19:43:07.400  2411  2649 D EGL_emulation: eglMakeCurrent: 0xeea07e80: ver 3 0 (tinfo 0xcb7bdd50)
+12-25 19:43:07.413  2182  4412 I Vision  : Checking for download completion for 73865 -- ocr
+12-25 19:43:07.425  1311  1311 W SurfaceFlinger: couldn't log to binary event log: overflow.
+12-25 19:43:07.502  4457  4457 I dex2oat : dex2oat took 125.163ms (threads: 2) arena alloc=310KB (318176B) java alloc=104KB (107096B) native alloc=882KB (903240B) free=2MB (2242488B)
+12-25 19:43:07.584  4440  4456 W unified-inbox: safe-area: source=fallback reason=no root window insets left=0 top=0 right=0 bottom=0
+12-25 19:43:07.586  4440  4455 I RustStdoutStderr: restore: saved screen=0 thread= draft=0 chars, no thread was saved
+12-25 19:43:07.586  4440  4455 I RustStdoutStderr: restore: applied screen=0 shown=0 thread=none
+12-25 19:43:07.586  4440  4455 I RustStdoutStderr: device: 1080x2208 px, density 2.75, 393x803 dp, app language ar
+12-25 19:43:07.588  4440  4456 W unified-inbox: safe-area: source=fallback reason=no root window insets left=0 top=0 right=0 bottom=0
+12-25 19:43:07.621  4440  4440 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:43:07.626  4440  4456 E libEGL  : validate_display:99 error 3008 (EGL_BAD_DISPLAY)
+12-25 19:43:07.627  4440  4456 D         : HostConnection::get() New Host Connection established 0x7a0dde01cb60, tid 4456
+12-25 19:43:07.632  4440  4440 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:43:07.635  1585  1638 I ActivityManager: Displayed dev.unifiedinbox.app/.MainActivity: +408ms
+12-25 19:43:07.650  4403  4403 D AndroidRuntime: Shutting down VM
+12-25 19:43:07.690  4440  4456 D EGL_emulation: eglCreateContext: 0x7a0dde044ae0: maj 3 min 0 rcv 3
+12-25 19:43:07.706  4440  4456 D EGL_emulation: eglMakeCurrent: 0x7a0dde044ae0: ver 3 0 (tinfo 0x7a0dde121420)
+12-25 19:43:07.714  1791  1791 W RichInputMethodSubtype: Can't find emoji subtype
+12-25 19:43:07.714  1791  1791 W RichInputMethodSubtype: No input method subtype found; returning dummy subtype: Multi-lingual subtype: android.view.inputmethod.InputMethodSubtype@d78b2ed0, zz
+12-25 19:43:07.728  1311  1311 W SurfaceFlinger: couldn't log to binary event log: overflow.
+12-25 19:43:07.754  1791  1806 I art     : Background sticky concurrent mark sweep GC freed 2586(345KB) AllocSpace objects, 1(16KB) LOS objects, 0% free, 6MB/6MB, paused 5.966ms total 15.177ms
+12-25 19:43:07.768  4440  4456 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:43:07.773  4440  4456 D skia    : [SkFontMgr Android Parser] '/product/etc/fonts_customization.xml' could not be opened
+12-25 19:43:07.778  1791  1791 I EmojiCategory: Last Emoji category id is 8
+12-25 19:43:07.801  1791  1791 W ViewPager: Requested offscreen page limit 0 too small; defaulting to 1
+12-25 19:43:07.805  1791  1791 I LatinIME: Starting input. Cursor position = -1,-1
+12-25 19:43:07.807  1791  1791 E RichInputConnection: Unable to connect to the editor to retrieve text.
+12-25 19:43:07.807  1791  1791 D RichInputConnection: Will try to retrieve text later.
+12-25 19:43:07.807  1791  1791 I InputAttributes: InputType.TYPE_NULL is specified
+12-25 19:43:07.823  1311  1317 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:43:07.825  1791  1791 D         : HostConnection::get() New Host Connection established 0x7a0dd998ce00, tid 1791
+12-25 19:43:07.926  1855  2056 D EGL_emulation: eglMakeCurrent: 0x7a0dde0620a0: ver 3 0 (tinfo 0x7a0dde00c4c0)
+12-25 19:43:07.936  1791  1791 I LatinIME: Starting input. Cursor position = 0,0
+12-25 19:43:07.970  1791  1791 W InputMethodService: Window size has been changed. This may cause jankiness of resizing window: -1 -> -2
+12-25 19:43:08.198  2182  2588 I Icing   : Indexing com.google.android.gms-internal.3p:MobileApplication from com.google.android.gms
+12-25 19:43:08.210  2182  2588 I Icing   : Indexing done com.google.android.gms-internal.3p:MobileApplication
+12-25 19:43:08.294  2182  2588 I Icing   : Indexing com.google.android.googlequicksearchbox-applications_uri from com.google.android.googlequicksearchbox
+12-25 19:43:08.313  2182  2588 I Icing   : Indexing done com.google.android.googlequicksearchbox-applications_uri
+12-25 19:43:08.314  2182  2588 I Icing   : Indexing com.google.android.gms-apps from com.google.android.gms
+12-25 19:43:08.321  2182  2588 I Icing   : Indexing done com.google.android.gms-apps
+12-25 19:43:08.381  4440  4455 I RustStdoutStderr: safe-area: top=24 bottom=48 left=0 right=0
+12-25 19:43:08.381  4440  4456 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:43:08.381  4440  4456 I unified-inbox: safe-area: source=decor view insets left=0 top=66 right=0 bottom=132
+12-25 19:43:09.587  4440  4455 I RustStdoutStderr: window: 393x851 dp (1080x2340 px, scale 2.75)
+12-25 19:43:09.643  1585  1615 I ActivityManager: Waited long enough for: ServiceRecord{bee4f96 u0 com.google.android.calendar/com.android.calendar.alerts.InitAlarmsService}
+12-25 19:43:10.230  1585  1790 E TaskPersister: File error accessing recents directory (directory doesn't exist?).
+12-25 19:43:10.368  4468  4468 W art     : Unexpected CPU variant for X86 using defaults: x86
+12-25 19:43:10.374  1585  2372 I ActivityManager: Start proc 4468:com.google.android.apps.photos:CameraShortcut/u0a65 for service com.google.android.apps.photos/.camerashortcut.CameraShortcutServiceImpl
+12-25 19:43:10.383  4468  4468 W System  : ClassLoader referenced unknown path: /system/app/Photos/lib/x86
+12-25 19:43:10.429  1585  1605 I ActivityManager: Killing 3947:com.android.chrome/u0a37 (adj 906): empty #17
+12-25 19:43:10.433  1585  2012 D CryptdConnector: SND -> {5 cryptfs getpwtype}
+12-25 19:43:10.434  1268  1302 D VoldCryptCmdListener: cryptfs getpwtype
+12-25 19:43:10.434  1585  1733 D CryptdConnector: RCV <- {213 5 default}
+12-25 19:43:10.468  1585  2278 D ActivityManager: cleanUpApplicationRecord -- 3947
+12-25 19:43:11.469  3687  3810 I Dialer  : SpamDatabaseHelper, inserted 150076 numbers into the server spam list.
+12-25 19:43:11.524  3687  3810 I Dialer  : SpamAsyncTaskUtil, updated spam list with complete list to blacklist version: 1798224719729
+12-25 19:43:11.527  3687  3810 I Dialer  : SpamAsyncTaskUtil, gRPC blocked list fetching completed.
+12-25 19:43:11.532  1585  1605 I ActivityManager: Killing 3961:com.google.android.onetimeinitializer/u0a17 (adj 906): empty #17
+12-25 19:43:11.533  1585  2012 D ActivityManager: cleanUpApplicationRecord -- 3961
+12-25 19:43:13.363  1808  2647 W Nearby  : Failed attempt #3 out of 3 for RestoreDeviceName [CONTEXT service_id=49 ]
+12-25 19:43:13.363  1808  2647 W Nearby  : java.lang.IllegalStateException: BluetoothAdapter not ready yet!
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at ajpy.d(:com.google.android.gms@202414023@20.24.14 (040800-319035315):2)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at ajpx.run(Unknown Source)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at bwuj.call(Unknown Source)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at bwuo.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):2)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at bwuo.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):9)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at ajpw.run(Unknown Source)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at java.lang.Thread.run(Thread.java:761)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at sow.run(Unknown Source)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1133)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:607)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at sux.run(:com.google.android.gms@202414023@20.24.14 (040800-319035315):0)
+12-25 19:43:13.363  1808  2647 W Nearby  : 	at java.lang.Thread.run(Thread.java:761)
+12-25 19:43:13.566  1585  1729 I InputReader: Reconfiguring input devices.  changes=0x00000010
+12-25 19:43:13.569  1980  1980 D CarrierSvcBindHelper: No carrier app for: 0
+12-25 19:43:13.572  1980  1980 D CarrierSvcBindHelper: No carrier app for: 0
+12-25 19:43:16.530  1585  2264 I ActivityManager: Killing 3201:com.google.android.apps.messaging/u0a66 (adj 906): empty #17
+12-25 19:43:16.578  1585  2278 D ActivityManager: cleanUpApplicationRecord -- 3201
+12-25 19:43:16.639  1585  3648 I ActivityManager: Killing 3989:com.google.process.gapps/u0a47 (adj 906): empty #17
+12-25 19:43:16.668  1585  2012 D ActivityManager: cleanUpApplicationRecord -- 3989
+12-25 19:43:17.208  1808  2634 W Nearby  : Failed attempt #3 out of 3 for RestoreDeviceName [CONTEXT service_id=49 ]
+12-25 19:43:17.208  1808  2634 W Nearby  : java.lang.IllegalStateException: BluetoothAdapter not ready yet!
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at ajpy.d(:com.google.android.gms@202414023@20.24.14 (040800-319035315):2)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at ajpx.run(Unknown Source)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at bwuj.call(Unknown Source)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at bwuo.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):2)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at bwuo.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):9)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at ajpw.run(Unknown Source)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at java.lang.Thread.run(Thread.java:761)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at sow.run(Unknown Source)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1133)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:607)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at sux.run(:com.google.android.gms@202414023@20.24.14 (040800-319035315):0)
+12-25 19:43:17.208  1808  2634 W Nearby  : 	at java.lang.Thread.run(Thread.java:761)
+12-25 19:43:17.419  2182  4499 I Vision  : Requesting optional module download of ocr.
+12-25 19:43:17.420  2182  4499 I Vision  : Checking for download completion for 83872 -- ocr
+12-25 19:43:17.423  2182  4496 I Authzen : [DeviceStateSyncManager] Device state updated successfully.
+12-25 19:43:17.636  1585  1770 D ConnectivityService: handleLingerComplete for NetworkAgentInfo [MOBILE (LTE) - 100]
+12-25 19:43:17.636  1585  1770 D ConnectivityService: NetworkAgentInfo [MOBILE (LTE) - 100] got DISCONNECTED, was satisfying 6
+12-25 19:43:17.637  1980  2121 D DcNetworkAgent: NetworkAgent: NetworkAgent channel lost
+12-25 19:43:17.637  1980  2121 D DcNetworkAgent: NetworkAgent: DcNetworkAgent: [unwanted]: disconnect apnContext={mApnType=default mState=CONNECTED mWaitingApns={[[ApnSettingV3] T-Mobile US, 1, 310260, epc.tmobile.com, , http://mms.msg.eng.t-mobile.com/mms/wapenc, , , , -1, *, IP, IP, true, 0, 0, 0, false, 0, 0, 0, 0, , , false]} mApnSetting={[ApnSettingV3] T-Mobile US, 1, 310260, epc.tmobile.com, , http://mms.msg.eng.t-mobile.com/mms/wapenc, , , , -1, *, IP, IP, true, 0, 0, 0, false, 0, 0, 0, 0, , , false} mReason=dataDisabled mDataEnabled=false mDependencyMet=true}
+12-25 19:43:17.658  1585  1786 D DnsEventListenerService: Logging 15 results for netId 100
+12-25 19:43:17.685  1386  1714 E Netd    : netlink response contains error (No such file or directory)
+12-25 19:43:18.593  1585  2045 I ActivityManager: Killing 2783:com.google.android.gms.ui/u0a13 (adj 906): empty #17
+12-25 19:43:18.628  1585  1605 D ActivityManager: cleanUpApplicationRecord -- 2783
+12-25 19:43:20.221  3577  3597 W Babel   : bcb TOOK TOO LONG! (15040ms > 10000ms)
+12-25 19:43:20.974  3577  3608 W Babel   : bcb TOOK TOO LONG! (15040ms > 10000ms)
+12-25 19:43:22.320  1585  1717 I ActivityManager: Killing 3577:com.google.android.talk/u0a52 (adj 906): empty #17
+12-25 19:43:22.378  1585  2045 D ActivityManager: cleanUpApplicationRecord -- 3577
+12-25 19:43:22.424  3705  3776 E FirebaseInstanceId: Token retrieval failed: INVALID_SENDER
+12-25 19:43:27.422  2182  4512 I Vision  : Requesting optional module download of ocr.
+12-25 19:43:27.423  2182  4512 I Vision  : Checking for download completion for 93875 -- ocr
+12-25 19:43:27.703  2182  2191 W SQLiteConnectionPool: A SQLiteConnection object for database '/data/user/0/com.google.android.gms/databases/lighter_registration.db' was leaked!  Please fix your application to end transactions in progress properly and to close the database when it is no longer needed.
+12-25 19:43:27.708  2182  4511 I LT_StubFactory: tachyonHostName = instantmessaging-pa.googleapis.com and tachyonPortNumber = 443
+12-25 19:43:27.709  2182  4511 D LT_OkHttpChannelBuilder: Using Spatula header keyless authentication.
+12-25 19:43:27.712  2182  4511 D LT_Lighter: finalizing
+12-25 19:43:27.712  2182  4511 D LT_LiMsgController: No accounts with open bind channel
+12-25 19:43:27.713  2182  4520 I LT_PhenotypeApiImplV12: Retrieve experiment configurations for: 
+12-25 19:43:27.719  2182  2182 I LT_PhenotypeApiImplV12: Phenotype registration succeeded
+12-25 19:43:27.720  1808  2616 W GLSUser : [DeviceKeyStore] Cannot load key: Device key file not found.
+12-25 19:43:27.897  1808  2616 W GLSUser : [AppCertManager] Failed to get security token.
+12-25 19:43:27.897  1808  2616 W GLSUser : java.io.IOException: Invalid scope
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at adiw.b(:com.google.android.gms@202414023@20.24.14 (040800-319035315):23)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at adiw.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):18)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at adiw.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):11)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at hwy.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):17)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at hww.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):5)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at hww.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):46)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at cpc.onTransact(:com.google.android.gms@202414023@20.24.14 (040800-319035315):5)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at android.os.Binder.transact(Binder.java:499)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at cta.onTransact(:com.google.android.gms@202414023@20.24.14 (040800-319035315):2)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at android.os.Binder.transact(Binder.java:499)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at aaeo.onTransact(:com.google.android.gms@202414023@20.24.14 (040800-319035315):17)
+12-25 19:43:27.897  1808  2616 W GLSUser : 	at android.os.Binder.execTransact(Binder.java:565)
+12-25 19:43:27.905  1808  2616 I Auth    : [ReflectiveChannelBinder] Successfully bound channel!
+12-25 19:43:27.911  1808  2616 W Conscrypt: Could not set socket write timeout: java.net.SocketException: Socket closed
+12-25 19:43:27.911  1808  2616 W Conscrypt: 	at com.google.android.gms.org.conscrypt.Platform.setSocketWriteTimeout(:com.google.android.gms@202414023@20.24.14 (040800-319035315):2)
+12-25 19:43:27.911  1808  2616 W Conscrypt: 	at com.google.android.gms.org.conscrypt.ConscryptFileDescriptorSocket.setSoWriteTimeout(:com.google.android.gms@202414023@20.24.14 (040800-319035315):0)
+12-25 19:43:27.918  1808  2616 W Conscrypt: Could not set socket write timeout: java.net.SocketException: Socket closed
+12-25 19:43:27.918  1808  2616 W Conscrypt: 	at com.google.android.gms.org.conscrypt.Platform.setSocketWriteTimeout(:com.google.android.gms@202414023@20.24.14 (040800-319035315):2)
+12-25 19:43:27.918  1808  2616 W Conscrypt: 	at com.google.android.gms.org.conscrypt.ConscryptFileDescriptorSocket.setSoWriteTimeout(:com.google.android.gms@202414023@20.24.14 (040800-319035315):0)
+12-25 19:43:27.966  1808  2616 W GLSUser : [AppCertManager] IOException while requesting key: 
+12-25 19:43:27.966  1808  2616 W GLSUser : java.io.IOException: Invalid device key response.
+12-25 19:43:27.966  1808  2616 W GLSUser : 	at hwy.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):49)
+12-25 19:43:27.966  1808  2616 W GLSUser : 	at hww.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):5)
+12-25 19:43:27.966  1808  2616 W GLSUser : 	at hww.a(:com.google.android.gms@202414023@20.24.14 (040800-319035315):46)
+12-25 19:43:27.966  1808  2616 W GLSUser : 	at cpc.onTransact(:com.google.android.gms@202414023@20.24.14 (040800-319035315):5)
+12-25 19:43:27.966  1808  2616 W GLSUser : 	at android.os.Binder.transact(Binder.java:499)
+12-25 19:43:27.966  1808  2616 W GLSUser : 	at cta.onTransact(:com.google.android.gms@202414023@20.24.14 (040800-319035315):2)
+12-25 19:43:27.966  1808  2616 W GLSUser : 	at android.os.Binder.transact(Binder.java:499)
+12-25 19:43:27.966  1808  2616 W GLSUser : 	at aaeo.onTransact(:com.google.android.gms@202414023@20.24.14 (040800-319035315):17)
+12-25 19:43:27.966  1808  2616 W GLSUser : 	at android.os.Binder.execTransact(Binder.java:565)
+12-25 19:43:27.966  1808  2616 W GLSUser : [DeviceKeyStore] Cannot load key: Device key file not found.
+12-25 19:43:27.967  2182  2182 D LT_ClntIntrcptrFctryV12: Spatula header: CjYKFmNvbS5nb29nbGUuYW5kcm9pZC5nbXMaHFdPSEVFejkwUWV3OUxDY0NjS0ZJQXRwSHVnND0YkYDWi5GpoN89
+12-25 19:43:30.440  2182  4512 I GmscoreIpa: how are you::
+12-25 19:43:30.594  2182  2635 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.music componentName=null serviceId=36
+12-25 19:43:30.597  2182  2957 I Icing   : updateResources: need to parse acek{com.google.android.music}
+12-25 19:43:30.686  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:30.693  2182  2595 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=null serviceId=30
+12-25 19:43:30.694  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:30.695  2182  2957 I Icing   : Indexing com.google.android.music-songs from com.google.android.music
+12-25 19:43:30.724  2182  2595 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.music componentName=null serviceId=36
+12-25 19:43:30.736  2182  2957 W Icing   : Content incarnation mismatch: Expected [1245af7186feab] found [ac42737353ed97e2]
+12-25 19:43:30.736  2182  2595 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.music componentName=null serviceId=36
+12-25 19:43:30.736  2182  2957 I Icing   : Indexing done com.google.android.music-songs
+12-25 19:43:30.736  2182  2957 E Icing   : Aborting indexing of corpus songs
+12-25 19:43:30.738  2182  2957 I Icing   : Indexing com.google.android.music-albums from com.google.android.music
+12-25 19:43:30.749  2182  2595 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.music componentName=null serviceId=36
+12-25 19:43:30.756  2182  2957 I Icing   : Indexing done com.google.android.music-albums
+12-25 19:43:30.756  2182  2957 I Icing   : Indexing com.google.android.music-artists from com.google.android.music
+12-25 19:43:30.757  2182  2595 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.music componentName=null serviceId=36
+12-25 19:43:30.769  2182  2595 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.music componentName=null serviceId=36
+12-25 19:43:30.775  2182  2957 I Icing   : Indexing done com.google.android.music-artists
+12-25 19:43:30.776  2182  2957 I Icing   : Indexing com.google.android.music-playlists from com.google.android.music
+12-25 19:43:30.776  2182  2595 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.music componentName=null serviceId=36
+12-25 19:43:30.796  2182  2957 I Icing   : Indexing done com.google.android.music-playlists
+12-25 19:43:30.796  2182  2957 I Icing   : Indexing com.google.android.music-top_albums from com.google.android.music
+12-25 19:43:30.807  2182  2957 I Icing   : Indexing done com.google.android.music-top_albums
+12-25 19:43:30.808  2182  2957 I Icing   : Indexing com.google.android.music-top_artists from com.google.android.music
+12-25 19:43:30.819  2182  2957 I Icing   : Indexing done com.google.android.music-top_artists
+12-25 19:43:30.819  2182  2957 I Icing   : Indexing com.google.android.music-top_tracks from com.google.android.music
+12-25 19:43:30.830  2182  2957 I Icing   : Indexing done com.google.android.music-top_tracks
+12-25 19:43:30.832  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:30.835  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:30.836  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:30.838  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:30.839  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:30.842  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:30.842  2182  2957 I Icing   : Removing corpus key com.google.android.music-songs for package com.google.android.music
+12-25 19:43:30.888  2182  2957 I native  : flash-index.cc:1509 Flash index sort hb 188 prefix-hits 390 -> 385 at 37.890ms
+12-25 19:43:30.942  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:30.945  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:30.946  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:30.951  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:30.952  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:30.960  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:30.961  2182  2957 W Icing   : No valid account for uploading user actions
+12-25 19:43:30.964  2182  2957 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-25 19:43:30.964  2182  2957 I Icing   : Indexing com.google.android.music-songs from com.google.android.music
+12-25 19:43:30.970  2182  2957 I Icing   : Indexing done com.google.android.music-songs
+12-25 19:43:32.112  2182  2626 W ChimeraConfigurator: Error syncing flags: qoq: COMMIT_TIMEOUT
+12-25 19:43:32.112  2182  2626 I ChmraDebugLogger: [79] COMMIT_TIMEOUT
+12-25 19:43:32.115  2182  2626 I ChmraDebugLogger: [52] null
+12-25 19:43:32.119  2182  2626 I ChimeraConfigService: Scheduling checkin for one-off execution between [3300,43200] seconds from now (1798227812119)
+12-25 19:43:32.122  2182  2626 I ChimeraConfigurator: Starting update, reason: 4 urgentFeatures: vision.ocr:-1
+12-25 19:43:32.738  1311  1730 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:43:32.738  1311  1317 D PermissionCache: checking android.permission.READ_FRAME_BUFFER for uid=2000 => granted (205 us)
+12-25 19:43:32.738  1311  1317 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:43:32.741  4543  4543 D         : HostConnection::get() New Host Connection established 0x7c1fd8c2d4e0, tid 4543
+12-25 19:43:32.876  1311  1315 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:43:32.877  1311  1317 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:43:32.878  4548  4548 D         : HostConnection::get() New Host Connection established 0x7b039c62d4e0, tid 4548
+12-25 19:43:33.094  4551  4551 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:33.095  4551  4551 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:33.095  4551  4551 I art     : RelocateImage: /system/bin/patchoat --input-image-location=/system/framework/boot.art --output-image-file=/data/local/tmp/dalvik-cache/x86_64/system@framework@boot.art --instruction-set=x86_64 --base-offset-delta=1970176
+12-25 19:43:33.245  4551  4551 W art     : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:43:33.247  4551  4551 D ICU     : No timezone override file found: /data/local/tmp/misc/zoneinfo/current/icu/icu_tzdata.dat
+12-25 19:43:33.260  4551  4551 E memtrack: Couldn't load memtrack module (No such file or directory)
+12-25 19:43:33.260  4551  4551 E android.os.Debug: failed to load memtrack module: -2
+12-25 19:43:33.260  4551  4551 I Radio-JNI: register_android_hardware_Radio DONE
+12-25 19:43:33.263  4551  4551 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:34.302  4551  4551 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+12-25 19:43:34.308  1585  1717 W WindowManager: Attempted to remove non-existing token: android.os.Binder@4267ca8
+12-25 19:43:34.313  4551  4551 D AndroidRuntime: Shutting down VM
+12-25 19:43:34.497  4571  4571 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:34.498  4571  4571 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:34.518  4571  4571 W art     : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:43:34.520  4571  4571 D ICU     : No timezone override file found: /data/misc/zoneinfo/current/icu/icu_tzdata.dat
+12-25 19:43:34.528  4571  4571 E memtrack: Couldn't load memtrack module (No such file or directory)
+12-25 19:43:34.528  4571  4571 E android.os.Debug: failed to load memtrack module: -2
+12-25 19:43:34.529  4571  4571 I Radio-JNI: register_android_hardware_Radio DONE
+12-25 19:43:34.532  4571  4571 D AndroidRuntime: Calling main entry com.android.commands.wm.Wm
+12-25 19:43:34.535  4571  4571 D AndroidRuntime: Shutting down VM
+12-25 19:43:34.569  1311  1317 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:43:34.570  1311  1315 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:43:34.572  4583  4583 D         : HostConnection::get() New Host Connection established 0x77e5b2c2d4e0, tid 4583
+12-25 19:43:34.778  4586  4586 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:34.778  4586  4586 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:34.797  4586  4586 W art     : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:43:34.799  4586  4586 D ICU     : No timezone override file found: /data/misc/zoneinfo/current/icu/icu_tzdata.dat
+12-25 19:43:34.807  4586  4586 E memtrack: Couldn't load memtrack module (No such file or directory)
+12-25 19:43:34.807  4586  4586 E android.os.Debug: failed to load memtrack module: -2
+12-25 19:43:34.808  4586  4586 I Radio-JNI: register_android_hardware_Radio DONE
+12-25 19:43:34.811  4586  4586 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-25 19:43:34.814  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=810.0, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91264, downTime=91264, deviceId=0, source=0x1002 }
+12-25 19:43:34.816  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=810.0, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91264, downTime=91264, deviceId=0, source=0x1002 }
+12-25 19:43:34.836  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=766.8, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91288, downTime=91288, deviceId=0, source=0x1002 }
+12-25 19:43:34.854  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=734.4, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91306, downTime=91306, deviceId=0, source=0x1002 }
+12-25 19:43:34.866  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=712.8, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91318, downTime=91318, deviceId=0, source=0x1002 }
+12-25 19:43:34.882  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=684.0, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91334, downTime=91334, deviceId=0, source=0x1002 }
+12-25 19:43:34.899  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=653.4, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91351, downTime=91351, deviceId=0, source=0x1002 }
+12-25 19:43:34.915  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=622.8, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91368, downTime=91368, deviceId=0, source=0x1002 }
+12-25 19:43:34.932  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=594.0, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91384, downTime=91384, deviceId=0, source=0x1002 }
+12-25 19:43:34.949  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=563.4, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91401, downTime=91401, deviceId=0, source=0x1002 }
+12-25 19:43:34.965  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=532.80005, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91418, downTime=91418, deviceId=0, source=0x1002 }
+12-25 19:43:34.982  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=504.0, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91434, downTime=91434, deviceId=0, source=0x1002 }
+12-25 19:43:34.999  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=473.4, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91451, downTime=91451, deviceId=0, source=0x1002 }
+12-25 19:43:35.015  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=442.8, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91468, downTime=91468, deviceId=0, source=0x1002 }
+12-25 19:43:35.032  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=414.0, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91484, downTime=91484, deviceId=0, source=0x1002 }
+12-25 19:43:35.049  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=383.4, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91501, downTime=91501, deviceId=0, source=0x1002 }
+12-25 19:43:35.066  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=352.8, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91518, downTime=91518, deviceId=0, source=0x1002 }
+12-25 19:43:35.082  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=324.0, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91534, downTime=91534, deviceId=0, source=0x1002 }
+12-25 19:43:35.099  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=293.40002, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91551, downTime=91551, deviceId=0, source=0x1002 }
+12-25 19:43:35.115  4586  4586 I Input   : injectMotionEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=270.0, y[0]=702.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=91568, downTime=91568, deviceId=0, source=0x1002 }
+12-25 19:43:35.116  4586  4586 D AndroidRuntime: Shutting down VM
+12-25 19:43:36.146  1311  2058 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:43:36.147  1311  1317 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:43:36.148  4598  4598 D         : HostConnection::get() New Host Connection established 0x7f5412e2d4e0, tid 4598
+12-25 19:43:36.355  4601  4601 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:36.356  4601  4601 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:36.374  4601  4601 W art     : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:43:36.376  4601  4601 D ICU     : No timezone override file found: /data/misc/zoneinfo/current/icu/icu_tzdata.dat
+12-25 19:43:36.383  4601  4601 E memtrack: Couldn't load memtrack module (No such file or directory)
+12-25 19:43:36.383  4601  4601 E android.os.Debug: failed to load memtrack module: -2
+12-25 19:43:36.384  4601  4601 I Radio-JNI: register_android_hardware_Radio DONE
+12-25 19:43:36.387  4601  4601 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-25 19:43:36.390  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=540.0, y[0]=602.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92841, downTime=92841, deviceId=0, source=0x1002 }
+12-25 19:43:36.391  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=602.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92841, downTime=92841, deviceId=0, source=0x1002 }
+12-25 19:43:36.410  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=616.6667, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92863, downTime=92863, deviceId=0, source=0x1002 }
+12-25 19:43:36.432  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=630.6667, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92884, downTime=92884, deviceId=0, source=0x1002 }
+12-25 19:43:36.449  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=642.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92901, downTime=92901, deviceId=0, source=0x1002 }
+12-25 19:43:36.465  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=653.3333, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92918, downTime=92918, deviceId=0, source=0x1002 }
+12-25 19:43:36.482  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=664.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92934, downTime=92934, deviceId=0, source=0x1002 }
+12-25 19:43:36.499  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=675.3333, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92951, downTime=92951, deviceId=0, source=0x1002 }
+12-25 19:43:36.515  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=686.6667, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92968, downTime=92968, deviceId=0, source=0x1002 }
+12-25 19:43:36.532  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=697.3333, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=92984, downTime=92984, deviceId=0, source=0x1002 }
+12-25 19:43:36.549  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=708.6667, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93001, downTime=93001, deviceId=0, source=0x1002 }
+12-25 19:43:36.566  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=720.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93018, downTime=93018, deviceId=0, source=0x1002 }
+12-25 19:43:36.582  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=730.6666, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93034, downTime=93034, deviceId=0, source=0x1002 }
+12-25 19:43:36.599  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=742.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93051, downTime=93051, deviceId=0, source=0x1002 }
+12-25 19:43:36.616  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=753.3333, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93068, downTime=93068, deviceId=0, source=0x1002 }
+12-25 19:43:36.632  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=764.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93084, downTime=93084, deviceId=0, source=0x1002 }
+12-25 19:43:36.649  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=775.3333, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93101, downTime=93101, deviceId=0, source=0x1002 }
+12-25 19:43:36.666  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=786.6667, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93118, downTime=93118, deviceId=0, source=0x1002 }
+12-25 19:43:36.682  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_MOVE, actionButton=0, id[0]=0, x[0]=540.0, y[0]=797.3334, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93134, downTime=93134, deviceId=0, source=0x1002 }
+12-25 19:43:36.699  4601  4601 I Input   : injectMotionEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=540.0, y[0]=802.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=93151, downTime=93151, deviceId=0, source=0x1002 }
+12-25 19:43:36.700  4601  4601 D AndroidRuntime: Shutting down VM
+12-25 19:43:37.729  1311  2058 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:43:37.730  1311  1315 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:43:37.731  4614  4614 D         : HostConnection::get() New Host Connection established 0x7ee1e2e2d4e0, tid 4614
+12-25 19:43:37.937  4617  4617 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:37.939  4617  4617 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:37.958  4617  4617 W art     : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:43:37.959  4617  4617 D ICU     : No timezone override file found: /data/misc/zoneinfo/current/icu/icu_tzdata.dat
+12-25 19:43:37.967  4617  4617 E memtrack: Couldn't load memtrack module (No such file or directory)
+12-25 19:43:37.967  4617  4617 E android.os.Debug: failed to load memtrack module: -2
+12-25 19:43:37.967  4617  4617 I Radio-JNI: register_android_hardware_Radio DONE
+12-25 19:43:37.970  4617  4617 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-25 19:43:37.973  4617  4617 I Input   : injectMotionEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=540.0, y[0]=982.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=94424, downTime=94424, deviceId=0, source=0x1002 }
+12-25 19:43:37.974  4617  4617 I Input   : injectMotionEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=540.0, y[0]=982.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=94424, downTime=94424, deviceId=0, source=0x1002 }
+12-25 19:43:37.977  4617  4617 D AndroidRuntime: Shutting down VM
+12-25 19:43:38.628  2182  4627 I Vision  : Requesting optional module download of ocr.
+12-25 19:43:38.628  2182  4627 I Vision  : Checking for download completion for 105080 -- ocr
+12-25 19:43:41.016  1311  1317 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:43:41.017  1311  1315 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:43:41.018  4632  4632 D         : HostConnection::get() New Host Connection established 0x7d5b1742d4e0, tid 4632
+12-25 19:43:41.213  4635  4635 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:41.213  4635  4635 D AndroidRuntime: CheckJNI is OFF
+12-25 19:43:41.232  4635  4635 W art     : Unexpected CPU variant for X86 using defaults: x86_64
+12-25 19:43:41.234  4635  4635 D ICU     : No timezone override file found: /data/misc/zoneinfo/current/icu/icu_tzdata.dat
+12-25 19:43:41.242  4635  4635 E memtrack: Couldn't load memtrack module (No such file or directory)
+12-25 19:43:41.242  4635  4635 E android.os.Debug: failed to load memtrack module: -2
+12-25 19:43:41.242  4635  4635 I Radio-JNI: register_android_hardware_Radio DONE
+12-25 19:43:41.245  4635  4635 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-25 19:43:41.245  4635  4635 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=97698, downTime=97698, deviceId=-1, source=0x101 }
+12-25 19:43:41.249  4635  4635 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=97698, downTime=97698, deviceId=-1, source=0x101 }
+12-25 19:43:41.253  4635  4635 D AndroidRuntime: Shutting down VM
+12-25 19:43:41.282  1311  2058 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 3334144
+12-25 19:43:41.284  1585  2264 D         : HostConnection::get() New Host Connection established 0x7a0dce6ceba0, tid 2264
+12-25 19:43:41.332  2411  2649 D EGL_emulation: eglMakeCurrent: 0xeea07e80: ver 3 0 (tinfo 0xcb7bdd50)
+12-25 19:43:41.355  1311  4645 D         : HostConnection::get() New Host Connection established 0x7b2867e2d6c0, tid 4645
+12-25 19:43:41.381  4440  4440 W IInputConnectionWrapper: reportFullscreenMode on inexistent InputConnection
+12-25 19:43:41.381  4440  4440 W IInputConnectionWrapper: finishComposingText on inactive InputConnection
+12-25 19:43:41.393  2451  2505 D EGL_emulation: eglMakeCurrent: 0x7a0dd9867480: ver 3 0 (tinfo 0x7a0dd98fbb40)
+12-25 19:43:41.422  2411  2411 I OptInState: There is a new client and it does not support opt-in. Dropping request.
+12-25 19:43:41.425  2411  2537 W LocationOracle: No location history returned by ContextManager
+12-25 19:43:41.439  2411  2411 I MicroDetectionWorker: Micro detection mode: [mDetectionMode: [1]].
+12-25 19:43:41.439  2411  2411 I AudioController: Using mInputStreamFactoryBuilder
+12-25 19:43:41.454  2411  4647 I MicroRecognitionRunner: Starting detection.
+12-25 19:43:41.455  2411  2517 I MicrophoneInputStream: mic_starting com.google.android.apps.gsa.staticplugins.z.c@432974
+12-25 19:43:41.457  2411  2517 I MicrophoneInputStream: mic_started com.google.android.apps.gsa.staticplugins.z.c@432974
+12-25 19:43:41.457  2411  2517 E ActivityThread: Failed to find provider info for com.google.android.apps.gsa.testing.ui.audio.recorded
+12-25 19:43:41.461  2411  2411 I MicroDetectionWorker: onReady
+12-25 19:43:41.465  1377  4650 I AudioFlinger: AudioFlinger's thread 0xf4383100 ready to run
+12-25 19:43:41.466  2411  4647 E Tee     : Incorrect start position: startPosition: 2145563647, mBufferBegin: 320000, mBufferEnd: 762240
+12-25 19:43:41.481  2411  4647 W ErrorReporter: reportError [type: 211, code: 524300]: Error reading from input stream
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: onFatalError, processing error from engine(4)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: com.google.android.apps.gsa.shared.speech.a.g: Error reading from input stream
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at com.google.android.apps.gsa.staticplugins.recognizer.i.a.a(SourceFile:342)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at com.google.android.apps.gsa.staticplugins.recognizer.i.a$1.run(SourceFile:1367)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:428)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at java.util.concurrent.FutureTask.run(FutureTask.java:237)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at com.google.android.apps.gsa.shared.util.concurrent.a.ak.run(SourceFile:66)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1133)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:607)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at java.lang.Thread.run(Thread.java:761)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at com.google.android.apps.gsa.shared.util.concurrent.a.ad$1.run(SourceFile:85)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: Caused by: com.google.android.apps.gsa.shared.exception.GsaIOException: Error code: 393241 | No splits possible, buffers rewound.
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at com.google.android.apps.gsa.speech.audio.Tee.axB(SourceFile:183)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at com.google.android.apps.gsa.speech.audio.ak.lR(SourceFile:242)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	at com.google.android.apps.gsa.staticplugins.recognizer.i.a$1.run(SourceFile:1352)
+12-25 19:43:41.481  2411  4647 W ErrorProcessor: 	... 7 more
+12-25 19:43:41.481  2411  4647 I AudioController: internalShutdown
+12-25 19:43:41.481  2411  4647 I MicrophoneInputStream: mic_close com.google.android.apps.gsa.staticplugins.z.c@432974
+12-25 19:43:41.500  2411  2707 I MicroRecognitionRunner: Stopping hotword detection.
+12-25 19:43:41.523  2411  2411 I MicroDetector: Keeping mic open: false
+12-25 19:43:41.523  2411  2411 I MicroDetectionWorker: #onError(false)
+12-25 19:43:41.523  2411  4646 I DeviceStateChecker: DeviceStateChecker cancelled
+12-25 19:43:41.524  2411  2422 I art     : Background sticky concurrent mark sweep GC freed 6766(431KB) AllocSpace objects, 0(0B) LOS objects, 9% free, 10MB/11MB, paused 10.610ms total 63.064ms
+12-25 19:43:41.528  1808  2584 W GCoreFlp: No location to return for getLastLocation()
+12-25 19:43:41.531  1808  2584 W GCoreFlp: No location to return for getLastLocation()
+12-25 19:43:41.538  1855  2056 D EGL_emulation: eglMakeCurrent: 0x7a0dde0620a0: ver 3 0 (tinfo 0x7a0dde00c4c0)
+12-25 19:43:41.574  1311  1317 E BufferQueueProducer: [dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity] cancelBuffer: BufferQueue has no connected producer
+12-25 19:43:41.575  4440  4455 I RustStdoutStderr: destroy: window finishing=true changing-configurations=0x0 in-change=false
+12-25 19:43:41.575  4440  4455 I RustStdoutStderr: destroy: activity finishing=true changing-configurations=0x0 in-change=false
+12-25 19:43:41.576  4440  4455 I RustStdoutStderr: lifecycle: android_main returned Ok, the app asked for its own end
+12-25 19:43:44.281  1311  1730 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-25 19:43:44.282  1311  1317 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 10108928
+12-25 19:43:44.284  4654  4654 D         : HostConnection::get() New Host Connection established 0x77eda302d4e0, tid 4654

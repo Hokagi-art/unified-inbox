@@ -1,0 +1,91 @@
+using system-images;android-36;google_apis;x86_64
+== avd directory: /home/runner/.android/avd
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec 25 19:42 leg-api36.avd
+-rw-r--r-- 1 runner runner   86 Dec 25 19:42 leg-api36.ini
+== leg-api36.ini:
+avd.ini.encoding=UTF-8
+path=/home/runner/.android/avd/leg-api36.avd
+target=android-36
+== starting emulator for system-images;android-36;google_apis;x86_64
+emulator pid 2722
+  waiting: adb state='none' sys.boot_completed='none' elapsed 0s
+  waiting: adb state='device' sys.boot_completed='none' elapsed 30s
+booted in 61s
+== screen: Physical size: 1080x2340 / Physical density: 440
+== font_scale: 1.0
+== android: 16 (API 36)
+== installing apk/unified-inbox-x86_64.apk (29161566 bytes)
+Performing Streamed Install
+Success
+== launching dev.unifiedinbox.app/dev.unifiedinbox.app.MainActivity
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 948
+WaitTime: 963
+Complete
+== pid: 2487
+== resumed:
+    topResumedActivity=ActivityRecord{236547019 u0 dev.unifiedinbox.app/.MainActivity t8}
+== crash buffer: clean
+== screen.png 234045 bytes
+== two captures in a row are identical (stable frame)
+== ui.xml 1867 bytes
+== logcat lines: 28007
+12-25 19:43:44.643  2894  3143 I EGL_emulation: Opening libGLESv1_CM_emulation.so
+12-25 19:43:44.643  2894  3143 I EGL_emulation: Opening libGLESv2_emulation.so
+12-25 19:43:45.011  3791  3791 D nativeloader: InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libapexsupport.so:libavf.so:libbinder_ndk.so:libc.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libselinux.so:libsync.so:libvendorsupport.so:libvndksupport.so:libvulkan.so
+12-25 19:43:46.456  3862  3862 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 19:43:46.487  3862  3862 I AndroidRuntime: Using default boot image
+12-25 19:43:46.487  3862  3862 I AndroidRuntime: Leaving lock profiling enabled
+12-25 19:43:46.793  3862  3862 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-25 19:43:46.928  3862  3862 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 19:43:46.954  3862  3862 I AconfigPackage: com.android.graphics.egl.flags is mapped to system
+12-25 19:43:46.995  3578  3671 I BugleSuperSort: beforeSyncStarts: Disabling MessageChangeListener
+12-25 19:43:47.061  3578  3786 W BugleSelfIdentity: SelfIdentity 1 wraps a subId = -1
+12-25 19:43:47.358  3578  3698 I BugleRcsProvisioning: BugleSystemBindingManager: onBootComplete
+12-25 19:43:47.439  3578  3656 I BugleSatellite: Retrieving current session status
+12-25 19:43:47.442  3578  3780 I BugleSatellite: Calling SatelliteSessionStateService.getSatelliteSessionState
+12-25 19:43:47.606  3578  3698 I BugleSatellite: Processing boot complete event.
+12-25 19:43:47.623  3578  3704 I BugleSatellite: Reporting to Telephony: SMS supported = false
+12-25 19:43:47.708  3578  3699 W BugleSatellite: Call SatelliteSessionStateService.getSatelliteSessionState failed
+12-25 19:43:47.708  3578  3699 W BugleSatellite: io.grpc.StatusException: UNIMPLEMENTED: bindService(Intent { act=grpc.io.action.BIND xflg=0x4 cmp=com.google.android.apps.stargate/.endpointservice.GrpcEndpointService }) returned false
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at ffpv.a(PG:17)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at ewdd.run(PG:9)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at elsj.run(PG:13)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at ewdf.e(PG:13)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at ewdf.a(PG:6)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at ffdj.g(PG:1)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at ffdg.a(PG:28)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at ffec.run(PG:7)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at ffnw.run(PG:12)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at dubu.run(PG:7)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at eosd.run(PG:44)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at duem.run(PG:18)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at dubc.run(PG:8)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at java.lang.Thread.run(Thread.java:1119)
+12-25 19:43:47.708  3578  3699 W BugleSatellite: 	at ducv.run(PG:61)
+12-25 19:43:47.715  3578  3657 I BugleSatellite: Processing onSatelliteSessionChanged to [SESSION_STATUS_UNKNOWN]
+12-25 19:43:47.726  3578  3657 W BugleSatellite: Ignoring unsupported session status: SESSION_STATUS_UNKNOWN
+12-25 19:43:47.843  3578  3648 I BugleSearch: Queues icing index rebuild work item. [CONTEXT class_name="IcingSyncManagerListener" ]
+12-25 19:43:48.072  3578  3652 I BugleSuperSort: allSyncsComplete: Enabling MessageChangeListener
+12-25 19:43:48.144  3578  3648 I BugleSuperSort: allSyncsComplete: Enabling MessageChangeListener
+12-25 19:43:48.247  3578  3652 I BugleSuperSort: allSyncsComplete: Enabling MessageChangeListener
+12-25 19:43:48.804  3862  3862 D AndroidRuntime: Shutting down VM
+== screen 1080x2340
+== after back: pid 2487
+12-25 19:43:41.440  3582  3582 E marvin.talkback: Not starting debugger since process cannot load the jdwp agent.
+12-25 19:43:41.685  3582  3582 I marvin.talkback: AssetManager2(0x7a5588a1a378) locale list changing from [] to [en-US]
+12-25 19:43:44.199  3113  3157 I RkpdRegistrationBinder: Key requested for : android.hardware.security.keymint.IRemotelyProvisionedComponent/default, clientUid: 1017, keyId: 10147, callback: 93200108
+12-25 19:43:52.027  3113  3160 I RkpdRegistrationBinder: Key requested for : android.hardware.security.keymint.IRemotelyProvisionedComponent/default, clientUid: 1017, keyId: 10147, callback: 208753851
+12-25 19:43:53.255  3113  3171 I RkpdRegistrationBinder: Key requested for : android.hardware.security.keymint.IRemotelyProvisionedComponent/default, clientUid: 1017, keyId: 10147, callback: 212689942
+12-25 19:43:58.209  2487  2509 I RustStdoutStderr: back: screen=thread handled=true going=inbox place=saved
+12-25 19:43:58.209  2487  2509 I RustStdoutStderr: back: handled=true
+12-25 19:43:58.884  2395  2535 I Multidevice: [FeatureSettingsApiService] registerXdFeatureStatusListener(featureKeys: [4], enableImmediateCallback: true) [CONTEXT service_id=348 ]
+12-25 19:43:58.899  2395  2535 I Multidevice: [FeatureSettingsApiService] registerXdFeatureStatusListener(featureKeys: [4], enableImmediateCallback: true) [CONTEXT service_id=348 ]
+12-25 19:44:00.452  3113  3163 I RkpdRegistrationBinder: Key requested for : android.hardware.security.keymint.IRemotelyProvisionedComponent/default, clientUid: 1017, keyId: 10147, callback: 31069037
+== picker probe runs on api33 only, skipping on api36
+RESULT {"leg": "api36", "api": 36, "result": "PASS", "failed_at_stage": null, "booted": true, "installed": true, "launched": true, "alive_after_launch": true, "crash_recorded": false, "note": "app running, screen captured, strip and back probes run"}
+== api36 finished: PASS (stage done) exit 0
