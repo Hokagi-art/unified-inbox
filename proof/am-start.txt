@@ -1,0 +1,8 @@
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 277
+WaitTime: 290
+Complete
+    topResumedActivity=ActivityRecord{3355cd4 u0 dev.unifiedinbox.app/.MainActivity t8}

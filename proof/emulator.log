@@ -1,0 +1,77 @@
+step 1: starting the relay
+{"ok":true,"service":"unified-inbox-relay","time":"2026-12-25T23:33:24.059Z"}
+step 2: installing the APK
+Performing Streamed Install
+Success
+step 3: log capture, before any launch
+step 4: the relay creates the account, with no app involved
+{"account":{"id":"84e2b16f-847d-4c8c-9009-fd5783d39c5d","channel":"telegram","external_id":"bot-1","display_name":"Phone test","key_version":1,"retention_hours":72,"created_at":"2026-12-25T23:33:26.947Z"},"device_id":"52148eb6-807a-44e2-a8fc-ae78b8f2ab0c","device_token":"fuUr_Lsj-jp063-wJUeOQ2hScq0fhlfuI90YZRs2OCg","key_version":1,"sealed_key":{"v":1,"alg":"aes256_gcm","key_version":1,"nonce":"i8pmPOqasqqUk0AT","ciphertext":"xnV_lyW6NzRUC5sRFeFQLzG_yLRWUxqCmT9SkskbCLK63nvvC2yEhvTVj3npGgbH"}}
+account: 84e2b16f-847d-4c8c-9009-fd5783d39c5d
+step 5: the relay stores a message while the phone does not exist
+{"accepted":1,"duplicates":0,"unresolved":0,"skipped":0}
+step 6: the relay mints the ticket
+{"pairing_id":"a519b7f3-ea9c-4470-b82c-133ed1943efd","pairing_secret":"87HWDxXQCYT6gJqo5rddnh6_UaVlbP4BXysoyH8aTSg","code":"8TBC84","expires_at":"2026-12-25T23:38:27.042Z"}
+link: 188 characters
+step 7: the second device identity starts from nothing
+Success
+step 8: device B joins with the link, pulls, and opens
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 277
+WaitTime: 290
+Complete
+    topResumedActivity=ActivityRecord{3355cd4 u0 dev.unifiedinbox.app/.MainActivity t8}
+link sent to device B: 188 characters
+12-25 23:33:31.221  2289  2309 I RustStdoutStderr: probe: intent test_action=scan_stub
+12-25 23:33:31.221  2289  2309 I RustStdoutStderr: probe: scan_stub requested link_len=188
+12-25 23:33:31.278  2289  2309 I RustStdoutStderr: scanner: got a code, 188 characters
+12-25 23:33:31.278  2289  2309 I RustStdoutStderr: scanner: stubbed scan handed to the activity
+12-25 23:33:31.786  2289  2309 I RustStdoutStderr: scan: Linked Phone test (Telegram). Paste its provider token on the accounts screen to send from this device.
+12-25 23:33:31.788  2289  2309 I RustStdoutStderr: sealing: drew the account key pair for 84e2b16f-847d-4c8c-9009-fd5783d39c5d
+12-25 23:33:31.800  2289  2309 I RustStdoutStderr: sealing: the relay now stores this account as symmetric-v1 (1 devices without a key)
+12-25 23:33:31.827  2289  2309 I RustStdoutStderr: scan: sync 1 applied 1
+12-25 23:33:31.827  2289  2309 I RustStdoutStderr: scan: showing thread b8cd0769c87d76e2d601e50d6de2e894 text=the relay stored this and cannot read it
+12-25 23:33:32.206  2289  2309 I RustStdoutStderr: scan: applied 1 events in total
+step 9: what the relay holds
+{
+  "accounts": [
+    {
+      "id": "84e2b16f-847d-4c8c-9009-fd5783d39c5d",
+      "seal_format": null
+    }
+  ],
+  "devices": [
+    {
+      "id": "52148eb6-807a-44e2-a8fc-ae78b8f2ab0c",
+      "label": "pc",
+      "has_key": 0
+    },
+    {
+      "id": "4b1f279c-380b-49ee-a4e0-1bb30e21c7b2",
+      "label": "Android",
+      "has_key": 1
+    }
+  ],
+  "pairings": [
+    {
+      "id": "a519b7f3-ea9c-4470-b82c-133ed1943efd",
+      "blob_cleared": 1,
+      "claimed": 1
+    }
+  ],
+  "messages": [
+    {
+      "seq": 1,
+      "key_version": 1,
+      "envelope": "{\"v\":1,\"alg\":\"aes256_gcm\",\"key_version\":1,\"nonce\":\"hhZ0-7_7k5eLETN2\",\"ciphertext\":\"xBDet20rdSgki75YEsaLZR2lV220joaAgraftCtHlJG750yu11OoVrGU_y7JETM-E9CX-ArZxwnqPmlBlFV8T7pYRY07Ba5BEIIflsHQnbWwilfrmD8UJHJYpGNyahEd7LXmAIQquid_WJrso4TDdbQhx5SnbqZr7jrGsKEg7FlSmoNU2Q9lvmpqeagW8V02s-oqUNwXXD4EQR4Pryr7XtnjXaLAM-lsAtkxZ9bfDeqAUgGM-j6jyvCFttXj_7fEyvJrq5sEipvahC-CqraWTVr_UEqF_QLb92s3PBOAoCzc7JM829QCd99lZ3Dnxt8pS6-IwrDGPO4A9vOyzW_cjZ9t5uaiLJkEqmAQDaZ69kixQKBG2wOxI5WiyB3goWC9R8csDEehylXPgUpfKjpXQFIgAJr47RGaC9i9FSba7JnOZZ2gGaWnQ93Ndcjr3sJilHyOkFVmHI2ZyAU6aoeVUB1zdXcp7ijSasdM19KlqtzFbqvj6Xg3yZ1d6OHUFMsaG1bIwmqBLdC28Tm1urddpdr03h8mMDZUW71Opt9faMdsfwIkTiXqTG45YGjZ_AN6GoUCbqWtZuIRzv7etMOUxvy6ruRRnShUyv1hYbNG9T8tWivyuOnT46EYEtcpwEaqG5FwdaXBBW9Dt0PMl45kTGE8ElDUAS93Qs0CcGT8vINWQICeNzYulPQFiqygkNdpDPFBBSNYfePs6F74pNcRDiD7rccuwFY2vQOtIIO2fuoJcj5-qG2GAdm_1y35mHyxbFtwZg\"}"
+    }
+  ]
+}
+(node:13228) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+step 10: the checks, each named
+device rows on the account: 2
+checks: plaintext_absent=yes(not required on this leg) a_no_code=na(no app device A) b_joined=yes b_opened=yes b_showed=yes b_scan_route=yes
+verdict: proven (relay-minted claim, stubbed scan) - the relay created the account and minted the ticket with no app involved, the app claimed it through the scan route (Java method, JNI, scan handler), has a device row, pulled the message stored before it existed, and reports showing it. plaintext_absent=yes, and that is expected: this account is unsealed, so this leg says nothing about sealing. The camera and the decoding of a real code are NOT covered: the emulator has no camera.

@@ -1,0 +1,34 @@
+{
+  "accounts": [
+    {
+      "id": "84e2b16f-847d-4c8c-9009-fd5783d39c5d",
+      "seal_format": null
+    }
+  ],
+  "devices": [
+    {
+      "id": "52148eb6-807a-44e2-a8fc-ae78b8f2ab0c",
+      "label": "pc",
+      "has_key": 0
+    },
+    {
+      "id": "4b1f279c-380b-49ee-a4e0-1bb30e21c7b2",
+      "label": "Android",
+      "has_key": 1
+    }
+  ],
+  "pairings": [
+    {
+      "id": "a519b7f3-ea9c-4470-b82c-133ed1943efd",
+      "blob_cleared": 1,
+      "claimed": 1
+    }
+  ],
+  "messages": [
+    {
+      "seq": 1,
+      "key_version": 1,
+      "envelope": "{\"v\":1,\"alg\":\"aes256_gcm\",\"key_version\":1,\"nonce\":\"hhZ0-7_7k5eLETN2\",\"ciphertext\":\"xBDet20rdSgki75YEsaLZR2lV220joaAgraftCtHlJG750yu11OoVrGU_y7JETM-E9CX-ArZxwnqPmlBlFV8T7pYRY07Ba5BEIIflsHQnbWwilfrmD8UJHJYpGNyahEd7LXmAIQquid_WJrso4TDdbQhx5SnbqZr7jrGsKEg7FlSmoNU2Q9lvmpqeagW8V02s-oqUNwXXD4EQR4Pryr7XtnjXaLAM-lsAtkxZ9bfDeqAUgGM-j6jyvCFttXj_7fEyvJrq5sEipvahC-CqraWTVr_UEqF_QLb92s3PBOAoCzc7JM829QCd99lZ3Dnxt8pS6-IwrDGPO4A9vOyzW_cjZ9t5uaiLJkEqmAQDaZ69kixQKBG2wOxI5WiyB3goWC9R8csDEehylXPgUpfKjpXQFIgAJr47RGaC9i9FSba7JnOZZ2gGaWnQ93Ndcjr3sJilHyOkFVmHI2ZyAU6aoeVUB1zdXcp7ijSasdM19KlqtzFbqvj6Xg3yZ1d6OHUFMsaG1bIwmqBLdC28Tm1urddpdr03h8mMDZUW71Opt9faMdsfwIkTiXqTG45YGjZ_AN6GoUCbqWtZuIRzv7etMOUxvy6ruRRnShUyv1hYbNG9T8tWivyuOnT46EYEtcpwEaqG5FwdaXBBW9Dt0PMl45kTGE8ElDUAS93Qs0CcGT8vINWQICeNzYulPQFiqygkNdpDPFBBSNYfePs6F74pNcRDiD7rccuwFY2vQOtIIO2fuoJcj5-qG2GAdm_1y35mHyxbFtwZg\"}"
+    }
+  ]
+}
