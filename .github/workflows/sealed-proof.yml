@@ -65,10 +65,14 @@ jobs:
           cargo install cargo-ndk --locked
       - name: Build the relay and its sealing module
         working-directory: relay
+        # Every step's output is also written under proof/, because the job logs need a token this
+        # project does not give the agent and a failed run then leaves nothing to read.
         run: |
-          npm ci
-          npm run build:wasm
-          npm run build
+          set -o pipefail
+          mkdir -p ../proof
+          npm ci 2>&1 | tee ../proof/relay-build.log
+          npm run build:wasm 2>&1 | tee -a ../proof/relay-build.log
+          npm run build 2>&1 | tee -a ../proof/relay-build.log
       - name: Start the relay
         run: |
           node relay/scripts/serve-local.mjs > proof-relay.log 2>&1 &
@@ -79,14 +83,28 @@ jobs:
           curl -sS http://127.0.0.1:8787/v1/health
       - name: Build the debug x86_64 APK
         # Debug, because the create-account intent the leg drives is compiled out of a release
-        # build on purpose.
+        # build on purpose. This is the same sequence the working emulator job uses, property for
+        # property: the native build, the C++ runtime beside it, and the compileSdk property the
+        # packaging step needs. The first attempt here left the compileSdk property out and failed
+        # at packaging.
         run: |
-          ABIS=x86_64 bash android/native-build.sh
-          cd android
-          gradle --no-daemon :app:assembleDebug -Punifiedinbox.abis=x86_64
-          mkdir -p ../apk
-          cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" ../apk/unified-inbox-x86_64-debug.apk
-          ls -l ../apk
+          set -euo pipefail
+          mkdir -p proof
+          {
+            cargo ndk -t x86_64 --platform 26 \
+              -o android/app/src/main/jniLibs \
+              build --manifest-path android/Cargo.toml
+            cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" \
+              android/app/src/main/jniLibs/x86_64/libc++_shared.so
+            cd android
+            gradle --no-daemon :app:assembleDebug \
+              -Punifiedinbox.abis=x86_64 \
+              -Punifiedinbox.compileSdk=36
+            mkdir -p ../apk
+            cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" ../apk/unified-inbox-x86_64-debug.apk
+            cd ..
+            ls -l apk
+          } 2>&1 | tee proof/apk-build.log
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -108,6 +126,7 @@ jobs:
           mkdir -p proof
           cp proof-relay.log proof/ 2>/dev/null || true
           ls -l proof
+          tail -50 proof/apk-build.log 2>/dev/null || true
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git checkout --orphan evidence
