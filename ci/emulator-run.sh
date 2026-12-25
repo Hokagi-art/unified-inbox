@@ -227,7 +227,7 @@ STAGE="install"
 APK=$(ls apk/*.apk 2>/dev/null | head -1)
 [ -n "$APK" ] || fail "install" "no APK in apk/"
 echo "== installing $APK ($(stat -c %s "$APK") bytes)"
-adb install -r -g "$APK" || fail "install" "adb install returned non-zero"
+timeout 300 adb install -r -g "$APK" || fail "install" "adb install returned non-zero or took longer than five minutes"
 INSTALLED=true
 
 STAGE="launch"
@@ -328,12 +328,12 @@ STAGE="probe-react"
 PROBE_API=33
 if [ "$API" != "$PROBE_API" ]; then
   echo "== picker probe runs on api$PROBE_API only, skipping on api$API"
-elif [ ! -f apk/unified-inbox-x86_64-debug.apk ]; then
+elif [ ! -f probe/unified-inbox-x86_64-debug.apk ]; then
   echo "== no debug APK was built, so the picker probe cannot run"
 else
   echo "== installing the debug APK for the picker probe"
   adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
-  if timeout 180 adb install -r apk/unified-inbox-x86_64-debug.apk 2>&1 | tail -2; then
+  if timeout 180 adb install -r probe/unified-inbox-x86_64-debug.apk 2>&1 | tail -2; then
     if timeout 60 adb shell "run-as $PACKAGE sh -c 'echo 1 > files/probe-react'" >/dev/null 2>&1; then
       timeout 30 adb shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
       timeout 30 adb shell am start -n "$PACKAGE/$ACTIVITY" >/dev/null 2>&1 || true

@@ -129,9 +129,10 @@ jobs:
           gradle --no-daemon :app:assembleDebug \
             -Punifiedinbox.abis=x86_64 \
             -Punifiedinbox.compileSdk=36
-          cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" ../apk/unified-inbox-x86_64-debug.apk
+          mkdir -p ../probe
+          cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" ../probe/unified-inbox-x86_64-debug.apk
           cd ..
-          ls -l apk
+          ls -l probe
 
       - name: Sizes
         run: |
@@ -145,7 +146,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: apks
-          path: apk/
+          # The debug package lives outside apk/ on purpose: the leg picks its APK with a glob, and
+          # a second file there put the debug build in the app-under-test slot.
+          path: |
+            apk/
+            probe/
           if-no-files-found: error
 
   leg:
@@ -173,14 +178,12 @@ jobs:
 
       # The emulator images are x86_64, and a script that picks the first APK it finds must not
       # pick the arm64 one. Only the x86_64 build is left in place.
-      - name: Keep the ones the emulator can install
+      - name: Keep the one the emulator can install
         run: |
           mv apk/unified-inbox-x86_64.apk /tmp/keep.apk
-          mv apk/unified-inbox-x86_64-debug.apk /tmp/keep-debug.apk
           rm -f apk/*.apk
           mv /tmp/keep.apk apk/unified-inbox-x86_64.apk
-          mv /tmp/keep-debug.apk apk/unified-inbox-x86_64-debug.apk
-          ls -l apk
+          ls -l apk probe
 
       # The runner image already carries the emulator and platform-tools. Installing them again is
       # only a repair step, and it must not be the thing that fails the leg: the first run of this
