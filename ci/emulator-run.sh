@@ -52,6 +52,7 @@ INSTALLED=false
 LAUNCHED=false
 ALIVE=false
 CRASH=false
+RESUMED=false
 NOTE=""
 
 finish() {
@@ -242,7 +243,9 @@ pid=$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)
 echo "== pid: ${pid:-none}"
 if [ -n "$pid" ]; then ALIVE=true; fi
 echo "== resumed:"
-adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' || true
+RESUMED_LINE=$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' || true)
+echo "${RESUMED_LINE:-(nothing resumed)}"
+if echo "$RESUMED_LINE" | grep -q "$PACKAGE"; then RESUMED=true; fi
 if adb logcat -d -b crash 2>/dev/null | grep -q "$PACKAGE"; then CRASH=true; fi
 echo "== crash buffer: $( [ "$CRASH" = true ] && echo 'has a crash for the package' || echo 'clean' )"
 
@@ -302,8 +305,13 @@ fi
 if [ "$CRASH" = true ]; then
   fail "alive" "a crash was recorded for $PACKAGE"
 fi
-if ! adb shell dumpsys activity activities 2>/dev/null | grep -q "$PACKAGE"; then
-  fail "alive" "the app has no resumed activity"
+# The question this stage asks is whether the app came up and stayed up, not whether its
+# activity survived the back press. On API 24 to 30 back finishes the activity, so the package is
+# absent from `dumpsys activity activities` afterwards while the process is still alive; requiring
+# it there failed nine legs whose own log said "== after back: pid 4195" and "crash buffer: clean".
+# Resume is therefore checked where it means something, right after launch.
+if [ "$RESUMED" != true ]; then
+  fail "alive" "the app never resumed after launch"
 fi
 
 STAGE="done"
