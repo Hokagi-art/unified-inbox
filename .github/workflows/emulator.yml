@@ -170,16 +170,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # The artifact carries two directories, apk/ and probe/, so it is unpacked at the workspace
+      # root and both land where the leg expects them. Downloading into apk/ nested them one level
+      # deeper and failed every leg at the first mv.
       - name: Fetch the APKs this run built
         uses: actions/download-artifact@v4
         with:
           name: apks
-          path: apk
+          path: .
 
       # The emulator images are x86_64, and a script that picks the first APK it finds must not
-      # pick the arm64 one. Only the x86_64 build is left in place.
+      # pick the arm64 one. Only the x86_64 release build is left in apk/; the debug package stays
+      # in probe/, where nothing globs for it.
       - name: Keep the one the emulator can install
         run: |
+          set -euo pipefail
+          ls -l apk probe
           mv apk/unified-inbox-x86_64.apk /tmp/keep.apk
           rm -f apk/*.apk
           mv /tmp/keep.apk apk/unified-inbox-x86_64.apk
