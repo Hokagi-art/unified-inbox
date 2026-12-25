@@ -455,8 +455,6 @@ pub async fn claim_pairing(
             (key, version, sealed)
         }
     };
-    let _ = &account_key;
-
     let mut record = session_record(
         &result.account,
         parsed.relay_url,
@@ -475,6 +473,16 @@ pub async fn claim_pairing(
             version,
         )?);
         record.public_key_published = false;
+        record.key_wrap = crate::vault::KEY_WRAP_VAULT.to_owned();
+    } else {
+        // The relay wrapped this key under the pairing secret, not under this device's token, so the
+        // record cannot be stored as it arrived: put_session would try to open it with the token and
+        // fail with "envelope did not open", which is what a person joining an account that was
+        // created somewhere else used to hit. The key is in hand here, so seal it under the vault
+        // now, exactly as the blob path above does.
+        record.sealed_key = state
+            .vault
+            .seal_session_key(&record.account_id, &account_key, version)?;
         record.key_wrap = crate::vault::KEY_WRAP_VAULT.to_owned();
     }
     state.put_session(record)?;
