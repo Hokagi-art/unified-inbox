@@ -169,7 +169,9 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
             if received == JOIN_PAIRING_ACTION {
                 match extra(&mut env, &intent, "pairing_link") {
                     Some(link) => {
-                        eprintln!("probe: join_pairing requested");
+                        // The length is logged because a link cut by the device shell still looks
+                        // like a request, and the length is what says it was cut.
+                        eprintln!("probe: join_pairing requested link_len={}", link.len());
                         if let Ok(mut held) = JOIN_LINK.lock() {
                             *held = Some(link);
                         }

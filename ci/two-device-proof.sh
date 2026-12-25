@@ -109,7 +109,16 @@ adb shell pm clear "$PACKAGE"
 sleep 2
 
 echo "step 8: device B joins with the link, pulls, and opens"
-launch --es test_action join_pairing --es pairing_link "$LINK"
+# Not through launch(): the link carries `&`, and `adb shell` hands the rest of the line to the
+# device's own shell, which reads those as job separators and cuts the payload at the first one.
+# That is what "pairing payload has no relay" meant in the run before this one.
+adb shell am force-stop "$PACKAGE" || true
+sleep 2
+adb logcat -c || true
+adb shell "am start -W -n $ACTIVITY --es test_action join_pairing --es pairing_link '$LINK'" \
+  2>&1 | tee -a proof/am-start.txt
+sleep 3
+echo "link sent to device B: ${#LINK} characters"
 wait_for "probe: showing thread .*text=" "device B to open and show the message" || {
   verdict "verdict: NOT proven - step 8: device B joined but showed nothing; see proof/logcat.txt"
   exit 1
