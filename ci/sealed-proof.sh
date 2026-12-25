@@ -131,6 +131,9 @@ sleep 4
 adb exec-out screencap -p > proof/thread.png
 cp proof/logcat.txt proof/logcat-full.txt
 
+echo "what the app says it is showing"
+grep "probe: showing" proof/logcat.txt | tail -3 | tee proof/showing.txt || true
+
 echo "what the relay stored"
 node - <<'JS' | tee proof/stored-row.json
 const { DatabaseSync } = require('node:sqlite');
@@ -143,9 +146,30 @@ const devices = db.prepare('SELECT id, public_key FROM devices').all();
 console.log(JSON.stringify({ accounts, devices, messages: rows }, null, 2));
 JS
 
-echo "checking the words are not in the stored row"
+# The verdict is computed from what the evidence shows, three separate facts, and it names the one
+# that failed. A line that can be true when the proof did not happen is worse than no line at all:
+# the run before this one printed success while the screen showed a sample thread.
+plaintext_absent=no
 if grep -q "cannot read it" proof/stored-row.json; then
-  verdict "verdict: FAILED, the plaintext is in the relay's own row"
-  exit 1
+  plaintext_absent=no
+else
+  plaintext_absent=yes
 fi
-verdict "verdict: the message crossed the relay, the relay's row holds a sealed body with no plaintext, and the app shows the words"
+
+pull_applied=no
+if grep -qE "probe: applied [1-9]" proof/logcat.txt; then
+  pull_applied=yes
+fi
+
+text_shown=no
+if grep -q "probe: showing thread .*text=the relay stored this and cannot read it" proof/logcat.txt; then
+  text_shown=yes
+fi
+
+echo "checks: plaintext_absent=$plaintext_absent pull_applied=$pull_applied text_shown=$text_shown"
+if [ "$plaintext_absent" = yes ] && [ "$pull_applied" = yes ] && [ "$text_shown" = yes ]; then
+  verdict "verdict: proven - the plaintext is in no column of the relay's row, the app's pull applied the message, and the app reports showing it"
+  exit 0
+fi
+verdict "verdict: NOT proven - plaintext_absent=$plaintext_absent pull_applied=$pull_applied text_shown=$text_shown"
+exit 1

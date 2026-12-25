@@ -1594,6 +1594,8 @@ fn probe_create_account(
     request: crate::probe::CreateAccountRequest,
 ) {
     runtime::spawn(async move {
+        // Kept for the thread lookup below: `create_account` takes the URL by value.
+        let relay_url = request.relay_url.clone();
         match relay::create_account(
             shared.clone(),
             request.relay_url,
@@ -1634,10 +1636,28 @@ fn probe_create_account(
         }
 
         // Open the conversation the message landed in, so the screen shows the words rather than a
-        // list that only implies them.
+        // list that only implies them. The thread is chosen by the account the leg just created, not
+        // by position: the sample accounts sit in the same list and come first.
         if let Ok(mut state) = lock(&shared) {
-            if let Some(first) = state.threads.first().map(|thread| thread.id.clone()) {
-                state.selected = Some(first);
+            let wanted = state
+                .sessions
+                .values()
+                .find(|session| session.record.relay_url == relay_url)
+                .map(|session| session.record.account_id.clone());
+            let chosen = state
+                .threads
+                .iter()
+                .find(|thread| Some(thread.account.account_id.as_str().to_owned()) == wanted)
+                .map(|thread| (thread.id.clone(), thread.last_text.clone()));
+            if let Some((id, text)) = chosen {
+                eprintln!(
+                    "probe: showing thread {} text={}",
+                    id.as_str(),
+                    text.unwrap_or_else(|| "<none>".to_owned())
+                );
+                state.selected = Some(id);
+            } else {
+                eprintln!("probe: showing no thread: the account has none");
             }
         }
 
