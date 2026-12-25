@@ -216,3 +216,83 @@ test('an unsealed account keeps the old flow, with a secret and a code from the 
   );
   assert.equal(stored[0].key_blob, null);
 });
+
+test('the wrapped key is gone once the ticket is claimed', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+  const created = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({
+      secret_hash: await secretHash(CLIENT_SECRET),
+      key_blob: CLIENT_BLOB,
+    }),
+  });
+
+  const claimed = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairing_id: created.body.pairing_id,
+      pairing_secret: CLIENT_SECRET,
+      device: { label: 'Second', platform: 'android' },
+    }),
+  });
+  assert.equal(claimed.status, 200);
+
+  // Single use, both halves: the ticket cannot be claimed twice and the key material is not left
+  // behind in the row.
+  const stored = await rows(
+    env,
+    'SELECT key_blob, claimed_at FROM pairings WHERE id = ?1',
+    created.body.pairing_id,
+  );
+  assert.equal(stored[0].key_blob, null);
+
+  const again = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairing_id: created.body.pairing_id,
+      pairing_secret: CLIENT_SECRET,
+      device: { label: 'Third', platform: 'android' },
+    }),
+  });
+  assert.equal(again.status, 409);
+});
+
+test('a reset burns the tickets the old pair minted', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+  const created = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({
+      secret_hash: await secretHash(CLIENT_SECRET),
+      key_blob: CLIENT_BLOB,
+    }),
+  });
+
+  const { resetSealFormat } = await import('../dist/sealing.js');
+  await resetSealFormat(env.DB, bootstrap.account.id);
+
+  const stored = await rows(
+    env,
+    'SELECT key_blob, burned_at FROM pairings WHERE id = ?1',
+    created.body.pairing_id,
+  );
+  assert.equal(stored[0].key_blob, null);
+  assert.notEqual(stored[0].burned_at, null);
+
+  const refused = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairing_id: created.body.pairing_id,
+      pairing_secret: CLIENT_SECRET,
+      device: { label: 'Second', platform: 'android' },
+    }),
+  });
+  assert.equal(refused.status, 401);
+  assert.equal(refused.body.error, 'pairing_unusable');
+});

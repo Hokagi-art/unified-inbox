@@ -127,6 +127,17 @@ the relay computes for its own tickets, so the claim path is unchanged. `key_blo
 relay and is handed back byte for byte. A client-minted ticket carries no short code, because the
 code path derives its secret from six characters the relay knows.
 
+**The secret must be 32 random bytes drawn on the device.** The relay stores that blob, and anything
+stored can be copied and attacked offline at leisure; the ticket's expiry does nothing about a copy
+that is already out. So the wrapping key is derived from those 32 bytes and never from anything a
+person types or reads out. A short or transcribable secret here would make the offline attack on a
+copied blob the whole vulnerability.
+
+**The blob dies with the ticket.** It is cleared when the ticket is claimed, deleted with the ticket
+when it expires, and cleared when the account's seal format is reset. If a claim succeeds and the
+response is lost, the new device has nothing and the pair has to start again: a re-pair, not a
+retry. The device row created by that claim can be revoked from another device's device list.
+
 Claiming returns `key_blob` instead of `sealed_key`; the new device opens it with the secret from the
 QR. Requesting a relay-minted ticket for a sealed account answers `400 client_secret_required`.
 

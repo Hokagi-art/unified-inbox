@@ -108,6 +108,15 @@ export async function recordDevicePublicKey(
  */
 export async function resetSealFormat(db: D1Database, accountId: string): Promise<void> {
   await db.prepare('UPDATE accounts SET seal_format = NULL WHERE id = ?1').bind(accountId).run();
+  // Tickets minted by a device that held the old pair are worthless once the pair is gone, and the
+  // wrapped key on them is key material with nothing left to open it. Burn them and drop the blob.
+  await db
+    .prepare(
+      `UPDATE pairings SET burned_at = ?2, key_blob = NULL
+        WHERE account_id = ?1 AND claimed_at IS NULL AND burned_at IS NULL`,
+    )
+    .bind(accountId, new Date().toISOString())
+    .run();
   await db
     .prepare('UPDATE devices SET public_key = NULL, public_key_at = NULL WHERE account_id = ?1')
     .bind(accountId)

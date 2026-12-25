@@ -361,7 +361,10 @@ export async function claimPairing(
     .prepare(
       // Every condition the route checked, repeated here: a ticket burned or expired between
       // the route's read and this update must not be consumable.
-      `UPDATE pairings SET claimed_at = ?2, claimed_device_id = ?3, device_label = ?4
+      // The wrapped key goes with the claim. A blob that outlives its ticket is key material sitting
+      // in a database for no reason, and the ticket is single use: a claim whose response is lost
+      // costs a re-pair, which is the safe direction to fail in.
+      `UPDATE pairings SET claimed_at = ?2, claimed_device_id = ?3, device_label = ?4, key_blob = NULL
         WHERE id = ?1 AND claimed_at IS NULL AND burned_at IS NULL AND expires_at > ?2`,
     )
     .bind(id, claimedAt, deviceId, deviceLabel)
