@@ -28,4 +28,4 @@ reqwest = ["dep:reqwest"]
 # Ids are drawn from the OS random source. On wasm32-unknown-unknown that source is the host's, and
 # `uuid` refuses to compile until it is told so. The relay needs these ids, and the relay is wasm.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-uuid = { version = "1", features = ["js"] }
+uuid = { version = "1", features = ["rng-getrandom"] }

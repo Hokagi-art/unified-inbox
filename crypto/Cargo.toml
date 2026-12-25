@@ -26,4 +26,8 @@ serde_json.workspace = true
 # same Rust implementation compiled to wasm keeps one format instead of a second implementation in
 # JavaScript. On wasm32-unknown-unknown the OS random source is the host's, which needs this feature.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-getrandom = { version = "0.2", features = ["js"] }
+getrandom = { version = "0.2", features = ["custom"] }
+
+[lib]
+# The relay calls this crate as a wasm module; a cdylib is what produces one.
+crate-type = ["cdylib", "rlib"]

@@ -30,6 +30,7 @@ pub mod hierarchy;
 pub mod key;
 pub mod keyring;
 pub mod pairing;
+pub mod wasm_api;
 
 mod b64;
 
