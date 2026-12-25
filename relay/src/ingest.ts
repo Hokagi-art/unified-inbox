@@ -8,9 +8,10 @@
  */
 
 import { messageTtlHours, type Env } from './env.js';
-import { RELAY_MESSAGE_CONTEXT } from './envelope.js';
 import { buildEvent, dedupeKey, type ChannelName, type ParsedEvent } from './events.js';
-import { activeAccountKey, sealEvent } from './keys.js';
+import { activeAccountKey } from './keys.js';
+import { sealMessageForStore } from './message_envelope.js';
+import { accountPublicKey, sealFormatFor } from './sealing.js';
 import { appendMessage, findAccountByExternalId, listAccountsByChannel, type AccountRow } from './store.js';
 
 /** What one batch of parsed events did. */
@@ -49,6 +50,13 @@ export async function ingestParsed(
       result.unresolved += events.length;
       continue;
     }
+    // The format is a property of the account, not of the message, so it is read once for the batch
+    // and the public key only when the account is sealed.
+    const format = await sealFormatFor(env.DB, account.id);
+    const publicKey =
+      format === 'sealed-v1'
+        ? await accountPublicKey(env.DB, account.id, account.key_version)
+        : null;
     const accountKey = await activeAccountKey(env, account);
     for (const event of events) {
       const normalized = buildEvent(
@@ -65,12 +73,14 @@ export async function ingestParsed(
         result.skipped += 1;
         continue;
       }
-      const envelope = await sealEvent(
+      const sealed = await sealMessageForStore({
+        format,
+        accountId: account.id,
         accountKey,
-        account.key_version,
-        RELAY_MESSAGE_CONTEXT,
-        normalized,
-      );
+        keyVersion: account.key_version,
+        publicKey,
+        payload: normalized,
+      });
       const seq = await appendMessage(env.DB, {
         account_id: account.id,
         kind: normalized.kind,
@@ -79,7 +89,7 @@ export async function ingestParsed(
         conversation_id: event.conversationId,
         direction: event.direction,
         key_version: account.key_version,
-        envelope: JSON.stringify(envelope),
+        envelope: sealed.envelope,
         received_at: receivedAt.toISOString(),
         expires_at: expiresAt,
       });

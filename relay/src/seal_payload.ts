@@ -24,6 +24,25 @@ export interface PublicKeySealer {
   seal(publicKey: string, plaintext: Uint8Array): Promise<Uint8Array>;
 }
 
+/** The sealer the Worker registered, if any. */
+let registered: PublicKeySealer | null = null;
+
+/**
+ * Register the sealer the relay uses.
+ *
+ * The Worker calls this once at start with the wasm-backed sealer. Tests call it with a fake. Until
+ * something registers one, an account in the sealed format fails loudly rather than being written
+ * in a format the relay can read.
+ */
+export function setPublicKeySealer(sealer: PublicKeySealer | null): void {
+  registered = sealer;
+}
+
+/** The registered sealer, or null. */
+export function publicKeySealer(): PublicKeySealer | null {
+  return registered;
+}
+
 /** What a sealed payload carries besides the ciphertext. */
 export interface SealedPayload {
   format: SealFormat;

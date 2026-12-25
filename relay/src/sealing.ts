@@ -33,6 +33,19 @@ export async function sealFormatFor(db: D1Database, accountId: string): Promise<
   return row?.seal_format === 'sealed-v1' ? 'sealed-v1' : 'symmetric-v1';
 }
 
+/** The public key stored for an account at a key version, or null when none is published. */
+export async function accountPublicKey(
+  db: D1Database,
+  accountId: string,
+  keyVersion: number,
+): Promise<string | null> {
+  const row = await db
+    .prepare('SELECT public_key FROM account_keys WHERE account_id = ?1 AND key_version = ?2')
+    .bind(accountId, keyVersion)
+    .first<{ public_key: string | null }>();
+  return row?.public_key ?? null;
+}
+
 /** How many active devices of this account have not published a public key. */
 export async function devicesWithoutPublicKey(db: D1Database, accountId: string): Promise<number> {
   const row = await db
