@@ -140,12 +140,24 @@ Cloudflare Workers, and an agent node that turns incoming messages into drafts w
 The relay is the only piece that sees provider webhooks; the account key it holds is what seals
 message bodies before they are stored.
 
-**The build is local.** There is no working CI on this repository yet. `.gitlab-ci.yml` is the
-pipeline from when the code lived on GitLab: five jobs, `rust`, `design-tokens`, `worker`,
-`windows-runner` and `android-apk`, and it is kept in the tree for reference rather than run. The
-GitHub Actions workflow (`.github/workflows/ci.yml`) is written but has never executed, because a
-private repository spends its free minutes and this account's are gone until the month turns over.
-So the honest sequence for the Android app is:
+**What runs where.** CI is on GitHub and it runs on every push to `main`.
+`.github/workflows/ci.yml` runs the Rust workspace with rustfmt, clippy and the tests, the Cloudflare
+worker's typecheck and tests, the design tokens, and a security scan. It does not compile the Android
+app: its Android APK job is gated on `ENABLE_ANDROID_BUILD` and the four signing secrets, which are
+not set here, so it skips on every push and says so in its name.
+
+The Android app is compiled and booted by `.github/workflows/emulator.yml`. Its build job makes one
+APK per ABI (arm64-v8a, armeabi-v7a, x86_64, x86), and then one leg per API level from 24 to 36 boots
+a fresh emulator, installs the x86_64 APK, launches the app, drives a swipe on the folder strip,
+opens a conversation, presses back, and keeps its screenshots, logcat and a one-line verdict on the
+`ci/emulator-evidence` branch. That workflow is the only place in CI where the app crate is compiled,
+and it needs no secrets: the emulator installs a debug-signed APK, whose signature only has to match
+itself.
+
+`.gitlab-ci.yml` is the pipeline from when the code lived on GitLab, with a `windows-runner` job that
+has no GitHub equivalent. It is kept in the tree for reference and is not run.
+
+The same steps run locally, and this is the sequence that produced the APK on the phone:
 
 ```sh
 bash android/native-build.sh                    # the Rust library, for the ABIs you asked for
@@ -166,9 +178,10 @@ traps, the exact toolchain, and how to verify a package are in
 Setting up the assistant on a Windows machine, in Egyptian Arabic, step by step:
 [docs/setup-guide-ar.md](docs/setup-guide-ar.md). It uses the sample knowledge base at
 `kb-sample.csv` (three products, for a first run) and a prebuilt `agent-runner.exe`. **The prebuilt
-runner is not published yet**, because no CI has run since the code moved; build it yourself with
-`cargo build --release --target x86_64-pc-windows-gnu --bin agent-runner`, which is the command
-`.gitlab-ci.yml` used, or run the agent node from source.
+runner is not published yet.** The only job that builds it is `windows-runner` in `.gitlab-ci.yml`,
+and GitLab is not run any more, so build it yourself with
+`cargo build --release --target x86_64-pc-windows-gnu --bin agent-runner`, or run the agent node from
+source.
 
 **Credentials never go in this repository.** Provider tokens live in the app's sealed vault on the
 device; the relay's secrets (`MASTER_KEY`, `BOOTSTRAP_TOKEN`, the Meta and Telegram values) live in
