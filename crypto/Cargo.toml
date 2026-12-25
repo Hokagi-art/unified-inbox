@@ -21,3 +21,9 @@ zeroize.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+
+# Sealing has to run in the relay as well as on a device, and the relay is a Cloudflare Worker. The
+# same Rust implementation compiled to wasm keeps one format instead of a second implementation in
+# JavaScript. On wasm32-unknown-unknown the OS random source is the host's, which needs this feature.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
