@@ -1,0 +1,1 @@
+verdict: proven (stubbed scan) - the relay's row holds no plaintext, device A's ticket carried no code, device B joined through the scan route (Java method, JNI, scan handler), has a device row, pulled the message stored before it existed, and reports showing it. The camera and the decoding of a real code are NOT covered: the emulator has no camera.

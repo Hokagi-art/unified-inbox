@@ -1,0 +1,22 @@
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 228
+WaitTime: 280
+Complete
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 218
+WaitTime: 219
+Complete
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 243
+WaitTime: 248
+Complete
+    topResumedActivity=ActivityRecord{852f98c u0 dev.unifiedinbox.app/.MainActivity t10}

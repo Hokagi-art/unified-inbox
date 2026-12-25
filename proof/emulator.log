@@ -1,0 +1,102 @@
+step 1: starting the relay
+{"ok":true,"service":"unified-inbox-relay","time":"2026-12-25T20:19:58.149Z"}
+step 2: installing the APK
+Performing Streamed Install
+Success
+step 3: log capture, before any launch
+step 4: device A creates the account
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 228
+WaitTime: 280
+Complete
+12-25 20:20:02.693  2259  2280 I RustStdoutStderr: probe: intent test_action=create_account
+12-25 20:20:02.693  2259  2280 I RustStdoutStderr: probe: create account on http://10.0.2.2:8787 for telegram/bot-1
+12-25 20:20:03.249  2259  2280 I RustStdoutStderr: probe: Added Telegram
+12-25 20:20:03.251  2259  2280 I RustStdoutStderr: sealing: drew the account key pair for 26457b25-54bf-4cba-a877-268d23e554e9
+12-25 20:20:03.756  2259  2280 I RustStdoutStderr: sealing: the relay now stores this account as sealed-v1 (0 devices without a key)
+12-25 20:20:03.762  2259  2280 I RustStdoutStderr: probe: sync 1 applied 0
+step 5: the relay stores a message while device B does not exist
+{"accepted":1,"duplicates":0,"unresolved":0,"skipped":0}
+step 6: device A mints a ticket and shows the pairing screen
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 218
+WaitTime: 219
+Complete
+ticket: 12-25 20:20:08.890  2339  2361 I RustStdoutStderr: probe: pairing ticket code_len=0 link=unified-inbox://pair?v=1&relay=http://10.0.2.2:8787&account=26457b25-54bf-4cba-a877-268d23e554e9&pid=e4944bd5-f152-4161-87d9-e2fcba9eb5ac&secret=ZDTyi-K29Io6Q9a2KfTldU6Om0ZIJ85Yp4kY-tib0qo
+step 7: the second device identity starts from nothing
+Success
+step 8: device B joins with the link, pulls, and opens
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 243
+WaitTime: 248
+Complete
+    topResumedActivity=ActivityRecord{852f98c u0 dev.unifiedinbox.app/.MainActivity t10}
+link sent to device B: 188 characters
+12-25 20:20:02.693  2259  2280 I RustStdoutStderr: probe: intent test_action=create_account
+12-25 20:20:02.693  2259  2280 I RustStdoutStderr: probe: create account on http://10.0.2.2:8787 for telegram/bot-1
+12-25 20:20:03.249  2259  2280 I RustStdoutStderr: probe: Added Telegram
+12-25 20:20:03.251  2259  2280 I RustStdoutStderr: sealing: drew the account key pair for 26457b25-54bf-4cba-a877-268d23e554e9
+12-25 20:20:03.756  2259  2280 I RustStdoutStderr: sealing: the relay now stores this account as sealed-v1 (0 devices without a key)
+12-25 20:20:03.762  2259  2280 I RustStdoutStderr: probe: sync 1 applied 0
+12-25 20:20:08.357  2339  2361 I RustStdoutStderr: probe: intent test_action=open_pairing
+12-25 20:20:08.357  2339  2361 I RustStdoutStderr: probe: open_pairing requested
+12-25 20:20:08.890  2339  2361 I RustStdoutStderr: probe: pairing ticket code_len=0 link=unified-inbox://pair?v=1&relay=http://10.0.2.2:8787&account=26457b25-54bf-4cba-a877-268d23e554e9&pid=e4944bd5-f152-4161-87d9-e2fcba9eb5ac&secret=ZDTyi-K29Io6Q9a2KfTldU6Om0ZIJ85Yp4kY-tib0qo
+12-25 20:20:15.878  2412  2432 I RustStdoutStderr: probe: intent test_action=scan_stub
+12-25 20:20:15.879  2412  2432 I RustStdoutStderr: probe: scan_stub requested link_len=188
+12-25 20:20:15.924  2412  2432 I RustStdoutStderr: scanner: got a code, 188 characters
+12-25 20:20:15.925  2412  2432 I RustStdoutStderr: scanner: stubbed scan handed to the activity
+12-25 20:20:16.434  2412  2432 I RustStdoutStderr: scan: Linked Telegram (Telegram). Paste its provider token on the accounts screen to send from this device.
+12-25 20:20:16.941  2412  2432 I RustStdoutStderr: sealing: the relay now stores this account as sealed-v1 (0 devices without a key)
+12-25 20:20:16.954  2412  2432 I RustStdoutStderr: scan: sync 1 applied 1
+12-25 20:20:16.954  2412  2432 I RustStdoutStderr: scan: showing thread 2857d51fc8610de9fe8cc3b21433b7e4 text=the relay stored this and cannot read it
+12-25 20:20:16.957  2412  2432 I RustStdoutStderr: scan: applied 1 events in total
+step 9: what the relay holds
+{
+  "accounts": [
+    {
+      "id": "26457b25-54bf-4cba-a877-268d23e554e9",
+      "seal_format": "sealed-v1"
+    }
+  ],
+  "devices": [
+    {
+      "id": "f3a5bd2d-6d6d-4799-8ed9-e95e806e061d",
+      "label": "emulator",
+      "has_key": 1
+    },
+    {
+      "id": "b4b0b7d9-0dcb-4dac-9049-3546fcbf1b73",
+      "label": "Android",
+      "has_key": 1
+    }
+  ],
+  "pairings": [
+    {
+      "id": "e4944bd5-f152-4161-87d9-e2fcba9eb5ac",
+      "blob_cleared": 1,
+      "claimed": 1
+    }
+  ],
+  "messages": [
+    {
+      "seq": 1,
+      "key_version": 1,
+      "envelope": "{\"format\":\"sealed-v1\",\"key_version\":1,\"public_key\":\"IkT6GvF2dGw_17NvbguRHx0xJOChhX1SdMmQnEWSF3Q\",\"sealed\":\"Jj7ykfk9WhjbFZN30A5UFMyTY0rB1OP+gkLG0xlLf0kBK48ILdHqgGwVNDdY9X6AgX+oQlbkVSIc3yjFvLVbWSVh8qJ0LZ8YbI7Vwu5Bd57RZ1A77ssZPwKghlxWcBHAlCbMC04baFQI1McjCBZGXC9tOLF5IDWQw8nQkXa8Z7THrgOg7w5S50bTEocy1hyQT60kXquCSiQX6i0FcHM5ePtYBtCeZX1Y/IWSBBzv4JzCchRHZS3Z7fSD/iEf1/WcWIww/HMGmkDJIHTQhwgwPLeH+rjD0ZLJrDkVHypRzP0qnsB2VBp5h6vC1xcBH0xblTZ94rtDusCAHX+RpOB4u5v9IoTOfo0r5Ase4WeyTib6EiCcu560sFPjE+TYK9cyTGnGPthf0ju1F8TGJ5T3z02J/t/nog9OfcbjRjVTMEsd8pbYIC2dCgDXQsJEskdCqfr2S8aYdMZSYfoooBD+72BBFurUDzXbqhwU2Hp9ZkzNXhVcL313LV4pS+FCTPTrPFsmsaYxrnrpokvsOt60YBFInwslsIbhVnmZ5wQFiLQ2rMaXdNPaQsENlY//+J5N22YjXqU/o2zTMOipLCyW32SkpImJk0Agfgn/FLObduxasyxIY74DS3GQX9nEYqk5ZWDlPCg0v8vfYr6veyNijSdDcYrPtPUN8f3QA7xaZDg9jD2zpDGT25CzPNRrzlzAnaObWsbBjfOfg54tcvVO4GS4+yBmkV74+fhODKeZJes+cgaRL7bwZvcfsO6dDM7b3v0tH66iCyYQZPkH4hD7F/CRk7WvIpsVN5LhxLswVr3jz+PHlgol5Y5rTswmTNYzp7nANVliUJlz+ll5\"}"
+    }
+  ]
+}
+(node:12972) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+step 10: the checks, each named
+device rows on the account: 2
+checks: plaintext_absent=yes a_no_code=yes b_joined=yes b_opened=yes b_showed=yes b_scan_route=yes
+verdict: proven (stubbed scan) - the relay's row holds no plaintext, device A's ticket carried no code, device B joined through the scan route (Java method, JNI, scan handler), has a device row, pulled the message stored before it existed, and reports showing it. The camera and the decoding of a real code are NOT covered: the emulator has no camera.
