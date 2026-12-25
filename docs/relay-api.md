@@ -127,6 +127,11 @@ the relay computes for its own tickets, so the claim path is unchanged. `key_blo
 relay and is handed back byte for byte. A client-minted ticket carries no short code, because the
 code path derives its secret from six characters the relay knows.
 
+**A client-minted ticket lives at most ten minutes, and dies on its first successful claim.** The
+ticket id is not a secret: it travels in the QR next to the secret, and the relay refuses a duplicate
+id rather than treating it as anything private. The lifetime is a security parameter, not a comfort
+setting, because the QR carries the account.
+
 **The secret must be 32 random bytes drawn on the device.** The relay stores that blob, and anything
 stored can be copied and attacked offline at leisure; the ticket's expiry does nothing about a copy
 that is already out. So the wrapping key is derived from those 32 bytes and never from anything a

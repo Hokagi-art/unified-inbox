@@ -69,10 +69,14 @@ export async function createPairingRoute(
     Math.max(Number.isFinite(requestedTtl) && requestedTtl > 0 ? requestedTtl : pairingTtlSeconds(env), 60),
     3600,
   );
+  // A client-minted ticket carries the account's key material in its blob, so its window is a
+  // security parameter rather than a comfort setting: a photograph of the screen must not stay
+  // useful. Ten minutes, and it dies on the first successful claim either way.
+  const CLIENT_MINTED_MAX_TTL_SECONDS = 600;
 
   const pairingId = crypto.randomUUID();
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + ttl * 1000).toISOString();
+  let expiresAt = new Date(now.getTime() + ttl * 1000).toISOString();
 
   // Who draws the secret decides who can open the key it wraps. For an account stored in the old
   // format the relay draws it, as it always has, because the relay holds that account key anyway.
@@ -123,6 +127,9 @@ export async function createPairingRoute(
       if (taken) return errorResponse(409, 'pairing_id_taken');
     }
 
+    expiresAt = new Date(
+      now.getTime() + Math.min(ttl, CLIENT_MINTED_MAX_TTL_SECONDS) * 1000,
+    ).toISOString();
     await insertPairing(env.DB, {
       id: requestedId ?? pairingId,
       account_id: auth.account.id,

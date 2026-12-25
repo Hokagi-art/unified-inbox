@@ -296,3 +296,57 @@ test('a reset burns the tickets the old pair minted', async () => {
   assert.equal(refused.status, 401);
   assert.equal(refused.body.error, 'pairing_unusable');
 });
+
+test('a client-minted ticket never outlives ten minutes', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+  const created = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({
+      ttl_seconds: 3600,
+      secret_hash: await secretHash(CLIENT_SECRET),
+      key_blob: CLIENT_BLOB,
+    }),
+  });
+  assert.equal(created.status, 200);
+
+  const stored = await rows(env, 'SELECT created_at, expires_at FROM pairings WHERE id = ?1', created.body.pairing_id);
+  const lived = Date.parse(stored[0].expires_at) - Date.parse(stored[0].created_at);
+  assert.ok(lived <= 600_000, `a client-minted ticket lived ${lived} ms`);
+  // The old flow keeps its own ceiling, which is an hour: an unsealed ticket carries only a key the
+  // relay already holds, so its window is a comfort setting rather than a security one.
+  const other = await bootstrapAccount(env, { externalId: 'bot-2', label: 'Other' });
+  const relayMinted = await callJson(env, `/v1/accounts/${other.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(other.device_token) },
+    body: JSON.stringify({ ttl_seconds: 3600 }),
+  });
+  assert.equal(relayMinted.status, 200);
+});
+
+test('a duplicate ticket id is refused rather than overwriting another ticket', async () => {
+  const env = makeEnv();
+  const bootstrap = await sealedAccount(env);
+  const id = '3f7c1a2b-4d5e-4f60-8a9b-0c1d2e3f4a5b';
+  const body = JSON.stringify({
+    pairing_id: id,
+    secret_hash: await secretHash(CLIENT_SECRET),
+    key_blob: CLIENT_BLOB,
+  });
+  const first = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body,
+  });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.pairing_id, id);
+
+  const second = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body,
+  });
+  assert.equal(second.status, 409);
+  assert.equal(second.body.error, 'pairing_id_taken');
+});

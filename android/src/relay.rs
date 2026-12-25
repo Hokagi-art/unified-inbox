@@ -332,7 +332,7 @@ pub async fn start_pairing(
     shared: Arc<Mutex<AppState>>,
     account_id: String,
 ) -> Result<(String, String), AppError> {
-    let (client, account) = {
+    let (client, account, pair, account_key, key_version) = {
         let state = lock(&shared)?;
         let session = state
             .sessions
@@ -341,10 +341,55 @@ pub async fn start_pairing(
         (
             client_for(&session.record)?,
             session.account.account_id.clone(),
+            session.pair.clone(),
+            session.keyring.key(session.record.key_version).cloned(),
+            session.record.key_version,
         )
     };
+
+    // A device that holds the account's key pair mints the ticket itself: it draws the secret,
+    // wraps the pair and the message key into a blob, and the relay stores only the hash and the
+    // blob. A device without a pair has nothing to hand over, so it asks the relay for the old
+    // kind of ticket and gets a code with it.
+    if let (Some(pair), Some(account_key)) = (pair, account_key) {
+        let pairing_id = new_uuid();
+        let secret = PairingSecret::generate();
+        let blob = unified_crypto::pairing::PairingBlob {
+            pair,
+            account_key,
+            key_version,
+        };
+        let sealed = unified_crypto::pairing::wrap_pairing_blob(&secret, &pairing_id, &blob)?;
+        let text = serde_json::to_string(&sealed).map_err(|error| {
+            AppError::Other(format!("the pairing blob is not writable: {error}"))
+        })?;
+        let ticket = client
+            .create_pairing_with_blob(&account, PAIRING_TTL_SECONDS, &pairing_id, &secret, &text)
+            .await?;
+        // No code: the relay never sees this secret, so it cannot derive a typed one from it. The
+        // pairing screen hides the code field when this is empty.
+        return Ok((ticket.qr_payload, String::new()));
+    }
+
     let ticket = client.create_pairing(&account, PAIRING_TTL_SECONDS).await?;
     Ok((ticket.qr_payload, ticket.code))
+}
+
+/// A UUID v4 for a pairing ticket id, which is the salt the blob is wrapped with.
+fn new_uuid() -> String {
+    let mut bytes = [0u8; 16];
+    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
 }
 
 /// Claim a pairing payload produced by another device.
