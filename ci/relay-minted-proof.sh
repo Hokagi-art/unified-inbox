@@ -106,6 +106,18 @@ fi
 LINK="unified-inbox://pair?v=1&relay=http://10.0.2.2:8787&account=$ACCOUNT&pid=$PID&secret=$SECRET"
 echo "link: ${#LINK} characters"
 
+dump_rows() {
+  node - <<'JS' | tee proof/stored-row.json
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(process.env.RELAY_DB ?? 'relay/local-relay.sqlite');
+const accounts = db.prepare('SELECT id, seal_format FROM accounts').all();
+const devices = db.prepare('SELECT id, label, public_key IS NOT NULL AS has_key FROM devices').all();
+const pairings = db.prepare('SELECT id, key_blob IS NULL AS blob_cleared, claimed_at IS NOT NULL AS claimed FROM pairings').all();
+const messages = db.prepare('SELECT seq, key_version, envelope FROM messages').all();
+console.log(JSON.stringify({ accounts, devices, pairings, messages }, null, 2));
+JS
+}
+
 echo "step 7: the second device identity starts from nothing"
 adb shell pm clear "$PACKAGE"
 sleep 2
