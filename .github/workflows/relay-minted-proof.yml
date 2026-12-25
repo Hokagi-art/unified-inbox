@@ -1,0 +1,138 @@
+name: Relay-minted claim proof
+
+# The relay-minted claim, on a device: the relay creates the account and mints the ticket with no app
+# involved, and the app claims it through the scanner route and opens a message stored before it
+# existed. What it does not prove is sealing: this account is unsealed.
+#
+# One emulator, two device identities: the app's data is cleared between the two, so the joining
+# device pairs with a new device row and a new token and has never seen the stored message. That is
+# the honest cheap version of two phones; what it does not prove is that two physical devices behave
+# the same, which nothing here would prove anyway.
+#
+# The relay is locally served: this says the handler, the store and the app work, not that a
+# deployment does.
+
+on:
+  push:
+    branches: [ci/relay-minted-proof]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-36/android.jar
+  ANDROID_API_LEVEL: '36'
+  BOOTSTRAP_TOKEN: two-device-bootstrap
+  TELEGRAM_WEBHOOK_SECRET: two-device-telegram
+  RELAY_DB: relay/local-relay.sqlite
+
+jobs:
+  relay-minted:
+    name: Relay-minted claim on API 34
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the evidence directory first
+        # So the step that keeps the evidence has somewhere to write even when an earlier step
+        # failed. The first run failed there too, which left nothing to read.
+        run: mkdir -p proof
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Gradle
+        run: |
+          curl -sSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Install Android SDK packages and the pinned NDK
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          test -f "$ANDROID_JAR" && echo "android.jar present"
+      - name: Install Rust targets and cargo-ndk
+        # Both targets: the APK is x86_64, and the relay's sealing module is wasm32. Missing the
+        # wasm target is a build that dies in a second with "can't find crate for `core`", which is
+        # how the first run of this job failed.
+        run: |
+          rustup target add x86_64-linux-android wasm32-unknown-unknown
+          rustup target list --installed
+          cargo install cargo-ndk --locked
+      - name: Build the relay and its sealing module
+        working-directory: relay
+        # Every step's output is also written under proof/, because the job logs need a token this
+        # project does not give the agent and a failed run then leaves nothing to read.
+        run: |
+          set -o pipefail
+          mkdir -p ../proof
+          npm ci 2>&1 | tee ../proof/relay-build.log
+          npm run build:wasm 2>&1 | tee -a ../proof/relay-build.log
+          npm run build 2>&1 | tee -a ../proof/relay-build.log
+      # The relay is started inside the emulator step, not here: a background process started in one
+      # step is killed when that step ends, and the run before this one proved it by reaching a relay
+      # that was no longer there.
+      - name: Build the debug x86_64 APK
+        # Debug, because the create-account intent the leg drives is compiled out of a release
+        # build on purpose. This is the same sequence the working emulator job uses, property for
+        # property: the native build, the C++ runtime beside it, and the compileSdk property the
+        # packaging step needs. The first attempt here left the compileSdk property out and failed
+        # at packaging.
+        run: |
+          set -euo pipefail
+          mkdir -p proof
+          {
+            # native-build.sh, not a bare cargo ndk: the script links -lc++_shared by name, which
+            # is the only reason the library loads at all. Without it the APK installs and the
+            # process dies in onCreate with "cannot locate symbol __ZNSt6__ndk113__hash_memoryEPKvm".
+            # PROFILE=debug, not just an assembleDebug APK: the probe that reads the intent is
+            # behind debug_assertions in the Rust library, so a release library ships the stub and
+            # the app runs with its window up and never sees the request.
+            PROFILE=debug ABIS=x86_64 bash android/native-build.sh
+            cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" \
+              android/app/src/main/jniLibs/x86_64/libc++_shared.so
+            cd android
+            gradle --no-daemon :app:assembleDebug \
+              -Punifiedinbox.abis=x86_64 \
+              -Punifiedinbox.compileSdk=36
+            mkdir -p ../apk
+            cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" ../apk/unified-inbox-x86_64-debug.apk
+            cd ..
+            ls -l apk
+          } 2>&1 | tee proof/apk-build.log
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the proof on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash ci/relay-minted-proof.sh
+      - name: Put the evidence on a scratch branch
+        if: always()
+        run: |
+          mkdir -p proof
+          cp proof-relay.log proof/ 2>/dev/null || true
+          ls -l proof
+          tail -50 proof/apk-build.log 2>/dev/null || true
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan evidence
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f proof
+          git commit -m "relay-minted claim proof from run ${{ github.run_id }}" || echo "nothing to commit"
+          git push --force origin HEAD:refs/heads/ci/relay-minted-evidence
