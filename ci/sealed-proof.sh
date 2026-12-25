@@ -10,13 +10,30 @@
 
 set -euo pipefail
 
+mkdir -p proof
+# Everything this leg prints also goes to proof/emulator.log, because the job log needs a token the
+# agent does not have: a failed run has to leave something readable behind.
+exec > >(tee proof/emulator.log) 2>&1
+
 PACKAGE=dev.unifiedinbox.app
 ACTIVITY="$PACKAGE/android.app.NativeActivity"
 APK=$(ls apk/*.apk | head -1)
 SENTENCE="the relay stored this and cannot read it"
 RELAY_DB="relay/local-relay.sqlite"
 
-mkdir -p proof
+echo "starting the relay"
+# In this step, not an earlier one: a process started in a previous step is killed when that step
+# ends, which is why the run before this one could not reach the relay it had just started.
+node relay/scripts/serve-local.mjs > proof/relay-run.log 2>&1 &
+RELAY_PID=$!
+trap 'kill "$RELAY_PID" 2>/dev/null || true' EXIT
+for _ in $(seq 1 30); do
+  if curl -sf http://127.0.0.1:8787/v1/health > /dev/null; then break; fi
+  sleep 1
+done
+curl -sS http://127.0.0.1:8787/v1/health || { echo "FAIL: the relay is not answering"; cat proof/relay-run.log; exit 1; }
+echo
+
 echo "installing $APK"
 adb install -r -g "$APK"
 

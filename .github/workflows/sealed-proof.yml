@@ -73,14 +73,9 @@ jobs:
           npm ci 2>&1 | tee ../proof/relay-build.log
           npm run build:wasm 2>&1 | tee -a ../proof/relay-build.log
           npm run build 2>&1 | tee -a ../proof/relay-build.log
-      - name: Start the relay
-        run: |
-          node relay/scripts/serve-local.mjs > proof-relay.log 2>&1 &
-          for _ in $(seq 1 20); do
-            if curl -sf http://127.0.0.1:8787/v1/health > /dev/null; then break; fi
-            sleep 1
-          done
-          curl -sS http://127.0.0.1:8787/v1/health
+      # The relay is started inside the emulator step, not here: a background process started in one
+      # step is killed when that step ends, and the run before this one proved it by reaching a relay
+      # that was no longer there.
       - name: Build the debug x86_64 APK
         # Debug, because the create-account intent the leg drives is compiled out of a release
         # build on purpose. This is the same sequence the working emulator job uses, property for
