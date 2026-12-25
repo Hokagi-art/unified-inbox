@@ -111,9 +111,20 @@ export async function createPairingRoute(
     if (clientKeyBlob.length > 4096) {
       return errorResponse(400, 'key_blob_too_large', 'the wrapped key must be at most 4096 bytes');
     }
+    // The blob is wrapped under a key derived with the ticket id as salt, so the device has to know
+    // the id before it wraps. It sends the id it used, and the relay stores it: the id is not a
+    // secret, it travels in the QR next to the secret.
+    const requestedId = pickString(requested, 'pairing_id');
+    if (requestedId !== null && requestedId !== undefined) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedId)) {
+        return errorResponse(400, 'bad_pairing_id', 'the ticket id must be a UUID');
+      }
+      const taken = await findPairing(env.DB, requestedId);
+      if (taken) return errorResponse(409, 'pairing_id_taken');
+    }
 
     await insertPairing(env.DB, {
-      id: pairingId,
+      id: requestedId ?? pairingId,
       account_id: auth.account.id,
       secret_hash: clientSecretHash,
       device_label: '',
@@ -131,7 +142,7 @@ export async function createPairingRoute(
     });
 
     return jsonResponse({
-      pairing_id: pairingId,
+      pairing_id: requestedId ?? pairingId,
       // Nothing secret comes back: the device already has it, and the relay never sees it.
       client_minted: true,
       expires_at: expiresAt,

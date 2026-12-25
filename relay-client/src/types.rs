@@ -294,7 +294,17 @@ pub struct PairingResult {
     /// Which account key version the sealed key is.
     pub key_version: u32,
     /// The account key, sealed under the pairing secret.
-    pub sealed_key: SealedEnvelope,
+    ///
+    /// Absent when the ticket was minted by a device, which is the case for a sealed account: the
+    /// key material comes in `key_blob` instead and the relay never sealed anything.
+    #[serde(default)]
+    pub sealed_key: Option<SealedEnvelope>,
+    /// Key material wrapped by the device that holds the account pair.
+    ///
+    /// The relay passes this through without opening it. The new device opens it with the pairing
+    /// secret from the QR and finds the account's pair and message key inside.
+    #[serde(default)]
+    pub key_blob: Option<String>,
     /// The account this device just joined.
     pub account: PairedAccount,
 }

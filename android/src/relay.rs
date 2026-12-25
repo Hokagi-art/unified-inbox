@@ -371,19 +371,58 @@ pub async fn claim_pairing(
         .await?;
 
     let secret = PairingSecret::from_base64(&parsed.pairing_secret)?;
-    let (_key, version) =
-        unwrap_account_key(&secret, &parsed.pairing_id, &label, &result.sealed_key)?;
 
-    let record = session_record(
+    // Two ways the key material arrives. The old one: the relay sealed the account key under the
+    // pairing secret, and this device opens it. The sealed-account one: the device that held the
+    // pair wrapped everything this device needs into a blob, and the relay passed it through
+    // without being able to open it. Either way the device ends up holding the account key.
+    let mut pair: Option<unified_crypto::AccountKeyPair> = None;
+    let (account_key, version, sealed_key) = match result.key_blob.as_deref() {
+        Some(text) => {
+            let envelope: unified_crypto::SealedEnvelope = serde_json::from_str(text)
+                .map_err(|error| AppError::Other(format!("the pairing blob is not readable: {error}")))?;
+            let blob = unified_crypto::pairing::unwrap_pairing_blob(&secret, &parsed.pairing_id, &envelope)?;
+            pair = Some(blob.pair.clone());
+            let sealed = {
+                let state = lock(&shared)?;
+                state
+                    .vault
+                    .seal_session_key(result.account.id.as_str(), &blob.account_key, blob.key_version)?
+            };
+            (blob.account_key, blob.key_version, sealed)
+        }
+        None => {
+            let sealed = result.sealed_key.clone().ok_or_else(|| {
+                AppError::Other(
+                    "the relay returned neither a sealed key nor a wrapped key for this ticket".to_owned(),
+                )
+            })?;
+            let (key, version) = unwrap_account_key(&secret, &parsed.pairing_id, &label, &sealed)?;
+            (key, version, sealed)
+        }
+    };
+    let _ = &account_key;
+
+    let mut record = session_record(
         &result.account,
         parsed.relay_url,
         result.device_id.as_str().to_owned(),
         result.device_token.clone(),
         version,
-        result.sealed_key.clone(),
+        sealed_key,
     );
 
     let mut state = lock(&shared)?;
+    if let Some(pair) = pair {
+        // Arrived in the blob, so it is already the account's pair and is kept beside the key.
+        record.sealed_account_pair = Some(state.vault.seal_account_pair(
+            &record.account_id,
+            pair.secret_bytes(),
+            version,
+        )?);
+        record.public_key_published = false;
+        record.key_wrap = crate::vault::KEY_WRAP_VAULT.to_owned();
+    }
     state.put_session(record)?;
     state.reload()?;
     Ok(format!(

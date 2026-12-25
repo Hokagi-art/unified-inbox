@@ -36,6 +36,7 @@ const MIGRATIONS = [
   '0007_draft_envelopes.sql',
   '0008_pairing_codes.sql',
   '0009_account_public_keys.sql',
+  '0010_pairing_key_blob.sql',
 ];
 
 // The Worker registers its sealer in `worker.ts`, which this file does not import, so it has to do

@@ -8,6 +8,7 @@ use unified_core::transport::HttpTransport;
 use unified_core::{AccountId, DeviceId, Error, Result, SyncCursor};
 
 use crate::pairing::qr_payload;
+use unified_crypto::pairing::{pairing_secret_hash, PairingSecret};
 use crate::types::{
     BootstrapResult, DeviceInfo, Draft, DraftPage, DraftPush, KeyEnvelope, Lease, OutboundAck,
     OutboundPush, PairingClaim, PairingResult, PairingTicket, PublishedKey, SyncResponse,
@@ -112,6 +113,55 @@ impl RelayClient {
         format!("{}{path}", self.base_url)
     }
 
+    /// Start a pairing ticket whose secret the device drew, carrying the key material to hand over.
+    ///
+    /// This is the path for an account stored sealed. The relay must not mint the secret, because a
+    /// secret it knew would let it wrap the account's key pair itself; the device that holds the
+    /// pair draws 32 random bytes, sends only the hash and the wrapped blob, and shows the secret in
+    /// the QR. Nothing secret comes back.
+    pub async fn create_pairing_with_blob(
+        &self,
+        account: &AccountId,
+        ttl_seconds: u32,
+        pairing_id: &str,
+        secret: &PairingSecret,
+        key_blob: &str,
+    ) -> Result<PairingTicket> {
+        let response = self
+            .transport
+            .post_json(
+                &self.url(&format!("/v1/accounts/{}/pairing", account.as_str())),
+                self.bearer(),
+                &json!({
+                    "ttl_seconds": ttl_seconds,
+                    // The id is the salt the blob was wrapped with, so the device chooses it and
+                    // the relay stores it. It is not a secret: it travels in the QR beside one.
+                    "pairing_id": pairing_id,
+                    "secret_hash": pairing_secret_hash(secret),
+                    "key_blob": key_blob,
+                }),
+            )
+            .await?;
+
+        let pairing_id = string_field(&response, "pairing_id")?;
+        let expires_at = string_field(&response, "expires_at")?;
+        let expires_at = chrono::DateTime::parse_from_rfc3339(&expires_at)
+            .map_err(|error| Error::InvalidPayload(format!("bad expires_at: {error}")))?
+            .with_timezone(&chrono::Utc);
+
+        let mut ticket = PairingTicket {
+            pairing_id,
+            pairing_secret: secret.to_base64(),
+            expires_at,
+            qr_payload: String::new(),
+            // No short code on this path: the relay derives the code's secret itself, which would
+            // hand it the means to open the blob.
+            code: String::new(),
+        };
+        ticket.qr_payload = qr_payload(&self.base_url, account, &ticket);
+        Ok(ticket)
+    }
+
     /// Ask the relay to start a pairing. Requires an authenticated device.
     ///
     /// The relay returns the id, the secret and the expiry; the QR payload is assembled here
@@ -132,6 +182,7 @@ impl RelayClient {
 
         let pairing_id = string_field(&response, "pairing_id")?;
         let pairing_secret = string_field(&response, "pairing_secret")?;
+        // A client-minted ticket has no secret to return: the device already drew it.
         let expires_at = string_field(&response, "expires_at")?;
         let code = response
             .get("code")
