@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use unified_core::theme::ThemeSelection;
 use unified_core::{Error, Result};
-use unified_crypto::{AccountKey, SealedEnvelope};
+use unified_crypto::{AccountKey, AccountKeyPair, SealedEnvelope};
 
 /// Associated data context for the vault envelope.
 pub const VAULT_CONTEXT: &str = "app-vault-v1";
@@ -167,6 +167,23 @@ pub struct SessionRecord {
     pub key_wrap: String,
     /// Provider credentials.
     pub credentials: Credentials,
+    /// The account's X25519 secret, sealed under the vault key.
+    ///
+    /// This is the half that makes a sealed message unreadable to the relay, so it lives where the
+    /// account key lives. A record written before sealed messages existed has none, and the app
+    /// draws one on the next connect.
+    #[serde(default)]
+    pub sealed_account_pair: Option<SealedEnvelope>,
+    /// Whether this device has published the public half to the relay. Missing in older vaults,
+    /// which means it has not.
+    #[serde(default)]
+    pub public_key_published: bool,
+}
+
+/// Associated data for the account key pair: per account, so a pair sealed for one account cannot
+/// be opened as another's.
+fn account_pair_context(account_id: &str) -> String {
+    format!("unified-inbox/account-pair/v1/{account_id}")
 }
 
 fn default_key_wrap() -> String {
@@ -292,6 +309,36 @@ impl Vault {
             .sealed_key
             .open(&self.key, &session_key_context(&session.account_id))?;
         AccountKey::from_slice(&plaintext)
+    }
+
+    /// Seal an account key pair for a session, under the vault key.
+    pub fn seal_account_pair(
+        &self,
+        account_id: &str,
+        secret: &[u8; 32],
+        version: u32,
+    ) -> Result<SealedEnvelope> {
+        SealedEnvelope::seal(
+            &self.key,
+            version,
+            &account_pair_context(account_id),
+            secret,
+        )
+    }
+
+    /// Open a session's account key pair, if this device has one.
+    pub fn open_account_pair(&self, session: &SessionRecord) -> Result<Option<AccountKeyPair>> {
+        let Some(sealed) = session.sealed_account_pair.as_ref() else {
+            return Ok(None);
+        };
+        let plaintext = sealed.open(&self.key, &account_pair_context(&session.account_id))?;
+        let bytes: [u8; 32] = plaintext.as_slice().try_into().map_err(|_| {
+            Error::Storage(format!(
+                "the account key pair for {} is not 32 bytes",
+                session.account_id
+            ))
+        })?;
+        Ok(Some(AccountKeyPair::from_secret_bytes(bytes)))
     }
 
     /// What protects the vault key on this device, in a phrase for the Settings line.
@@ -521,7 +568,10 @@ mod tests {
 
         let blob = fs::read(dir.join(WRAPPED_KEY_FILE)).unwrap();
         assert!(blob.starts_with(XOR_TAG), "the key must be sealed, not raw");
-        assert!(!dir.join(PLAIN_KEY_FILE).exists(), "no plain key may be written");
+        assert!(
+            !dir.join(PLAIN_KEY_FILE).exists(),
+            "no plain key may be written"
+        );
         assert_eq!(vault.key_protection(), "a test guard");
 
         let reopened = Vault::open_with(&dir, &guard).unwrap();
@@ -537,8 +587,13 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(PLAIN_KEY_FILE), key.as_bytes()).unwrap();
         let plaintext = serde_json::to_vec(&VaultData::default()).unwrap();
-        let envelope = SealedEnvelope::seal(&key, VAULT_VERSION, VAULT_CONTEXT, &plaintext).unwrap();
-        fs::write(dir.join("vault.json"), serde_json::to_string(&envelope).unwrap()).unwrap();
+        let envelope =
+            SealedEnvelope::seal(&key, VAULT_VERSION, VAULT_CONTEXT, &plaintext).unwrap();
+        fs::write(
+            dir.join("vault.json"),
+            serde_json::to_string(&envelope).unwrap(),
+        )
+        .unwrap();
 
         let vault = Vault::open_with(&dir, &XorGuard).unwrap();
 
@@ -546,7 +601,10 @@ mod tests {
         assert_eq!(vault.data().theme.theme_id, "default");
         assert_eq!(vault.key_protection(), "a test guard");
         // And the plain file is gone, replaced by a blob that is not the raw key.
-        assert!(!dir.join(PLAIN_KEY_FILE).exists(), "the plain key must be removed");
+        assert!(
+            !dir.join(PLAIN_KEY_FILE).exists(),
+            "the plain key must be removed"
+        );
         let blob = fs::read(dir.join(WRAPPED_KEY_FILE)).unwrap();
         assert!(blob.starts_with(XOR_TAG));
         assert_ne!(&blob[XOR_TAG.len()..], key.as_bytes());
@@ -564,15 +622,26 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(PLAIN_KEY_FILE), key.as_bytes()).unwrap();
         let plaintext = serde_json::to_vec(&VaultData::default()).unwrap();
-        let envelope = SealedEnvelope::seal(&key, VAULT_VERSION, VAULT_CONTEXT, &plaintext).unwrap();
-        fs::write(dir.join("vault.json"), serde_json::to_string(&envelope).unwrap()).unwrap();
+        let envelope =
+            SealedEnvelope::seal(&key, VAULT_VERSION, VAULT_CONTEXT, &plaintext).unwrap();
+        fs::write(
+            dir.join("vault.json"),
+            serde_json::to_string(&envelope).unwrap(),
+        )
+        .unwrap();
 
         let vault = Vault::open_with(&dir, &BrokenGuard).unwrap();
 
         assert_eq!(vault.data().theme.theme_id, "default");
         assert_eq!(vault.key_protection(), FileGuard.describe());
-        assert!(dir.join(PLAIN_KEY_FILE).exists(), "the plain key must survive");
-        assert!(!dir.join(WRAPPED_KEY_FILE).exists(), "nothing sealed was written");
+        assert!(
+            dir.join(PLAIN_KEY_FILE).exists(),
+            "the plain key must survive"
+        );
+        assert!(
+            !dir.join(WRAPPED_KEY_FILE).exists(),
+            "nothing sealed was written"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -580,13 +649,20 @@ mod tests {
     fn a_key_that_cannot_be_unwrapped_stops_the_app_instead_of_starting_empty() {
         let dir = temp_dir("wrapped-unreadable");
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join(WRAPPED_KEY_FILE), b"not a key this device can open").unwrap();
+        fs::write(
+            dir.join(WRAPPED_KEY_FILE),
+            b"not a key this device can open",
+        )
+        .unwrap();
         fs::write(dir.join("vault.json"), "{}").unwrap();
 
         let error = Vault::open_with(&dir, &XorGuard).unwrap_err();
         let message = format!("{error}");
         assert!(message.contains("cannot open it"), "got: {message}");
-        assert!(message.contains("nothing has been deleted"), "got: {message}");
+        assert!(
+            message.contains("nothing has been deleted"),
+            "got: {message}"
+        );
         // Nothing was created in its place: no new key, no new vault.
         assert_eq!(
             fs::read(dir.join(WRAPPED_KEY_FILE)).unwrap(),

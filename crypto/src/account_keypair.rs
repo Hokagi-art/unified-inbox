@@ -61,6 +61,21 @@ impl AccountKeyPair {
         PublicKey::from(&StaticSecret::from(self.secret)).to_bytes()
     }
 
+    /// The public half as the relay expects it: base64url text, no padding.
+    pub fn public_key_text(&self) -> String {
+        crate::b64::encode_url_safe(&self.public_bytes())
+    }
+
+    /// Open a body that travelled as base64 text.
+    ///
+    /// The relay writes a sealed payload with `btoa`, so it arrives as padded standard base64 while
+    /// every other field in the protocol is unpadded base64url. Both are read here.
+    pub fn open_text(&self, context: &str, text: &str) -> Result<Vec<u8>> {
+        let bytes = crate::b64::decode_any(text)
+            .map_err(|error| Error::Crypto(format!("sealed body is not base64: {error}")))?;
+        self.open(context.as_bytes(), &bytes)
+    }
+
     /// Seal `plaintext` to a published public key. Anyone can do this; only the holder of the
     /// matching secret can undo it.
     pub fn seal_to(recipient: &[u8; 32], context: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {

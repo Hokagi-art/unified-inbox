@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use unified_core::sync::DevicePlatform;
 use unified_core::transport::{HttpTransport, ReqwestTransport};
 use unified_core::DeviceId;
-use unified_crypto::{unwrap_account_key, unwrap_from_device_token, PairingSecret};
+use unified_crypto::{unwrap_account_key, unwrap_from_device_token, AccountKeyPair, PairingSecret};
 use unified_relay_client::{
     parse_qr_payload, DeviceInfo, DeviceRegistration, PairingClaim, RelayClient,
 };
@@ -61,6 +61,10 @@ fn session_record(
             display_name: result_account.display_name.clone(),
             ..Credentials::default()
         },
+        // Drawn on the first sync, not here: a device that never syncs never needs a pair, and a
+        // pair drawn and never published is a secret with no use.
+        sealed_account_pair: None,
+        public_key_published: false,
     }
 }
 
@@ -69,7 +73,7 @@ pub async fn sync_account(
     shared: Arc<Mutex<AppState>>,
     account_id: String,
 ) -> Result<usize, AppError> {
-    let (client, keyring, cursor, account) = {
+    let (client, keyring, pair, cursor, account) = {
         let state = lock(&shared)?;
         let session = state
             .sessions
@@ -82,10 +86,23 @@ pub async fn sync_account(
         (
             client_for(&session.record)?,
             session.keyring.clone(),
+            session.pair.clone(),
             state.store.cursor(&session.account.account_id)?,
             session.account.account_id.clone(),
         )
     };
+
+    // The pair is drawn once per account and kept in the vault. Publishing the public half is what
+    // lets the relay seal inbound messages to something it cannot open; until it has, the account
+    // stays on the old format and this device still opens everything.
+    let pair = match pair {
+        Some(pair) => pair,
+        None => ensure_account_pair(shared.clone(), &account)?,
+    };
+    if let Err(error) = publish_public_key_once(shared.clone(), &client, &account).await {
+        // Not fatal: the account is still on the old format, so everything keeps working.
+        eprintln!("sealing: could not publish the public key: {error}");
+    }
 
     let response = client.pull(&account, &cursor, SYNC_PAGE).await?;
 
@@ -96,7 +113,7 @@ pub async fn sync_account(
             // A message sealed with a key version this device does not hold is a rotation it has
             // not caught up with. Skip it instead of failing the whole page; the next sync after
             // `keys` succeeds will pick it up.
-            match stored.open(&keyring) {
+            match stored.open(&keyring, Some(&pair)) {
                 Ok(event) => {
                     // The relay's sequence is how a draft names the message it answers, so the
                     // mapping is kept as the events land.
@@ -180,6 +197,89 @@ pub async fn sync_account(
             .await?;
     }
     Ok(applied)
+}
+
+/// Draw this account's key pair if the device has none, and keep it in the vault.
+///
+/// One pair per account, drawn on the device that first needs it. It is what a sealed message is
+/// sealed to, so losing it means losing every message the relay stored sealed to it: there is no
+/// recovery path until the phrase work exists, and that is the honest cost of the design.
+fn ensure_account_pair(
+    shared: Arc<Mutex<AppState>>,
+    account: &unified_core::AccountId,
+) -> Result<AccountKeyPair, AppError> {
+    let mut state = lock(&shared)?;
+    if let Some(pair) = state
+        .sessions
+        .get(account.as_str())
+        .and_then(|s| s.pair.clone())
+    {
+        return Ok(pair);
+    }
+
+    let mut record = state
+        .sessions
+        .get(account.as_str())
+        .map(|session| session.record.clone())
+        .ok_or_else(|| AppError::Other(format!("no session for {account}")))?;
+
+    let pair = AccountKeyPair::generate();
+    record.sealed_account_pair = Some(state.vault.seal_account_pair(
+        &record.account_id,
+        pair.secret_bytes(),
+        record.key_version,
+    )?);
+    record.public_key_published = false;
+    state.vault.put_session(record.clone());
+    state.vault.save()?;
+    if let Some(session) = state.sessions.get_mut(account.as_str()) {
+        session.record = record;
+        session.pair = Some(pair.clone());
+    }
+    eprintln!("sealing: drew the account key pair for {account}");
+    Ok(pair)
+}
+
+/// Publish the public half once, and remember that it was published.
+///
+/// A failure here is not a failed sync: the account stays on the old format and every message is
+/// still readable, so the caller logs it and carries on.
+async fn publish_public_key_once(
+    shared: Arc<Mutex<AppState>>,
+    client: &RelayClient,
+    account: &unified_core::AccountId,
+) -> Result<(), AppError> {
+    let (pair, published) = {
+        let state = lock(&shared)?;
+        let session = state
+            .sessions
+            .get(account.as_str())
+            .ok_or_else(|| AppError::Other(format!("no session for {account}")))?;
+        (session.pair.clone(), session.record.public_key_published)
+    };
+    let Some(pair) = pair else {
+        return Ok(());
+    };
+    if published {
+        return Ok(());
+    }
+
+    let answer = client
+        .publish_public_key(account, &pair.public_key_text())
+        .await?;
+
+    let mut state = lock(&shared)?;
+    if let Some(session) = state.sessions.get_mut(account.as_str()) {
+        session.record.public_key_published = true;
+        let record = session.record.clone();
+        state.vault.put_session(record);
+    }
+    state.vault.save()?;
+    eprintln!(
+        "sealing: the relay now stores this account as {} ({} devices without a key)",
+        answer.seal_format, answer.devices_missing_public_key
+    );
+    Ok(())
 }
 
 /// The relay address the sample accounts point at. It cannot resolve, on purpose.

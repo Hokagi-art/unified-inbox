@@ -51,7 +51,11 @@ fn screen_name(screen: i32) -> &'static str {
 /// a relay call, and cancelling is a separate control, not something back should do.
 fn back_one_level(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) -> bool {
     let screen = ui.get_screen();
-    let going = if screen == SCREEN_INBOX { "nothing" } else { "inbox" };
+    let going = if screen == SCREEN_INBOX {
+        "nothing"
+    } else {
+        "inbox"
+    };
     let handled = screen != SCREEN_INBOX;
 
     if handled {
@@ -68,7 +72,10 @@ fn back_one_level(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) -> bool {
     // start then restores. The outcome is logged because a write that fails silently is the same
     // bug again, one restart later.
     let saved = match lock(shared) {
-        Ok(mut state) => match state.remember_place(if handled { SCREEN_INBOX } else { screen }, ui.get_draft().as_str()) {
+        Ok(mut state) => match state.remember_place(
+            if handled { SCREEN_INBOX } else { screen },
+            ui.get_draft().as_str(),
+        ) {
             Ok(()) => "saved".to_owned(),
             Err(error) => format!("not saved: {error}"),
         },
@@ -241,7 +248,11 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     }
     ui.set_folders(ModelRc::new(VecModel::from(folders)));
     ui.set_status_line(status_line.into());
-    ui.set_inbox_title(if rtl { "الوارد".into() } else { "Inbox".into() });
+    ui.set_inbox_title(if rtl {
+        "الوارد".into()
+    } else {
+        "Inbox".into()
+    });
     // The pairing screen is the one he opens first when a computer joins, so it speaks the same
     // language as the rest of the interface.
     let pairing = if rtl {
@@ -284,7 +295,11 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     // The accounts screen is where the setup guide sends a new install, so it speaks the same
     // language as the rest of the interface. One struct, not a twenty-item tuple: the pairing
     // screen's tuple is already at the edge of readable.
-    let accounts_copy = if rtl { AccountsCopy::AR } else { AccountsCopy::EN };
+    let accounts_copy = if rtl {
+        AccountsCopy::AR
+    } else {
+        AccountsCopy::EN
+    };
     ui.set_accounts_title(accounts_copy.title.into());
     ui.set_accounts_heading(accounts_copy.heading.into());
     ui.set_accounts_empty_heading(accounts_copy.empty_heading.into());
@@ -306,11 +321,31 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_accounts_save(accounts_copy.save.into());
     ui.set_accounts_vault_heading(accounts_copy.vault_heading.into());
     ui.set_accounts_vault_body(accounts_copy.vault_body.into());
-    ui.set_draft_placeholder(if rtl { "اكتب رسالة".into() } else { "Message".into() });
-    ui.set_send_label(if rtl { "إرسال".into() } else { "Send".into() });
-    ui.set_back_label(if rtl { "رجوع".into() } else { "Back".into() });
-    ui.set_tab_inbox(if rtl { "رجوع".into() } else { "Back".into() });
-    ui.set_tab_pair(if rtl { "اقتران".into() } else { "Pair".into() });
+    ui.set_draft_placeholder(if rtl {
+        "اكتب رسالة".into()
+    } else {
+        "Message".into()
+    });
+    ui.set_send_label(if rtl {
+        "إرسال".into()
+    } else {
+        "Send".into()
+    });
+    ui.set_back_label(if rtl {
+        "رجوع".into()
+    } else {
+        "Back".into()
+    });
+    ui.set_tab_inbox(if rtl {
+        "رجوع".into()
+    } else {
+        "Back".into()
+    });
+    ui.set_tab_pair(if rtl {
+        "اقتران".into()
+    } else {
+        "Pair".into()
+    });
     let (empty_heading, empty_body, empty_action, empty_action_opens_accounts, empty_sample_action) =
         empty_copy;
     ui.set_empty_sample_action(empty_sample_action.into());
@@ -602,6 +637,11 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     if crate::probe::open_picker_requested() {
         probe_open_reaction(&ui, &state);
     }
+    // The emulator leg can link an account and pull once, so the real app can be driven against a
+    // relay on the build machine. `create_account_request` is a constant `None` in a release build.
+    if let Some(request) = crate::probe::create_account_request() {
+        probe_create_account(ui.as_weak(), state.clone(), request);
+    }
     if seed_thread {
         // Open the first conversation before the first frame, so a render can show the draft card.
         let opened = match lock(&state) {
@@ -715,7 +755,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         std::env::var("PREVIEW_HEIGHT"),
     ) {
         if let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) {
-            ui.window().set_size(slint::PhysicalSize::new(width, height));
+            ui.window()
+                .set_size(slint::PhysicalSize::new(width, height));
         }
     }
     // A review render can empty the inbox on purpose, which is the only way to photograph the
@@ -821,7 +862,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         let weak_react = ui.as_weak();
         let shared_react = state.clone();
         ui.on_react(move |provider_id, emoji| {
-            let Some(ui) = weak_react.upgrade() else { return };
+            let Some(ui) = weak_react.upgrade() else {
+                return;
+            };
             let thread = match lock(&shared_react) {
                 Ok(state) => state.selected.clone(),
                 Err(error) => {
@@ -1020,7 +1063,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
 
-            if relay_url.is_empty() || !relay_url.starts_with("https://") {
+            if !relay_url_is_acceptable(&relay_url) {
                 finish(&ui, "The relay URL must start with https://");
                 return;
             }
@@ -1095,7 +1138,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                                 ui.set_pairing_code(code.into());
                                 ui.set_pairing_payload(payload.into());
                                 ui.set_pairing_qr(image);
-                                finish(&ui, "Type this on the computer, or scan it on another phone.");
+                                finish(
+                                    &ui,
+                                    "Type this on the computer, or scan it on another phone.",
+                                );
                             }
                             Err(error) => {
                                 ui.set_pairing_code(code.into());
@@ -1295,10 +1341,14 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         let weak_approve = ui.as_weak();
         let shared_approve = state.clone();
         ui.on_draft_approve(move || {
-            let Some(ui) = weak_approve.upgrade() else { return };
+            let Some(ui) = weak_approve.upgrade() else {
+                return;
+            };
             let (thread, draft) = match lock(&shared_approve) {
                 Ok(mut state) => {
-                    let Some(thread) = state.selected.clone() else { return };
+                    let Some(thread) = state.selected.clone() else {
+                        return;
+                    };
                     match state.approve_draft(thread.as_str()) {
                         Ok((draft_id, body)) => (thread, (draft_id, body)),
                         Err(error) => {
@@ -1318,7 +1368,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let weak = weak_approve.clone();
             let shared = shared_approve.clone();
             runtime::spawn(async move {
-                let result = outbound::send_text(shared.clone(), thread.clone(), draft.1.clone()).await;
+                let result =
+                    outbound::send_text(shared.clone(), thread.clone(), draft.1.clone()).await;
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(ui) = weak.upgrade() else { return };
                     match result {
@@ -1346,7 +1397,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         let weak_reject = ui.as_weak();
         let shared_reject = state.clone();
         ui.on_draft_reject(move || {
-            let Some(ui) = weak_reject.upgrade() else { return };
+            let Some(ui) = weak_reject.upgrade() else {
+                return;
+            };
             if let Ok(mut state) = lock(&shared_reject) {
                 if let Some(thread) = state.selected.clone() {
                     if let Err(error) = state.reject_draft(thread.as_str()) {
@@ -1359,7 +1412,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         });
 
         ui.on_load_sample(move || {
-            let Some(ui) = weak_load.upgrade() else { return };
+            let Some(ui) = weak_load.upgrade() else {
+                return;
+            };
             // This handler used to take the state lock and then call refresh while still holding
             // it. refresh locks the same mutex, a std::sync::Mutex does not let one thread in
             // twice, and so the UI thread waited on itself for good: the system killed the app
@@ -1385,7 +1440,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             });
         });
         ui.on_clear_sample(move || {
-            let Some(ui) = weak_clear.upgrade() else { return };
+            let Some(ui) = weak_clear.upgrade() else {
+                return;
+            };
             match lock(&shared_clear) {
                 Ok(mut state) => match state.clear_sample() {
                     // Removing the sample data is a normal action, not news: the screen emptying is
@@ -1422,8 +1479,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                             for failure in &report.failures {
                                 eprintln!("error: sync failed: {failure}");
                             }
-                            let sample =
-                                lock(&shared).map(|state| state.sample_active()).unwrap_or(false);
+                            let sample = lock(&shared)
+                                .map(|state| state.sample_active())
+                                .unwrap_or(false);
                             if sample {
                                 // The sample accounts point at a relay that does not exist. That
                                 // is the sample set doing what it says, not a fault worth a screen.
@@ -1507,4 +1565,88 @@ fn mode_from(index: i32) -> ThemeMode {
 /// What this device calls itself in the device list.
 fn device_label() -> String {
     std::env::var("UNIFIED_INBOX_DEVICE_LABEL").unwrap_or_else(|_| "Android".to_owned())
+}
+
+/// Whether the relay address the form was given may be used.
+///
+/// A release build only ever talks to https, because a device token and every stored message cross
+/// that connection. A debug build also accepts the loopback addresses a development relay listens
+/// on, so the emulator leg can drive the real app against a relay running on the build machine. The
+/// exception is compiled out of a release build, not hidden behind a setting.
+fn relay_url_is_acceptable(relay_url: &str) -> bool {
+    if relay_url.starts_with("https://") {
+        return true;
+    }
+    if !cfg!(debug_assertions) {
+        return false;
+    }
+    let local = ["http://10.0.2.2:", "http://127.0.0.1:", "http://localhost:"];
+    local.iter().any(|prefix| relay_url.starts_with(prefix))
+}
+
+/// Link the account the emulator leg asked for, pull once, and refresh the screen.
+///
+/// This is the same path the account form takes; the only difference is where the values came from.
+/// Everything it prints is for the log, which is what the leg reads when it fails.
+fn probe_create_account(
+    ui: slint::Weak<AppWindow>,
+    shared: Arc<Mutex<AppState>>,
+    request: crate::probe::CreateAccountRequest,
+) {
+    runtime::spawn(async move {
+        match relay::create_account(
+            shared.clone(),
+            request.relay_url,
+            request.bootstrap_token,
+            request.channel,
+            request.external_id.clone(),
+            request.display_name,
+            "emulator".to_owned(),
+        )
+        .await
+        {
+            Ok(message) => eprintln!("probe: {message}"),
+            Err(error) => {
+                eprintln!("probe: could not create the account: {error}");
+                return;
+            }
+        }
+
+        // The leg posts its webhook after the app is up, so the app keeps pulling until something
+        // arrives. This is the app's own sync path, not a shortcut: whatever the screen shows was
+        // opened by the app with the key it holds.
+        let mut applied = 0usize;
+        for attempt in 1..=40 {
+            match relay::sync_all(shared.clone()).await {
+                Ok(report) => {
+                    for failure in &report.failures {
+                        eprintln!("probe: sync failure: {failure}");
+                    }
+                    applied += report.applied;
+                    eprintln!("probe: sync {attempt} applied {}", report.applied);
+                    if applied > 0 {
+                        break;
+                    }
+                }
+                Err(error) => eprintln!("probe: sync failed: {error}"),
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+
+        // Open the conversation the message landed in, so the screen shows the words rather than a
+        // list that only implies them.
+        if let Ok(mut state) = lock(&shared) {
+            if let Some(first) = state.threads.first().map(|thread| thread.id.clone()) {
+                state.selected = Some(first);
+            }
+        }
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui.upgrade() else { return };
+            refresh(&ui, &shared);
+            refresh_messages(&ui, &shared);
+            ui.set_screen(1);
+            eprintln!("probe: applied {applied} events in total");
+        });
+    });
 }

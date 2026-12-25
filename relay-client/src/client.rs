@@ -10,7 +10,7 @@ use unified_core::{AccountId, DeviceId, Error, Result, SyncCursor};
 use crate::pairing::qr_payload;
 use crate::types::{
     BootstrapResult, DeviceInfo, Draft, DraftPage, DraftPush, KeyEnvelope, Lease, OutboundAck,
-    OutboundPush, PairingClaim, PairingResult, PairingTicket, SyncResponse,
+    OutboundPush, PairingClaim, PairingResult, PairingTicket, PublishedKey, SyncResponse,
 };
 
 /// Associated data context for messages the relay seals.
@@ -18,6 +18,14 @@ use crate::types::{
 /// The relay uses the same string, and both sides derive the same subkey from the account key
 /// with HKDF-SHA256 over this string. Changing it invalidates every stored message.
 pub const MESSAGE_CONTEXT: &str = "relay-message-v1";
+
+/// Associated data context for a body the relay sealed to the account's public key.
+///
+/// The relay seals at ingest with this string, and the device opens with it. It is not the same as
+/// [`MESSAGE_CONTEXT`] because the two shapes are different primitives: one is AES-GCM under a key
+/// the relay holds, the other XChaCha20-Poly1305 to a public key. Sharing a context would let one
+/// be replayed as the other.
+pub const SEALED_MESSAGE_CONTEXT: &str = "ingest-v1";
 
 /// The context string a draft body is sealed under. Different from a message's, so a sealed draft
 /// can never be replayed as a message or the other way round.
@@ -185,6 +193,29 @@ impl RelayClient {
             .await?;
         serde_json::from_value(response)
             .map_err(|error| Error::InvalidPayload(format!("unexpected claim response: {error}")))
+    }
+
+    /// Publish this device's half of the account key pair.
+    ///
+    /// The relay seals inbound payloads to the public half and cannot open what it seals. The
+    /// answer carries the account's format after the call, so the caller learns whether the
+    /// account has flipped to sealed storage rather than assuming it.
+    pub async fn publish_public_key(
+        &self,
+        account: &AccountId,
+        public_key: &str,
+    ) -> Result<PublishedKey> {
+        let response = self
+            .transport
+            .post_json(
+                &self.url(&format!("/v1/accounts/{}/public-key", account.as_str())),
+                self.bearer(),
+                &json!({ "public_key": public_key }),
+            )
+            .await?;
+        serde_json::from_value(response).map_err(|error| {
+            Error::InvalidPayload(format!("unexpected public key response: {error}"))
+        })
     }
 
     /// Pull everything after `cursor`.

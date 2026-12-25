@@ -412,7 +412,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     loop {
         let page = runtime.block_on(client.pull(&config.account_id, &cursor, 20))?;
         for stored in &page.messages {
-            let event = match stored.open(&keyring) {
+            // The agent node holds the account key, not the account's key pair, so a message sealed
+            // to the public half is skipped here until this path learns to hold one.
+            let event = match stored.open(&keyring, None) {
                 Ok(event) => event,
                 Err(error) => {
                     eprintln!("skipping a message this device cannot open: {error}");

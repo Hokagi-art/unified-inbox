@@ -9,7 +9,7 @@ use unified_core::theme::{ThemeMode, ThemeSelection};
 use unified_core::{
     AccountId, AccountRef, ChannelId, Direction, ThreadId, ThreadSummary, WebhookEvent,
 };
-use unified_crypto::{unwrap_from_device_token, DeviceKeyRing};
+use unified_crypto::{unwrap_from_device_token, AccountKeyPair, DeviceKeyRing};
 use unified_storage::{AccountRecord, AtRestSummary, Store};
 
 use crate::format;
@@ -42,6 +42,9 @@ pub struct Session {
     pub account: AccountRef,
     /// The account keys this device holds.
     pub keyring: DeviceKeyRing,
+    /// The account's key pair, when this device holds it. A message sealed to the public half
+    /// cannot be opened without it.
+    pub pair: Option<AccountKeyPair>,
 }
 
 /// The app state: the local database, the vault and the derived view data.
@@ -192,10 +195,13 @@ impl AppState {
         let key = vault.open_session_key(&record)?;
         let version = record.key_version;
 
+        let pair = vault.open_account_pair(&record)?;
+
         Ok(Session {
             record,
             account,
             keyring: DeviceKeyRing::with_active_version(key, version),
+            pair,
         })
     }
 
@@ -228,7 +234,10 @@ impl AppState {
         record.key_version = version;
         vault.put_session(record.clone());
         vault.save()?;
-        eprintln!("vault: the key for {} is now sealed by the vault", record.account_id);
+        eprintln!(
+            "vault: the key for {} is now sealed by the vault",
+            record.account_id
+        );
         Ok(record)
     }
 
@@ -255,7 +264,9 @@ impl AppState {
                 record.account_id
             ))
         })?;
-        record.sealed_key = self.vault.seal_session_key(&record.account_id, &key, version)?;
+        record.sealed_key = self
+            .vault
+            .seal_session_key(&record.account_id, &key, version)?;
         record.key_wrap = crate::vault::KEY_WRAP_VAULT.to_owned();
         record.key_version = version;
         Ok(record)
@@ -372,7 +383,8 @@ impl AppState {
                     id: thread.id.as_str().into(),
                     title: title.clone().into(),
                     preview: preview.clone().into(),
-                    time: format::short_time_in(thread.last_message_at, now, self.rtl, self.hour12).into(),
+                    time: format::short_time_in(thread.last_message_at, now, self.rtl, self.hour12)
+                        .into(),
                     unread,
                     // Slint has no implicit int to string conversion, so the badge text is built here.
                     unread_text: if unread > 99 {
@@ -424,13 +436,21 @@ impl AppState {
 
         if accounts == 0 {
             return (
-                if ar { "لا حسابات بعد".to_owned() } else { "No accounts yet".to_owned() },
+                if ar {
+                    "لا حسابات بعد".to_owned()
+                } else {
+                    "No accounts yet".to_owned()
+                },
                 if ar {
                     "اربط حسابًا واحدًا ليصل كل ما فيه إلى هنا.".to_owned()
                 } else {
                     "Link one account and everything it holds lands here.".to_owned()
                 },
-                if ar { "ربط حساب".to_owned() } else { "Link an account".to_owned() },
+                if ar {
+                    "ربط حساب".to_owned()
+                } else {
+                    "Link an account".to_owned()
+                },
                 true,
                 sample_action.clone(),
             );
@@ -438,14 +458,22 @@ impl AppState {
 
         if self.folder == "unread" {
             return (
-                if ar { "لا شيء غير مقروء".to_owned() } else { "Nothing unread".to_owned() },
+                if ar {
+                    "لا شيء غير مقروء".to_owned()
+                } else {
+                    "Nothing unread".to_owned()
+                },
                 if ar {
                     "كل المحادثات مقروءة. تعود هذه القائمة عندما تصل رسالة جديدة.".to_owned()
                 } else {
                     "Every conversation is read. This list fills up when something new arrives."
                         .to_owned()
                 },
-                if ar { "عرض الكل".to_owned() } else { "Show all".to_owned() },
+                if ar {
+                    "عرض الكل".to_owned()
+                } else {
+                    "Show all".to_owned()
+                },
                 false,
                 sample_action.clone(),
             );
@@ -453,27 +481,43 @@ impl AppState {
 
         if self.folder != "all" && in_other_folders > 0 {
             return (
-                if ar { "هذا المجلد فارغ".to_owned() } else { "This folder is empty".to_owned() },
+                if ar {
+                    "هذا المجلد فارغ".to_owned()
+                } else {
+                    "This folder is empty".to_owned()
+                },
                 if ar {
                     "لا محادثات في هذا المجلد الآن. المحادثات الأخرى في «الكل».".to_owned()
                 } else {
                     "Nothing in this folder right now. The other conversations are under All."
                         .to_owned()
                 },
-                if ar { "عرض الكل".to_owned() } else { "Show all".to_owned() },
+                if ar {
+                    "عرض الكل".to_owned()
+                } else {
+                    "Show all".to_owned()
+                },
                 false,
                 sample_action.clone(),
             );
         }
 
         (
-            if ar { "لا محادثات بعد".to_owned() } else { "Nothing here yet".to_owned() },
+            if ar {
+                "لا محادثات بعد".to_owned()
+            } else {
+                "Nothing here yet".to_owned()
+            },
             if ar {
                 "الحساب مربوط ولا شيء فيه حتى الآن. تظهر الرسائل هنا لحظة وصولها.".to_owned()
             } else {
                 "The account is linked and quiet. Messages appear here as they arrive.".to_owned()
             },
-            if ar { "إدارة الحسابات".to_owned() } else { "Manage accounts".to_owned() },
+            if ar {
+                "إدارة الحسابات".to_owned()
+            } else {
+                "Manage accounts".to_owned()
+            },
             true,
             sample_action.clone(),
         )
@@ -500,7 +544,11 @@ impl AppState {
             draft.model_id, draft.vision_model
         );
         let rows = if draft.used_rows.is_empty() {
-            if ar { "بدون صفوف".to_owned() } else { "no rows".to_owned() }
+            if ar {
+                "بدون صفوف".to_owned()
+            } else {
+                "no rows".to_owned()
+            }
         } else {
             draft.used_rows.clone()
         };
@@ -575,7 +623,11 @@ impl AppState {
             (false, n) => format!("{n} accounts linked"),
         };
         let accounts = if ar { "الحسابات" } else { "Accounts" };
-        let devices = if ar { "الأجهزة المرتبطة" } else { "Linked devices" };
+        let devices = if ar {
+            "الأجهزة المرتبطة"
+        } else {
+            "Linked devices"
+        };
         let settings = if ar { "الإعدادات" } else { "Settings" };
         (
             line,
@@ -616,10 +668,18 @@ impl AppState {
     /// folder, then how many of them are unread. A pill is selected when it is the folder the inbox
     /// is showing.
     pub fn folder_pills(&self) -> Vec<FolderPill> {
-        let live: Vec<&ThreadSummary> = self.threads.iter().filter(|thread| !thread.archived).collect();
+        let live: Vec<&ThreadSummary> = self
+            .threads
+            .iter()
+            .filter(|thread| !thread.archived)
+            .collect();
         let mut pills = vec![FolderPill {
             id: "all".into(),
-            name: if self.rtl { "الكل".into() } else { "All".into() },
+            name: if self.rtl {
+                "الكل".into()
+            } else {
+                "All".into()
+            },
             total: live.len().min(i32::MAX as usize) as i32,
             // Conversations with something unread, the same unit the header uses.
             unread: live.iter().filter(|thread| thread.unread > 0).count() as i32,
@@ -628,7 +688,11 @@ impl AppState {
 
         pills.push(FolderPill {
             id: "unread".into(),
-            name: if self.rtl { "غير المقروء".into() } else { "Unread".into() },
+            name: if self.rtl {
+                "غير المقروء".into()
+            } else {
+                "Unread".into()
+            },
             total: live.iter().filter(|thread| thread.unread > 0).count() as i32,
             // The second number would only repeat the first here, so it is dropped.
             unread: 0,
@@ -697,16 +761,34 @@ impl AppState {
             .filter(|thread| !thread.archived && thread.unread > 0)
             .count() as u64;
         let accounts_part = match accounts {
-            0 => if self.rtl { "لا حسابات".to_owned() } else { "No accounts".to_owned() },
-            1 => if self.rtl { "حساب واحد".to_owned() } else { "1 account".to_owned() },
-            n => if self.rtl {
-                format!("{n} حسابات")
-            } else {
-                format!("{n} accounts")
-            },
+            0 => {
+                if self.rtl {
+                    "لا حسابات".to_owned()
+                } else {
+                    "No accounts".to_owned()
+                }
+            }
+            1 => {
+                if self.rtl {
+                    "حساب واحد".to_owned()
+                } else {
+                    "1 account".to_owned()
+                }
+            }
+            n => {
+                if self.rtl {
+                    format!("{n} حسابات")
+                } else {
+                    format!("{n} accounts")
+                }
+            }
         };
         let unread_part = if unread == 0 {
-            if self.rtl { "لا جديد".to_owned() } else { "nothing unread".to_owned() }
+            if self.rtl {
+                "لا جديد".to_owned()
+            } else {
+                "nothing unread".to_owned()
+            }
         } else if self.rtl {
             format!("{unread} محادثة غير مقروءة")
         } else {
@@ -745,7 +827,10 @@ impl AppState {
         let thread = read(PLACE_THREAD);
         if !thread.is_empty() {
             // `row.id` is the Slint string type, not a Rust String: compare through &str.
-            let exists = self.thread_rows().iter().any(|row| row.id.as_str() == thread);
+            let exists = self
+                .thread_rows()
+                .iter()
+                .any(|row| row.id.as_str() == thread);
             if exists {
                 self.selected = Some(ThreadId::new(thread.clone()));
             }
@@ -813,10 +898,9 @@ impl AppState {
     /// The draft is marked approved before the send starts, so a second tap cannot send the same
     /// reply twice. If the send fails the row says so and the person can retry from the thread.
     pub fn approve_draft(&mut self, thread_id: &str) -> Result<(String, String), AppError> {
-        let draft = self
-            .store
-            .pending_draft(thread_id)?
-            .ok_or_else(|| AppError::Other("there is no draft waiting for this conversation".to_owned()))?;
+        let draft = self.store.pending_draft(thread_id)?.ok_or_else(|| {
+            AppError::Other("there is no draft waiting for this conversation".to_owned())
+        })?;
         if draft.status != "pending_approval" {
             return Err(AppError::Other(format!(
                 "that draft is already {}",
@@ -870,56 +954,56 @@ impl AppState {
         }
     }
 
-/// The reactions on one message, counted and in the order they first appeared.
-///
-/// The envelope carries the emoji, whether it was taken away, and when; it does not carry who
-/// reacted, so two people with the same emoji read as one count. That is a limit of what is
-/// stored, not of this function, and changing it would change the envelope.
-fn reaction_line(raw: &Option<serde_json::Value>) -> String {
-    let Some(list) = raw
-        .as_ref()
-        .and_then(|raw| raw.get("reactions"))
-        .and_then(|value| value.as_array())
-    else {
-        return String::new();
-    };
-    let mut order: Vec<String> = Vec::new();
-    let mut counts: Vec<i64> = Vec::new();
-    for entry in list {
-        let Some(emoji) = entry.get("emoji").and_then(|value| value.as_str()) else {
-            continue;
+    /// The reactions on one message, counted and in the order they first appeared.
+    ///
+    /// The envelope carries the emoji, whether it was taken away, and when; it does not carry who
+    /// reacted, so two people with the same emoji read as one count. That is a limit of what is
+    /// stored, not of this function, and changing it would change the envelope.
+    fn reaction_line(raw: &Option<serde_json::Value>) -> String {
+        let Some(list) = raw
+            .as_ref()
+            .and_then(|raw| raw.get("reactions"))
+            .and_then(|value| value.as_array())
+        else {
+            return String::new();
         };
-        if emoji.is_empty() {
-            continue;
-        }
-        let removed = entry
-            .get("removed")
-            .and_then(|value| value.as_bool())
-            .unwrap_or(false);
-        match order.iter().position(|seen| seen == emoji) {
-            Some(index) => counts[index] += if removed { -1 } else { 1 },
-            // A removal with nothing before it is not a reaction anyone made.
-            None if removed => {}
-            None => {
-                order.push(emoji.to_owned());
-                counts.push(1);
+        let mut order: Vec<String> = Vec::new();
+        let mut counts: Vec<i64> = Vec::new();
+        for entry in list {
+            let Some(emoji) = entry.get("emoji").and_then(|value| value.as_str()) else {
+                continue;
+            };
+            if emoji.is_empty() {
+                continue;
+            }
+            let removed = entry
+                .get("removed")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            match order.iter().position(|seen| seen == emoji) {
+                Some(index) => counts[index] += if removed { -1 } else { 1 },
+                // A removal with nothing before it is not a reaction anyone made.
+                None if removed => {}
+                None => {
+                    order.push(emoji.to_owned());
+                    counts.push(1);
+                }
             }
         }
+        order
+            .iter()
+            .zip(counts.iter())
+            .filter(|(_, count)| **count > 0)
+            .map(|(emoji, count)| {
+                if *count > 1 {
+                    format!("{emoji} {count}")
+                } else {
+                    emoji.clone()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("  ")
     }
-    order
-        .iter()
-        .zip(counts.iter())
-        .filter(|(_, count)| **count > 0)
-        .map(|(emoji, count)| {
-            if *count > 1 {
-                format!("{emoji} {count}")
-            } else {
-                emoji.clone()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("  ")
-}
 
     /// The linked accounts.
     pub fn account_rows(&self) -> Vec<AccountRow> {

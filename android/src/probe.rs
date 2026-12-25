@@ -21,6 +21,42 @@ static ASKED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 const TEST_ACTION: &str = "test_action";
 #[cfg(all(target_os = "android", debug_assertions))]
 const OPEN_PICKER: &str = "open_picker";
+#[cfg(all(target_os = "android", debug_assertions))]
+const CREATE_ACCOUNT_ACTION: &str = "create_account";
+
+/// A create-account request the emulator leg passed in its intent.
+///
+/// It exists so the leg can drive the real app against a relay running on the build machine without
+/// tapping: Slint's Android backend publishes no accessibility nodes, so no field on screen can be
+/// found by name. Only a debug build reads it.
+#[derive(Clone, Debug)]
+pub struct CreateAccountRequest {
+    /// The relay base URL, for example `http://10.0.2.2:8787`.
+    pub relay_url: String,
+    /// The deployment's bootstrap token.
+    pub bootstrap_token: String,
+    /// Provider channel: whatsapp, messenger, instagram, tiktok or telegram.
+    pub channel: String,
+    /// The provider's id for the account.
+    pub external_id: String,
+    /// What the account is called on this device.
+    pub display_name: String,
+}
+
+#[cfg(all(target_os = "android", debug_assertions))]
+static CREATE_ACCOUNT: std::sync::Mutex<Option<CreateAccountRequest>> = std::sync::Mutex::new(None);
+
+/// The create-account request, when the leg asked for one.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn create_account_request() -> Option<CreateAccountRequest> {
+    CREATE_ACCOUNT.lock().ok().and_then(|held| held.clone())
+}
+
+/// A release build, or a desktop build, never creates an account from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn create_account_request() -> Option<CreateAccountRequest> {
+    None
+}
 
 /// Whether the app was started with an intent that asks for the reaction picker to be open.
 #[cfg(all(target_os = "android", debug_assertions))]
@@ -41,7 +77,8 @@ pub fn open_picker_requested() -> bool {
 #[cfg(all(target_os = "android", debug_assertions))]
 #[allow(unsafe_code)]
 pub fn note_intent(app: &slint::android::AndroidApp) {
-    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }) else {
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) })
+    else {
         eprintln!("probe: no Java VM, so no intent was read");
         return;
     };
@@ -89,10 +126,62 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
             if received == OPEN_PICKER {
                 ASKED.store(1, std::sync::atomic::Ordering::Relaxed);
             }
+            if received == CREATE_ACCOUNT_ACTION {
+                match (
+                    extra(&mut env, &intent, "relay_url"),
+                    extra(&mut env, &intent, "bootstrap_token"),
+                    extra(&mut env, &intent, "channel"),
+                    extra(&mut env, &intent, "external_id"),
+                ) {
+                    (Some(relay_url), Some(bootstrap_token), Some(channel), Some(external_id)) => {
+                        let display_name = extra(&mut env, &intent, "display_name")
+                            .unwrap_or_else(|| format!("{channel} on the emulator"));
+                        eprintln!(
+                            "probe: create account on {relay_url} for {channel}/{external_id}"
+                        );
+                        if let Ok(mut held) = CREATE_ACCOUNT.lock() {
+                            *held = Some(CreateAccountRequest {
+                                relay_url,
+                                bootstrap_token,
+                                channel,
+                                external_id,
+                                display_name,
+                            });
+                        }
+                    }
+                    _ => eprintln!(
+                        "probe: create_account needs relay_url, bootstrap_token, channel and external_id"
+                    ),
+                }
+            }
         }
         Ok(_) => eprintln!("probe: the intent carries no {TEST_ACTION} extra"),
         Err(error) => eprintln!("probe: could not read {TEST_ACTION}: {error}"),
     }
+}
+
+/// One string extra from the intent, or `None` when it is missing or unreadable.
+#[cfg(all(target_os = "android", debug_assertions))]
+fn extra(
+    env: &mut jni::JNIEnv<'_>,
+    intent: &jni::objects::JObject<'_>,
+    name: &str,
+) -> Option<String> {
+    let key = env.new_string(name).ok()?;
+    let value = env
+        .call_method(
+            intent,
+            "getStringExtra",
+            "(Ljava/lang/String;)Ljava/lang/String;",
+            &[(&key).into()],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    if value.is_null() {
+        return None;
+    }
+    env.get_string(&value.into()).ok().map(|text| text.into())
 }
 
 /// A release build on Android reads no intent at all.

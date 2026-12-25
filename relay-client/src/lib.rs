@@ -13,6 +13,7 @@ pub use client::{RelayClient, MESSAGE_CONTEXT};
 pub use pairing::{parse_qr_payload, qr_payload, QrPayload, QR_SCHEME};
 pub use types::{
     BootstrapResult, DeviceInfo, DeviceRegistration, KeyEnvelope, PairedAccount, PairingClaim,
-    PairingResult, PairingTicket, StoredMessage, SyncResponse,
+    PairingResult, PairingTicket, PublishedKey, SealedToAccount, StoredEnvelope, StoredMessage,
+    SyncResponse,
 };
 pub use types::{Draft, DraftPage, DraftPush, Lease, OutboundAck, OutboundPush};

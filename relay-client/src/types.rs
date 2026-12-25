@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use unified_core::sync::DevicePlatform;
 use unified_core::{AccountId, DeviceId, SyncCursor, WebhookEvent};
-use unified_crypto::SealedEnvelope;
+use unified_crypto::{AccountKeyPair, SealedEnvelope};
 
 impl OutboundPush {
     /// Build the push for a message this device just sent.
@@ -299,6 +299,75 @@ pub struct PairingResult {
     pub account: PairedAccount,
 }
 
+/// The envelope the relay stored, in either of the two shapes it writes.
+///
+/// `symmetric-v1` is sealed with the account key the relay also holds, so the relay can open it.
+/// `sealed-v1` is sealed to the account's published public key, so the relay cannot. A device has
+/// to tell them apart without guessing, and the shape is what tells it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum StoredEnvelope {
+    /// Sealed to the account's X25519 public key. Only a device holding the pair can open it.
+    Sealed(SealedToAccount),
+    /// The older shape: sealed with the account key the relay holds.
+    Symmetric(SealedEnvelope),
+}
+
+/// The `sealed-v1` envelope, as the relay writes it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SealedToAccount {
+    /// Always `sealed-v1`. Named so a reader that meets a third format fails loudly.
+    pub format: String,
+    /// Which key version the account was on when it was sealed.
+    pub key_version: u32,
+    /// The public key it was sealed to, in base64url. Informational: the device opens with the
+    /// pair it holds, and a device whose pair does not match this simply cannot open it.
+    pub public_key: String,
+    /// The sealed bytes, base64 as the Worker writes them.
+    pub sealed: String,
+}
+
+impl StoredEnvelope {
+    /// Open this envelope to the event bytes.
+    pub fn open(
+        &self,
+        keyring: &unified_crypto::DeviceKeyRing,
+        pair: Option<&AccountKeyPair>,
+    ) -> unified_core::Result<Vec<u8>> {
+        match self {
+            StoredEnvelope::Symmetric(envelope) => {
+                keyring.open(crate::client::MESSAGE_CONTEXT, envelope)
+            }
+            StoredEnvelope::Sealed(sealed) => {
+                if sealed.format != "sealed-v1" {
+                    return Err(unified_core::Error::InvalidPayload(format!(
+                        "unknown stored envelope format {}",
+                        sealed.format
+                    )));
+                }
+                // A device without the pair says so plainly: it cannot open what the relay stored,
+                // and no amount of retrying changes that.
+                let pair = pair.ok_or_else(|| {
+                    unified_core::Error::Crypto(
+                        "this message is sealed to the account key pair, which this device does not hold"
+                            .to_owned(),
+                    )
+                })?;
+                Ok(pair.open_text(crate::client::SEALED_MESSAGE_CONTEXT, &sealed.sealed)?)
+            }
+        }
+    }
+}
+
+/// The answer to publishing a device's public key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PublishedKey {
+    /// The account's format after the call: `symmetric-v1` or `sealed-v1`.
+    pub seal_format: String,
+    /// How many active devices still have no public key. Zero means the account is sealed.
+    pub devices_missing_public_key: u32,
+}
+
 /// One stored message as the relay hands it out.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoredMessage {
@@ -308,8 +377,8 @@ pub struct StoredMessage {
     pub received_at: DateTime<Utc>,
     /// Which account key version opens it.
     pub key_version: u32,
-    /// The sealed payload.
-    pub envelope: SealedEnvelope,
+    /// The sealed payload, in whichever shape the account is stored in.
+    pub envelope: StoredEnvelope,
 }
 
 impl StoredMessage {
@@ -321,8 +390,9 @@ impl StoredMessage {
     pub fn open(
         &self,
         keyring: &unified_crypto::DeviceKeyRing,
+        pair: Option<&AccountKeyPair>,
     ) -> unified_core::Result<WebhookEvent> {
-        let plaintext = keyring.open(crate::client::MESSAGE_CONTEXT, &self.envelope)?;
+        let plaintext = self.envelope.open(keyring, pair)?;
         Ok(serde_json::from_slice(&plaintext)?)
     }
 }
@@ -537,5 +607,81 @@ mod tests {
         assert_eq!(json["event"]["emoji"], "👍");
         let _ = MessageId::new("unused");
         let _ = Direction::Inbound;
+    }
+
+    #[test]
+    fn a_sealed_message_opens_with_the_pair_and_not_without_it() {
+        let pair = AccountKeyPair::generate();
+        // The relay's normalized event: the same wire shape a symmetric message carries.
+        let payload = serde_json::json!({
+            "kind": "message",
+            "event": {
+                "id": "evt-1",
+                "provider_id": "wamid.1",
+                "account": {"channel": "whatsapp", "account_id": "acc-1", "external_id": "pn-1"},
+                "conversation_id": "chat-1",
+                "peer_id": "201000000000",
+                "peer_name": null,
+                "direction": "inbound",
+                "kind": "text",
+                "text": "sealed",
+                "attachments": [],
+                "sent_at": "2026-12-25T09:00:00Z",
+                "status": null,
+                "raw": null
+            }
+        });
+        let sealed = AccountKeyPair::seal_to(
+            &pair.public_bytes(),
+            b"ingest-v1",
+            serde_json::to_vec(&payload).unwrap().as_slice(),
+        )
+        .unwrap();
+
+        let wire = serde_json::json!({
+            "seq": 1,
+            "received_at": "2026-12-25T09:00:00Z",
+            "key_version": 1,
+            "envelope": {
+                "format": "sealed-v1",
+                "key_version": 1,
+                "public_key": pair.public_key_text(),
+                "sealed": unified_crypto::to_base64_text(&sealed),
+            },
+        });
+        let message: StoredMessage = serde_json::from_value(wire.clone()).unwrap();
+        assert!(matches!(message.envelope, StoredEnvelope::Sealed(_)));
+
+        let keyring = unified_crypto::DeviceKeyRing::new(
+            unified_crypto::AccountKey::from_slice(&[7u8; 32]).unwrap(),
+        );
+        let opened = message.open(&keyring, Some(&pair)).unwrap();
+        match opened {
+            WebhookEvent::Message(event) => assert_eq!(event.text.as_deref(), Some("sealed")),
+            other => panic!("unexpected event {other:?}"),
+        }
+
+        // Without the pair there is no way in, and the error says so rather than looking like a
+        // corrupt message.
+        let error = message.open(&keyring, None).unwrap_err();
+        assert!(error.to_string().contains("does not hold"));
+    }
+
+    #[test]
+    fn the_old_symmetric_shape_still_parses() {
+        let wire = serde_json::json!({
+            "seq": 2,
+            "received_at": "2026-12-25T09:00:00Z",
+            "key_version": 1,
+            "envelope": {
+                "v": 1,
+                "alg": "aes256_gcm",
+                "key_version": 1,
+                "nonce": "AAAAAAAAAAAAAAAA",
+                "ciphertext": "AAAAAAAAAAAAAAAAAAAAAA",
+            },
+        });
+        let message: StoredMessage = serde_json::from_value(wire).unwrap();
+        assert!(matches!(message.envelope, StoredEnvelope::Symmetric(_)));
     }
 }

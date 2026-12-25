@@ -36,7 +36,11 @@ pub fn is_sample_account(id: &str) -> bool {
 pub const MARKER_NAME: &str = "sample";
 
 /// Seed the sample data when this is a fresh install. Returns whether anything was written.
-pub fn seed_if_needed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<bool, Box<dyn std::error::Error>> {
+pub fn seed_if_needed(
+    store: &Store,
+    vault: &mut Vault,
+    dir: &Path,
+) -> Result<bool, Box<dyn std::error::Error>> {
     // Any value at all, "1" or "0", means the decision was already made once.
     if store.meta(MARKER)?.is_some() {
         return Ok(false);
@@ -56,7 +60,11 @@ pub fn seed_if_needed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<bo
 /// run and wrong for the button that says "load sample data": after the delete button the marker
 /// is "0", and pressing load is the person asking for the data back. This ignores the marker for
 /// that case and still refuses a store holding a real account, because that is someone's inbox.
-pub fn reseed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<bool, Box<dyn std::error::Error>> {
+pub fn reseed(
+    store: &Store,
+    vault: &mut Vault,
+    dir: &Path,
+) -> Result<bool, Box<dyn std::error::Error>> {
     // Already on screen. Seeding again would write a second pair of folders and a second draft,
     // because those are created rather than upserted.
     if store.meta(MARKER)?.as_deref() == Some("1") {
@@ -72,7 +80,12 @@ pub fn reseed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<bool, Box<
 
 fn seed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let accounts = [
-        ("sample-wa", ChannelId::WhatsApp, "WhatsApp Business", "1090000001"),
+        (
+            "sample-wa",
+            ChannelId::WhatsApp,
+            "WhatsApp Business",
+            "1090000001",
+        ),
         ("sample-ms", ChannelId::Messenger, "Messenger", "1780000001"),
         ("sample-ig", ChannelId::Instagram, "Instagram", "1780000002"),
         ("sample-tt", ChannelId::TikTok, "TikTok", "1780000003"),
@@ -226,6 +239,9 @@ fn seed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<(), Box<dyn std:
             key_version: 1,
             sealed_key: sealed,
             key_wrap: crate::vault::KEY_WRAP_VAULT.to_owned(),
+            // A sample account has no relay, so it never draws a pair and never publishes one.
+            sealed_account_pair: None,
+            public_key_published: false,
             credentials: Credentials {
                 channel: channel.as_str().to_owned(),
                 external_id: (*external).to_owned(),

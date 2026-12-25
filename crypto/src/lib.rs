@@ -34,6 +34,8 @@ pub mod wasm_api;
 
 mod b64;
 
+pub use account_keypair::AccountKeyPair;
+pub use b64::encode_standard as to_base64_text;
 pub use device_key::{unwrap_from_device_token, wrap_for_device_token};
 pub use envelope::{Algorithm, SealedEnvelope, RELAY_MESSAGE_CONTEXT};
 pub use key::AccountKey;
