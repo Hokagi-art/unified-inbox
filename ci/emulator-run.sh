@@ -318,7 +318,14 @@ fi
 # app opens it on request, from a marker file in its own data directory that only a debug build
 # reads. This proves the strip and the emoji glyphs on a device without guessing a pixel.
 STAGE="probe-react"
-if adb shell run-as "$PACKAGE" sh -c 'mkdir -p files && echo 1 > files/probe-react' >/dev/null 2>&1; then
+# The release APK cannot be entered with run-as and does not contain the hook, so the probe swaps in
+# the debug package built for exactly this purpose. Everything the leg asserted above was asserted
+# against the release APK.
+if [ -f apk/unified-inbox-x86_64-debug.apk ]; then
+  adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
+  adb install -r apk/unified-inbox-x86_64-debug.apk >/dev/null 2>&1 || true
+fi
+if adb shell "run-as $PACKAGE sh -c 'echo 1 > files/probe-react'" >/dev/null 2>&1; then
   adb shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
   adb shell am start -n "$PACKAGE/$ACTIVITY" >/dev/null 2>&1 || true
   sleep 5
@@ -328,7 +335,7 @@ if adb shell run-as "$PACKAGE" sh -c 'mkdir -p files && echo 1 > files/probe-rea
   else
     echo "== react-open.png was not captured"
   fi
-  adb shell run-as "$PACKAGE" rm -f files/probe-react >/dev/null 2>&1 || true
+  adb shell "run-as $PACKAGE rm -f files/probe-react" >/dev/null 2>&1 || true
 else
   echo "== the picker probe could not write its marker: run-as failed, so this build is not debuggable"
 fi
