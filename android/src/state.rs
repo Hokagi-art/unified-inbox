@@ -852,6 +852,7 @@ impl AppState {
                     id: message.id.as_str().into(),
                     text: message.text.clone().unwrap_or_default().into(),
                     reactions: Self::reaction_line(&message.raw).into(),
+                    provider_id: message.provider_id.clone().into(),
                     time: format::message_time(message.sent_at).into(),
                     outbound: message.direction == Direction::Outbound,
                     failed: matches!(message.status, Some(unified_core::DeliveryStatus::Failed)),

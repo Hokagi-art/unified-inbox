@@ -379,14 +379,32 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
 
 /// Push the messages of the open thread.
 fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
-    let messages = match lock(shared) {
-        Ok(state) => state.message_rows(),
+    let (messages, emoji) = match lock(shared) {
+        Ok(state) => {
+            let channel = state
+                .selected
+                .as_ref()
+                .and_then(|thread| state.threads.iter().find(|row| &row.id == thread))
+                .map(|row| row.account.channel);
+            let emoji: Vec<slint::SharedString> = channel
+                .map(|channel| {
+                    outbound::reaction_emoji_for(channel)
+                        .iter()
+                        .map(|emoji| (*emoji).into())
+                        .collect()
+                })
+                .unwrap_or_default();
+            (state.message_rows(), emoji)
+        }
         Err(error) => {
             finish(ui, short_error(&error));
             return;
         }
     };
     ui.set_messages(ModelRc::new(VecModel::from(messages)));
+    // The picker offers what the channel can send and nothing else, so a channel that cannot
+    // react draws no control at all rather than one that fails.
+    ui.set_react_emoji(ModelRc::new(VecModel::from(emoji)));
 }
 
 /// The channel picker's entries, with each provider's documented text limit.
@@ -775,6 +793,41 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     {
         let weak = ui.as_weak();
         let shared = state.clone();
+        let weak_react = ui.as_weak();
+        let shared_react = state.clone();
+        ui.on_react(move |provider_id, emoji| {
+            let Some(ui) = weak_react.upgrade() else { return };
+            let thread = match lock(&shared_react) {
+                Ok(state) => state.selected.clone(),
+                Err(error) => {
+                    finish(&ui, short_error(&error));
+                    return;
+                }
+            };
+            let Some(thread) = thread else {
+                finish(&ui, "Open a conversation first.");
+                return;
+            };
+            let provider_id = provider_id.to_string();
+            let emoji = emoji.to_string();
+            if emoji.is_empty() {
+                return;
+            }
+            let weak = weak_react.clone();
+            let shared = shared_react.clone();
+            runtime::spawn(async move {
+                let result =
+                    outbound::send_reaction(shared.clone(), thread, provider_id, Some(emoji)).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok(()) => refresh_messages(&ui, &shared),
+                        Err(error) => finish(&ui, short_error(&error)),
+                    }
+                });
+            });
+        });
+
         ui.on_send(move || {
             let Some(ui) = weak.upgrade() else { return };
             let text = ui.get_draft().to_string();

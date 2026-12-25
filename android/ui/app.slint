@@ -60,6 +60,8 @@ export struct MessageRow {
     status: string,
     /// The reactions on this message, already counted: "👍 2 ❤️". Empty when there are none.
     reactions: string,
+    /// The provider's id for this message, which is what a reaction has to name.
+    provider-id: string,
 }
 
 export struct AccountRow {
@@ -634,6 +636,14 @@ export component AppWindow inherits Window {
 
     /// The draft card in the open conversation.
     in-out property <bool> draft-visible: false;
+
+    /// The reaction picker. One picker for the screen, opened for one message at a time: the
+    /// emoji offered are the ones this channel can actually send, and an empty list means the
+    /// channel cannot react at all, so no control is drawn.
+    in-out property <bool> react-open: false;
+    in-out property <string> react-target: "";
+    in-out property <[string]> react-emoji: [];
+    callback react(string, string);
     in property <string> draft-body;
     in property <string> draft-meta;
     in property <bool> draft-expired: false;
@@ -1599,6 +1609,21 @@ export component AppWindow inherits Window {
                                         font-size: Theme.font-label;
                                         horizontal-alignment: row.outbound ? right : left;
                                     }
+                                    // A channel that cannot send a reaction offers nothing here:
+                                    // an empty list is the whole rule, and it is the channel's,
+                                    // not the row's.
+                                    if root.react-emoji.length > 0 : Text {
+                                        text: root.rtl ? "تفاعل +" : "+ react";
+                                        color: Theme.on_surface_variant;
+                                        font-size: Theme.font-label;
+                                        horizontal-alignment: row.outbound ? right : left;
+                                        TouchArea {
+                                            clicked => {
+                                                root.react-target = row.provider-id;
+                                                root.react-open = true;
+                                            }
+                                        }
+                                    }
                                 }
                                 }
                                 if row.outbound == root.rtl : Rectangle { horizontal-stretch: 1; }
@@ -1609,6 +1634,40 @@ export component AppWindow inherits Window {
                     // Above the composer, under the messages: a proposed reply that a person has to approve.
                     // It carries its provenance, because the question a person is really asking is "did this
                     // come from my price list or from the model's own head".
+                    if root.screen == 1 && root.react-open : Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: Theme.radius-md;
+                        background: Theme.surface_variant;
+                        border-width: 1px;
+                        border-color: Theme.outline;
+
+                        HorizontalLayout {
+                            padding: Theme.space-sm;
+                            spacing: Theme.space-sm;
+                            alignment: center;
+
+                            for emoji in root.react-emoji : Rectangle {
+                                width: 44px;
+                                height: 44px;
+                                border-radius: Theme.radius-sm;
+                                background: Theme.surface;
+
+                                Text {
+                                    text: emoji;
+                                    font-size: 22px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    clicked => {
+                                        root.react(root.react-target, emoji);
+                                        root.react-open = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if root.screen == 1 && root.draft-visible : Rectangle {
                         // In flow under the last message, so the card answers something that is on the screen.
                         horizontal-stretch: 1;

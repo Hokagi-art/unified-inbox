@@ -185,6 +185,22 @@ pub async fn send_text(
     }
 }
 
+/// The emoji the picker offers for a channel, or an empty list when it cannot react.
+///
+/// This is read from the channel's own declaration rather than from a connected account, so the
+/// picker is right before any account is linked, and a sample account offers exactly what its
+/// channel can send.
+pub fn reaction_emoji_for(channel: ChannelId) -> &'static [&'static str] {
+    match channel {
+        ChannelId::WhatsApp => unified_channel_whatsapp::api::REACTIONS,
+        ChannelId::Messenger => unified_channel_messenger::api::REACTIONS,
+        ChannelId::Instagram => unified_channel_instagram::api::REACTIONS,
+        ChannelId::Telegram => unified_channel_telegram::api::REACTIONS,
+        // TikTok receives reactions as webhook events and has no way to send one.
+        ChannelId::TikTok => &[],
+    }
+}
+
 /// React to a message in the open thread, or take the reaction back.
 ///
 /// Nothing is written until the provider answers, so the row can only show a reaction that
