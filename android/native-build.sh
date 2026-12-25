@@ -65,10 +65,22 @@ echo "native build: NDK $NDK_VERSION at $NDK"
 targets=()
 for abi in $ABIS; do targets+=(-t "$abi"); done
 
-echo "native build: ABIs $ABIS, platform 26"
+# Release unless asked otherwise. The one caller that asks for debug is the sealed-proof leg: the
+# create-account intent it drives is behind `debug_assertions`, so a release Rust library ships the
+# stub that reads no intent, and the app then runs with its window up and never sees the request.
+PROFILE="${PROFILE:-release}"
+profile_args=()
+if [ "$PROFILE" = "release" ]; then
+  profile_args+=(--release)
+elif [ "$PROFILE" != "debug" ]; then
+  echo "error: PROFILE must be release or debug, got $PROFILE" >&2
+  exit 1
+fi
+
+echo "native build: ABIs $ABIS, platform 26, profile $PROFILE"
 cargo ndk "${targets[@]}" --platform 26 \
   -o "$here/app/src/main/jniLibs" \
-  build --release --manifest-path "$here/Cargo.toml"
+  build "${profile_args[@]}" --manifest-path "$here/Cargo.toml"
 
 # Ship the C++ runtime from the same NDK that just compiled the code.
 for abi in $ABIS; do
