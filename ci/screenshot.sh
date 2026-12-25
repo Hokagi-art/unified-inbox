@@ -8,7 +8,9 @@
 set -euo pipefail
 
 PACKAGE=dev.unifiedinbox.app
-ACTIVITY="$PACKAGE/android.app.NativeActivity"
+# The app's own activity: it extends NativeActivity so a scan result has somewhere to
+# arrive. Launching the framework class by name fails with "Activity class does not exist".
+ACTIVITY="$PACKAGE/dev.unifiedinbox.app.MainActivity"
 
 # Create the evidence directory first: if anything below fails, the always() step that publishes
 # it still has somewhere to look.

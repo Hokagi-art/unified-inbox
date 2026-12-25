@@ -27,7 +27,9 @@ WM_DENSITY="${WM_DENSITY:-}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-1200}"
 
 PACKAGE=dev.unifiedinbox.app
-ACTIVITY="$PACKAGE/android.app.NativeActivity"
+# The app's own activity: it extends NativeActivity so a scan result has somewhere to
+# arrive. Launching the framework class by name fails with "Activity class does not exist".
+ACTIVITY="$PACKAGE/dev.unifiedinbox.app.MainActivity"
 AVD_NAME="leg-$LEG"
 
 ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"

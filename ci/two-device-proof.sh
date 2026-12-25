@@ -15,7 +15,9 @@ mkdir -p proof
 exec > >(tee proof/emulator.log) 2>&1
 
 PACKAGE=dev.unifiedinbox.app
-ACTIVITY="$PACKAGE/android.app.NativeActivity"
+# The app's own activity: it extends NativeActivity so a scan result has somewhere to
+# arrive. Launching the framework class by name fails with "Activity class does not exist".
+ACTIVITY="$PACKAGE/dev.unifiedinbox.app.MainActivity"
 APK=$(ls apk/*.apk | head -1)
 SENTENCE="the relay stored this and cannot read it"
 
