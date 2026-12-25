@@ -86,9 +86,10 @@ jobs:
           set -euo pipefail
           mkdir -p proof
           {
-            cargo ndk -t x86_64 --platform 26 \
-              -o android/app/src/main/jniLibs \
-              build --manifest-path android/Cargo.toml
+            # native-build.sh, not a bare cargo ndk: the script links -lc++_shared by name, which
+            # is the only reason the library loads at all. Without it the APK installs and the
+            # process dies in onCreate with "cannot locate symbol __ZNSt6__ndk113__hash_memoryEPKvm".
+            ABIS=x86_64 bash android/native-build.sh
             cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" \
               android/app/src/main/jniLibs/x86_64/libc++_shared.so
             cd android
