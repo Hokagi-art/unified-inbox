@@ -314,6 +314,25 @@ if [ "$RESUMED" != true ]; then
   fail "alive" "the app never resumed after launch"
 fi
 
+# The picker has no accessibility node to tap: Slint's Android backend publishes none at all. So the
+# app opens it on request, from a marker file in its own data directory that only a debug build
+# reads. This proves the strip and the emoji glyphs on a device without guessing a pixel.
+STAGE="probe-react"
+if adb shell run-as "$PACKAGE" sh -c 'mkdir -p files && echo 1 > files/probe-react' >/dev/null 2>&1; then
+  adb shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
+  adb shell am start -n "$PACKAGE/$ACTIVITY" >/dev/null 2>&1 || true
+  sleep 5
+  adb exec-out screencap -p > smoke/react-open.png 2>/dev/null || true
+  if [ -s smoke/react-open.png ]; then
+    echo "== react-open.png $(wc -c < smoke/react-open.png) bytes"
+  else
+    echo "== react-open.png was not captured"
+  fi
+  adb shell run-as "$PACKAGE" rm -f files/probe-react >/dev/null 2>&1 || true
+else
+  echo "== the picker probe could not write its marker: run-as failed, so this build is not debuggable"
+fi
+
 STAGE="done"
 RESULT="PASS"
 NOTE="app running, screen captured, strip and back probes run"

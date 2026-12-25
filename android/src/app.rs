@@ -378,6 +378,38 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
 }
 
 /// Push the messages of the open thread.
+/// Whether the emulator leg asked for the reaction picker to be open.
+///
+/// Only a debug build can answer yes: the release build compiles this to `false`, so there is no
+/// code path that reads the marker and nothing to disable at runtime.
+#[cfg(debug_assertions)]
+fn probe_react_requested(data_dir: &std::path::Path) -> bool {
+    data_dir.join("probe-react").exists()
+}
+
+#[cfg(not(debug_assertions))]
+fn probe_react_requested(_data_dir: &std::path::Path) -> bool {
+    false
+}
+
+/// Open the picker for the last message in the open thread, for the emulator leg's screenshot.
+#[cfg(debug_assertions)]
+fn probe_open_reaction(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
+    let target = match lock(shared) {
+        Ok(state) => state
+            .message_rows()
+            .last()
+            .map(|row| row.provider_id.to_string()),
+        Err(_) => None,
+    };
+    let Some(target) = target else { return };
+    ui.set_react_target(target.into());
+    ui.set_react_open(true);
+}
+
+#[cfg(not(debug_assertions))]
+fn probe_open_reaction(_ui: &AppWindow, _shared: &Arc<Mutex<AppState>>) {}
+
 fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     let (messages, emoji) = match lock(shared) {
         Ok(state) => {
@@ -543,7 +575,12 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     }
     // The review render can open the first conversation, so the draft card is reviewable without
     // a tap.
-    let seed_thread = std::env::var("SEED_THREAD").is_ok();
+    // A debug build opens the reaction picker for the last message when the emulator leg drops a
+    // marker file in the data directory. It exists because Slint's Android backend publishes no
+    // accessibility nodes, so the leg has no way to find the control and tap it. In a release build
+    // `probe_react_requested` is compiled to a constant `false` and the marker is never read.
+    let seed_thread =
+        std::env::var("SEED_THREAD").is_ok() || probe_react_requested(&data_dir);
     let ui = AppWindow::new()?;
     // Registered before anything else: the window reports its insets from its own init, and a
     // callback with no handler is silently dropped.
@@ -577,6 +614,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     }
     ui.set_pairing_qr(slint::Image::default());
     refresh(&ui, &state);
+    if probe_react_requested(&data_dir) {
+        probe_open_reaction(&ui, &state);
+    }
     if seed_thread {
         // Open the first conversation before the first frame, so a render can show the draft card.
         let opened = match lock(&state) {
