@@ -19,6 +19,9 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import worker from '../dist/index.js';
+import { sealerFromWasm } from '../dist/seal_wasm.js';
+import { setPublicKeySealer } from '../dist/seal_payload.js';
+import { instantiateCryptoWasm } from '../dist/wasm_loader.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -34,6 +37,16 @@ const MIGRATIONS = [
   '0008_pairing_codes.sql',
   '0009_account_public_keys.sql',
 ];
+
+// The Worker registers its sealer in `worker.ts`, which this file does not import, so it has to do
+// the same thing here. Without it a sealed account refuses every webhook with "no public key
+// sealer is configured", which is a 500 the sender sees and nothing else explains.
+const sealingModule = join(root, 'src', 'sealing_module.wasm');
+if (!existsSync(sealingModule)) {
+  console.error(`missing ${sealingModule}: run npm run build:wasm first`);
+  process.exit(1);
+}
+setPublicKeySealer(sealerFromWasm(await instantiateCryptoWasm(readFileSync(sealingModule))));
 
 const port = Number(process.env.PORT ?? 8787);
 const dbPath = resolve(process.env.RELAY_DB ?? join(root, 'local-relay.sqlite'));
