@@ -1,0 +1,94 @@
+/**
+ * Which envelope an account's messages are stored in, and the cutover rule around it.
+ *
+ * The plan's rule is that an account flips to the sealed format only when every active device has
+ * published a public key, and never before. Two facts decide it, and both live in the database: the
+ * account's `seal_format`, and whether any active device is still missing a public key.
+ *
+ * Nothing here seals anything. It answers the question "may this account's next message be sealed to
+ * its public key", which is the decision the ingest path has to make before it touches the crypto.
+ */
+
+export type SealFormat = 'symmetric-v1' | 'sealed-v1';
+
+interface FormatRow {
+  seal_format: string | null;
+}
+
+interface CountRow {
+  missing: number;
+}
+
+/**
+ * The format an account is stored in.
+ *
+ * A missing row is treated as the symmetric format: an account that does not exist yet cannot have
+ * published a key, and a wrong answer towards sealing would produce messages no device can open.
+ */
+export async function sealFormatFor(db: D1Database, accountId: string): Promise<SealFormat> {
+  const row = await db
+    .prepare('SELECT seal_format FROM accounts WHERE id = ?1')
+    .bind(accountId)
+    .first<FormatRow>();
+  return row?.seal_format === 'sealed-v1' ? 'sealed-v1' : 'symmetric-v1';
+}
+
+/** How many active devices of this account have not published a public key. */
+export async function devicesWithoutPublicKey(db: D1Database, accountId: string): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS missing FROM devices
+        WHERE account_id = ?1 AND revoked = 0 AND public_key IS NULL`,
+    )
+    .bind(accountId)
+    .first<CountRow>();
+  return Number(row?.missing ?? 0);
+}
+
+/**
+ * Record the public half a device published, and flip the account when it was the last one missing.
+ *
+ * Returns the account's format after the call, so the caller can say what happened rather than
+ * assume. A device that publishes again keeps the newest key: a device re-installs and draws a new
+ * pair, and refusing the new one would leave it unable to open anything sealed after the change.
+ */
+export async function recordDevicePublicKey(
+  db: D1Database,
+  accountId: string,
+  deviceId: string,
+  publicKey: string,
+  at: string,
+): Promise<SealFormat> {
+  if (publicKey.trim() === '') {
+    throw new Error('a device public key cannot be empty');
+  }
+  await db
+    .prepare('UPDATE devices SET public_key = ?3, public_key_at = ?4 WHERE account_id = ?1 AND id = ?2')
+    .bind(accountId, deviceId, publicKey, at)
+    .run();
+
+  const missing = await devicesWithoutPublicKey(db, accountId);
+  if (missing > 0) {
+    return sealFormatFor(db, accountId);
+  }
+  await db
+    .prepare("UPDATE accounts SET seal_format = 'sealed-v1' WHERE id = ?1 AND seal_format IS NULL")
+    .bind(accountId)
+    .run();
+  return sealFormatFor(db, accountId);
+}
+
+/**
+ * Take the account back to the symmetric format, for a device that has to be added again.
+ *
+ * The cutover is one way in normal use, but not after a reset: the account keeps its id, the devices
+ * re-pair, and the new devices publish new keys. Until they all have, nothing may be sealed to a key
+ * that a current device cannot open.
+ */
+export async function resetSealFormat(db: D1Database, accountId: string): Promise<void> {
+  await db.prepare('UPDATE accounts SET seal_format = NULL WHERE id = ?1').bind(accountId).run();
+  await db
+    .prepare('UPDATE devices SET public_key = NULL, public_key_at = NULL WHERE account_id = ?1')
+    .bind(accountId)
+    .run();
+}

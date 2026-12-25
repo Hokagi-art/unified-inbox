@@ -13,6 +13,7 @@ const MIGRATIONS = [
   'migrations/0006_poll_state.sql',
   'migrations/0007_draft_envelopes.sql',
   'migrations/0008_pairing_codes.sql',
+  'migrations/0009_account_public_keys.sql',
 ];
 
 /** A Worker environment backed by an in-memory database. */
