@@ -303,7 +303,11 @@ mod tests {
         let mut hasher = Sha256::new();
         hasher.update(b"unified-inbox/secret-hash/v1");
         hasher.update(text.as_bytes());
-        let expected: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let expected: String = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         assert_eq!(pairing_secret_hash(&secret), expected);
         assert_eq!(pairing_secret_hash(&secret).len(), 64);
     }

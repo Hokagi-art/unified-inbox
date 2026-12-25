@@ -46,7 +46,10 @@ fn post_webhook(relay_url: &str, secret: &str) {
         .output()
         .expect("curl runs");
     let answer = String::from_utf8_lossy(&posted.stdout);
-    assert!(answer.contains("\"accepted\":1"), "the relay refused it: {answer}");
+    assert!(
+        answer.contains("\"accepted\":1"),
+        "the relay refused it: {answer}"
+    );
     eprintln!("the relay stored the message: {answer}");
 }
 
@@ -121,8 +124,14 @@ fn a_device_that_joined_after_the_flip_opens_what_was_stored_before_it() {
             .expect("the ticket is created");
         assert_eq!(ticket.pairing_id, pairing_id);
         assert_eq!(ticket.pairing_secret, secret.to_base64());
-        assert!(ticket.code.is_empty(), "a client-minted ticket carries no code");
-        eprintln!("device A: ticket {} minted with a secret only it and the QR know", pairing_id);
+        assert!(
+            ticket.code.is_empty(),
+            "a client-minted ticket carries no code"
+        );
+        eprintln!(
+            "device A: ticket {} minted with a secret only it and the QR know",
+            pairing_id
+        );
 
         // ---- Device B claims it with the secret from the QR, and gets the blob back.
         let claimed = client(&relay_url)
@@ -157,9 +166,14 @@ fn a_device_that_joined_after_the_flip_opens_what_was_stored_before_it() {
 
         // ---- The check that matters: B pulls a message stored before it existed and opens it.
         let device_b = client(&relay_url).with_device_token(claimed.device_token.clone());
-        let keyring = DeviceKeyRing::with_active_version(opened.account_key.clone(), opened.key_version);
+        let keyring =
+            DeviceKeyRing::with_active_version(opened.account_key.clone(), opened.key_version);
         let page = device_b
-            .pull(&AccountId::new(account.as_str().to_owned()), &SyncCursor::initial(AccountId::new(account.as_str().to_owned())), 50)
+            .pull(
+                &AccountId::new(account.as_str().to_owned()),
+                &SyncCursor::initial(AccountId::new(account.as_str().to_owned())),
+                50,
+            )
             .await
             .expect("device B pulls");
         assert!(!page.messages.is_empty(), "device B pulled nothing");

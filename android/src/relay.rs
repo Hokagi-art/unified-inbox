@@ -379,22 +379,31 @@ pub async fn claim_pairing(
     let mut pair: Option<unified_crypto::AccountKeyPair> = None;
     let (account_key, version, sealed_key) = match result.key_blob.as_deref() {
         Some(text) => {
-            let envelope: unified_crypto::SealedEnvelope = serde_json::from_str(text)
-                .map_err(|error| AppError::Other(format!("the pairing blob is not readable: {error}")))?;
-            let blob = unified_crypto::pairing::unwrap_pairing_blob(&secret, &parsed.pairing_id, &envelope)?;
+            let envelope: unified_crypto::SealedEnvelope =
+                serde_json::from_str(text).map_err(|error| {
+                    AppError::Other(format!("the pairing blob is not readable: {error}"))
+                })?;
+            let blob = unified_crypto::pairing::unwrap_pairing_blob(
+                &secret,
+                &parsed.pairing_id,
+                &envelope,
+            )?;
             pair = Some(blob.pair.clone());
             let sealed = {
                 let state = lock(&shared)?;
-                state
-                    .vault
-                    .seal_session_key(result.account.id.as_str(), &blob.account_key, blob.key_version)?
+                state.vault.seal_session_key(
+                    result.account.id.as_str(),
+                    &blob.account_key,
+                    blob.key_version,
+                )?
             };
             (blob.account_key, blob.key_version, sealed)
         }
         None => {
             let sealed = result.sealed_key.clone().ok_or_else(|| {
                 AppError::Other(
-                    "the relay returned neither a sealed key nor a wrapped key for this ticket".to_owned(),
+                    "the relay returned neither a sealed key nor a wrapped key for this ticket"
+                        .to_owned(),
                 )
             })?;
             let (key, version) = unwrap_account_key(&secret, &parsed.pairing_id, &label, &sealed)?;

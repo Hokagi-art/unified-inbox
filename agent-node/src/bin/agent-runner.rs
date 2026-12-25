@@ -291,8 +291,14 @@ fn pair(code: &str) -> Result<(), Box<dyn std::error::Error>> {
     // The key is sealed under the SHA-256 of the six characters, which both sides can compute and
     // nobody else can.
     let secret = PairingSecret::from_base64(&code_secret(code))?;
-    let (key, version) =
-        unwrap_account_key(&secret, &result.pairing_id, "Studio PC", &result.sealed_key)?;
+    // The typing path is the old flow: the relay minted the secret and sealed the account key under
+    // it. A ticket minted by a device carries a blob instead, which this path does not use.
+    let sealed = result.sealed_key.clone().ok_or_else(|| {
+        unified_core::Error::InvalidPayload(
+            "this ticket carried a wrapped key instead of a sealed one; the agent node joins through the relay-minted flow".to_owned(),
+        )
+    })?;
+    let (key, version) = unwrap_account_key(&secret, &result.pairing_id, "Studio PC", &sealed)?;
 
     let mut file = String::new();
     file.push_str(&format!("RELAY_URL={relay_url}\n"));

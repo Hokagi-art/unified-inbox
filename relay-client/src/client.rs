@@ -8,11 +8,11 @@ use unified_core::transport::HttpTransport;
 use unified_core::{AccountId, DeviceId, Error, Result, SyncCursor};
 
 use crate::pairing::qr_payload;
-use unified_crypto::pairing::{pairing_secret_hash, PairingSecret};
 use crate::types::{
     BootstrapResult, DeviceInfo, Draft, DraftPage, DraftPush, KeyEnvelope, Lease, OutboundAck,
     OutboundPush, PairingClaim, PairingResult, PairingTicket, PublishedKey, SyncResponse,
 };
+use unified_crypto::pairing::{pairing_secret_hash, PairingSecret};
 
 /// Associated data context for messages the relay seals.
 ///

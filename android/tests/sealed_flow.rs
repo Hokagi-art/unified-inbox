@@ -30,7 +30,9 @@ fn the_app_draws_a_pair_publishes_it_and_opens_what_the_relay_sealed() {
     let dir = std::env::temp_dir().join(format!("sealed-flow-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a data directory");
-    let state = Arc::new(Mutex::new(AppState::boot(&dir).expect("the app state boots")));
+    let state = Arc::new(Mutex::new(
+        AppState::boot(&dir).expect("the app state boots"),
+    ));
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
