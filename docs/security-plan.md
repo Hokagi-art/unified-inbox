@@ -68,10 +68,24 @@ replacement, and read the audit log. Everything else is refused. The list is nam
 a category would absorb whatever endpoint is added next.
 
 **The objection.** A thief holding a stolen device can object to every replacement forever, because
-the device still holds the master. The relay records the objection, shows it on the other devices
-as "a device you revoked blocked this change", and allows one objection per device per 24 hours.
+the device still holds the master. The relay records the objection and shows it on the other devices
+as "a device you revoked blocked this change".
+
+**The objection limit is a ratio, not a number.** The relay accepts at most one objection per account
+for each half of the cooling period, so the limit is always at least twice the cooling period. The
+ratio exists because of a race: with the limit equal to the cooling period, a thief who objects as a
+replacement starts can object again at the moment the retry commits, the two land in the same second,
+and the faster one wins. Writing it as a ratio is what stops that race coming back if the cooling
+period is ever changed. It counts per account, not per device: a thief with two devices does not get
+two objections.
+
 The fight is visible, but the rate limit is a mitigation, not a bound: a device that keeps objecting
 holds the master in place, and the way out is getting the device back or starting over.
+
+**The person hears about it on the second objection, not the third.** The first is the per-device
+notice that already exists; the second raises a banner saying the account may be compromised and
+naming the two options. With the limit at twice the cooling period, waiting for a third would be days
+of silence.
 
 **Atomicity.** Preparing and wrapping the new master to each device are idempotent and retryable.
 One commit point updates the account's master version and public key together. Notification happens
@@ -80,6 +94,26 @@ previous state.
 
 **"Active in that window"** means the device opened the app or completed a sync during the cooling
 period.
+
+**Force-replace with the recovery phrase: starts only after the phrase exists.** The phrase does a
+second job, and it is the only way out of an objection fight that no device can block. The same 128
+bits derive two different keys under two different derivations: one unwraps the recovery blob, the
+other signs a master replacement. They are domain-separated, so a key derived for one job cannot be
+used for the other. A replacement signed with that key cannot be cancelled by any device, including a
+revoked one; it takes effect immediately or after a very short cooling period, and it invalidates any
+pending replacement. It works because of the only asymmetry in the design: the thief holds the
+master, and the owner holds the master and the phrase.
+
+The cost sits in the same section, because it is part of the same decision. The phrase becomes total
+authority: whoever reads it takes the account, no device can object, and it cannot be undone from a
+device. Recovery material becomes ownership, and the phrase warning has to say that in the words
+people actually use.
+
+**The reset: the only escape that exists today.** Because the phrase does not exist yet, the reset is
+the one real escape. It keeps the account id and abandons the server-side state: a new master is
+created, the remaining devices re-pair, and the old master opens nothing afterwards. The cost is
+plain: server-side history goes, and what is already on the remaining devices stays. A person who
+resets gets their account back, not their messages.
 
 **The recovery phrase: design only, not built.** Today, device loss is account loss. The approved
 design is a 12-word BIP39 phrase, which through Argon2id derives a key that wraps the master key.
