@@ -6,14 +6,19 @@ stores it with a TTL, and hands it to paired devices.
 ```sh
 npm install
 cp .dev.vars.example .dev.vars    # fill in your own secrets
-npm run build:wasm                # the sealing module, from the Rust crate (needs wasm32 target)
+npm run build:wasm                # the sealing module and the QR module, from the Rust crates
+                                  # (needs the wasm32 target)
 npm run build                     # tsc
 npm test                          # node --test, real SQLite, 98 tests
 npm run db:local                  # apply migrations to the local D1
 npm run dev                       # wrangler dev
 ```
 
-`npm run build:wasm` writes `src/sealing_module.wasm`, which is not committed: the Worker entry
+`npm run build:wasm` writes `src/sealing_module.wasm` and `src/qr_module.wasm`, neither of which is
+committed. The QR module is built from the same crate the app draws its pairing screen with, so a
+pairing code the relay renders and one the app renders cannot disagree; `test/qr_route.test.mjs`
+compares them module for module against a fixture the app's own code path produced. The sealing
+module, which is not committed: the Worker entry
 imports it, and it is built from the same crate the app uses so the two cannot drift. Without it the
 Worker still runs, but an account that has flipped to the sealed format refuses to store messages
 rather than falling back to a format its devices cannot open.

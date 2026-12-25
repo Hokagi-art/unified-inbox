@@ -26,6 +26,7 @@ import {
   type DeviceRow,
 } from '../store.js';
 import { authenticate, isAuthorized } from '../auth.js';
+import { pairingPayload, renderQrSvg } from '../qr_payload.js';
 
 /**
  * Six characters a person can read off a phone and type on a PC.
@@ -61,6 +62,10 @@ export async function createPairingRoute(
   if (auth.account.id !== accountId) {
     return errorResponse(403, 'wrong_account', 'this device belongs to another account');
   }
+
+  // ?format=svg answers with the code itself, so a terminal can save one file and show it. The
+  // secret is in the image and nowhere else: not in the URL, not in a log line, and not stored.
+  const wantsSvg = new URL(request.url).searchParams.get('format') === 'svg';
 
   const body = await readBody(request);
   const requested = asRecord(body?.json) ?? {};
@@ -174,6 +179,27 @@ export async function createPairingRoute(
     code,
     key_blob: null,
   });
+
+  if (wantsSvg) {
+    const payload = pairingPayload(new URL(request.url).origin, accountId, pairingId, secret);
+    const svg = renderQrSvg(payload);
+    if (svg === null) {
+      return errorResponse(
+        500,
+        'qr_unavailable',
+        'the relay cannot render a QR code right now, so ask for the JSON and build the code yourself'
+      );
+    }
+    return new Response(svg, {
+      status: 200,
+      headers: {
+        'content-type': 'image/svg+xml; charset=utf-8',
+        // A ticket is single use and short lived; a cached copy of the code is a cached copy of the
+        // secret, so nothing may keep it.
+        'cache-control': 'no-store',
+      },
+    });
+  }
 
   return jsonResponse({
     pairing_id: pairingId,

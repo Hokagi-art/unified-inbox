@@ -1,0 +1,17 @@
+[package]
+name = "unified-qr-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "The pairing payload as a QR image, for the relay to render without a browser"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The same crate and the same error-correction level the app draws its pairing screen with, so the
+# relay's QR and the app's QR cannot disagree about a payload.
+qrcode = { version = "0.14", default-features = false }
+
+[dev-dependencies]
+serde_json = "1"

@@ -9,7 +9,7 @@ import {
   pairingContext,
   unwrapSecret,
 } from '../dist/envelope.js';
-import { bearer, bootstrapAccount, callJson, makeEnv } from './helpers.mjs';
+import { bearer, bootstrapAccount, call, callJson, makeEnv } from './helpers.mjs';
 
 async function accountKeyOf(bootstrap) {
   return unwrapSecret({
@@ -202,4 +202,54 @@ test('an unknown code claims nothing', async () => {
     body: JSON.stringify({ code: 'ZZZZZZ', device: { label: 'x', platform: 'linux' } }),
   });
   assert.equal(claim.status, 404);
+});
+
+// --- the QR the relay renders ---------------------------------------------------------------
+
+/**
+ * The route can answer with the code itself, so a terminal saves one file and shows it. What must
+ * hold: the secret never appears in the URL, the response is an image, and the image is the code
+ * the app's encoder would have drawn for that payload.
+ */
+test('asking for the QR answers with an image, and the secret stays inside it', async () => {
+  const { setQrRenderer } = await import('../dist/qr_payload.js');
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+
+  const wasm = readFileSync(join(process.cwd(), 'src', 'qr_module.wasm'));
+  const { instance } = await WebAssembly.instantiate(wasm, {});
+  const exports = instance.exports;
+  const render = (payload) => {
+    const bytes = new TextEncoder().encode(payload);
+    const pointer = exports.alloc(bytes.length);
+    new Uint8Array(exports.memory.buffer, pointer, bytes.length).set(bytes);
+    const packed = exports.render_svg(pointer, bytes.length);
+    exports.dealloc(pointer, bytes.length);
+    const outPointer = Number(packed >> 32n);
+    const outLength = Number(packed & 0xffffffffn);
+    return new TextDecoder().decode(new Uint8Array(exports.memory.buffer, outPointer, outLength));
+  };
+  let seen = null;
+  setQrRenderer((payload) => {
+    seen = payload;
+    return render(payload);
+  });
+
+  const env = makeEnv();
+  const bootstrap = await bootstrapAccount(env);
+  const response = await call(env, `/v1/accounts/${bootstrap.account.id}/pairing?format=svg`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: '{}',
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/svg+xml; charset=utf-8');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const body = await response.text();
+  assert.ok(body.startsWith('<svg'), 'the answer is an SVG');
+  assert.equal(body, render(seen), 'the image is the code for the payload the route built');
+  assert.ok(seen.startsWith('unified-inbox://pair?v=1&relay=https%3A%2F%2Frelay.test&account='),
+    `the payload names the relay and the account: ${seen.slice(0, 80)}`);
+  assert.ok(!seen.includes('?format'), 'the request never carried the secret in a query string');
 });

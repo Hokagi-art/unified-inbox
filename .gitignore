@@ -45,3 +45,4 @@ agent.env
 # Build output. android/ is its own cargo workspace, so it has its own target directory.
 target/
 android/target/
+relay/src/qr_module.wasm

@@ -13,12 +13,46 @@
  */
 
 import sealingModule from './sealing_module.wasm';
+import qrModule from './qr_module.wasm';
 
 import handler from './index.js';
 import { sealerFromWasm } from './seal_wasm.js';
 import { setPublicKeySealer } from './seal_payload.js';
 import { instantiateCryptoWasm } from './wasm_loader.js';
+import { setQrRenderer } from './qr_payload.js';
 import type { Env } from './env.js';
+
+/**
+ * The QR renderer, from the wasm module built from the same crate the app draws its pairing screen
+ * with. It returns an SVG, or null when the payload cannot be encoded, and the route answers 500
+ * rather than shipping a code that will not scan.
+ */
+function registerQrRenderer(module: WebAssembly.Module): void {
+  const instance = new WebAssembly.Instance(module, {});
+  const exports = instance.exports as {
+    alloc: (len: number) => number;
+    dealloc: (pointer: number, len: number) => void;
+    render_svg: (pointer: number, len: number) => bigint;
+    memory: WebAssembly.Memory;
+  };
+  setQrRenderer((payload: string) => {
+    const bytes = new TextEncoder().encode(payload);
+    const pointer = exports.alloc(bytes.length);
+    new Uint8Array(exports.memory.buffer, pointer, bytes.length).set(bytes);
+    const packed = exports.render_svg(pointer, bytes.length);
+    exports.dealloc(pointer, bytes.length);
+    const outPointer = Number(packed >> 32n);
+    const outLength = Number(packed & 0xffffffffn);
+    const text = new TextDecoder().decode(
+      new Uint8Array(exports.memory.buffer, outPointer, outLength)
+    );
+    return text.startsWith('error:') ? null : text;
+  });
+}
+
+const qrRegistration: Promise<void> = Promise.resolve().then(() => {
+  registerQrRenderer(qrModule as unknown as WebAssembly.Module);
+});
 
 const registration: Promise<void> = instantiateCryptoWasm(sealingModule)
   .then((exports) => {
@@ -31,7 +65,7 @@ const registration: Promise<void> = instantiateCryptoWasm(sealingModule)
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    await registration;
+    await Promise.all([registration, qrRegistration]);
     return handler.fetch(request, env);
   },
 

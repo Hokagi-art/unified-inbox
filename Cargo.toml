@@ -15,6 +15,7 @@ members = [
     "channels/telegram",
     "service",
     "agent-node",
+    "qr-wasm",
 ]
 
 [workspace.package]
