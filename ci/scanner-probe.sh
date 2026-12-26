@@ -187,25 +187,25 @@ sleep 7
 adb exec-out screencap -p > proof/screen-pairing-ar.png || true
 adb shell uiautomator dump /sdcard/ui-pairing.xml >/dev/null 2>&1 || true
 adb shell cat /sdcard/ui-pairing.xml > proof/ui-pairing.xml 2>/dev/null || true
+# The dump is kept as evidence that Slint is one native window with no text nodes to find.
 python3 - <<'PY2' > proof/pairing-tap.txt 2>&1 || true
-import re
 xml = open('proof/ui-pairing.xml', encoding='utf-8', errors='replace').read()
+texts = [t for t in xml.split('text="')[1:]]
+named = [t.split('"', 1)[0] for t in texts if t.split('"', 1)[0]]
+print(f'ui dump text nodes: {len(named)}')
 for label in ('امسح كود', 'اقرا كود من صورة', 'اعرض كود الاقتران'):
-    found = 'yes' if label in xml else 'no'
-    print(f'label present: {label} -> {found}')
-match = re.search(r'text="اعرض كود الاقتران"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-if match:
-    x1, y1, x2, y2 = map(int, match.groups())
-    print(f'tap: {(x1 + x2) // 2} {(y1 + y2) // 2}')
-else:
-    print('tap: none')
+    print(f'label in dump: {label} -> ' + ('yes' if label in xml else 'no'))
+print('tap: 160 141 (by layout, see proof/screen-pairing-ar.png)')
 PY2
-tap=$(grep '^tap: ' proof/pairing-tap.txt | awk '{print $2, $3}')
-if [ -n "${tap:-}" ] && [ "$tap" != "none" ]; then
+# Slint draws its own surface, so uiautomator sees one empty window and no text: the button has to
+# be tapped where it is drawn. On the 320x640 emulator the green show-code button sits at y=141 in
+# the layout above, and the screenshot in proof/screen-pairing-ar.png is what says so.
+tap="160 141"
+if [ -n "${tap:-}" ]; then
   adb shell input tap $tap || true
   sleep 8
 else
-  echo "no show-code button in the dump, nothing to tap" | tee -a proof/pairing-tap.txt
+  echo "no show-code button to tap" | tee -a proof/pairing-tap.txt
 fi
 adb exec-out screencap -p > proof/screen-pairing-after-tap.png || true
 adb shell cat /sdcard/Download/zajel-boot-log.txt > proof/boot-log-pairing.txt 2>/dev/null || true
