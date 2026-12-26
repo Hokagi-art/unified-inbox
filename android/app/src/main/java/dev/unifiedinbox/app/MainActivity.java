@@ -31,16 +31,42 @@ public class MainActivity extends NativeActivity {
         // still starts the Rust main through the lib_name meta-data.
         try {
             System.loadLibrary("unified_inbox_app");
+            bootLog("library: unified_inbox_app loaded");
             android.util.Log.i("UnifiedInbox", "library: unified_inbox_app loaded");
         } catch (Throwable failure) {
             // Rethrown, because an app without its library cannot run: the point of catching is the
             // line, which names the file and the reason.
+            bootLog("library: unified_inbox_app could not be loaded: " + failure);
             android.util.Log.e(
                 "UnifiedInbox",
                 "library: unified_inbox_app could not be loaded, so nothing else will run",
                 failure
             );
             throw failure;
+        }
+    }
+
+    /**
+     * Append one line to the same boot log the Rust side writes, in the app's external files
+     * directory.
+     *
+     * A person can open that file with a file manager and send it; logcat needs a computer. This
+     * runs before the library is loaded, so it cannot use anything the library provides, and it
+     * must never be able to fail the app: every error here is swallowed and the app carries on.
+     */
+    private static void bootLog(String line) {
+        java.io.File file = new java.io.File(
+            "/storage/emulated/0/Android/data/dev.unifiedinbox.app/files/boot-log.txt"
+        );
+        try {
+            java.io.File parent = file.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            try (java.io.FileWriter writer = new java.io.FileWriter(file, true)) {
+                writer.write(System.currentTimeMillis() / 1000 + " " + line + "\n");
+                writer.flush();
+            }
+        } catch (Throwable ignored) {
+            // Deliberately silent: a diagnostic that can stop the app is worse than no diagnostic.
         }
     }
 
@@ -54,6 +80,7 @@ public class MainActivity extends NativeActivity {
     private static void installCrashLog() {
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
+            bootLog("crash: uncaught on " + thread.getName() + ": " + failure);
             android.util.Log.e(
                 "UnifiedInbox",
                 "crash: uncaught on " + thread.getName() + ": " + failure,
