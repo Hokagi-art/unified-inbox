@@ -40,8 +40,16 @@ ABIS="${ABIS:-arm64-v8a armeabi-v7a x86_64 x86}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # .../android
 repo="$(dirname "$here")"
 
-if [ ! -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]; then
-  echo "error: NDK $NDK_VERSION not found at $NDK" >&2
+# The toolchain directory is named for the machine it runs on: linux-x86_64 on CI and on Linux,
+# darwin-x86_64 on a Mac. Hardcoding the Linux name made the script claim the NDK was missing on a
+# macOS runner where it was installed and found, which is what stopped the arm64 build three times.
+PREBUILT=""
+for candidate in "$NDK"/toolchains/llvm/prebuilt/*; do
+  if [ -x "$candidate/bin/clang" ]; then PREBUILT="$candidate"; break; fi
+done
+
+if [ -z "$PREBUILT" ]; then
+  echo "error: NDK $NDK_VERSION has no usable toolchain at $NDK" >&2
   echo "       install it with: sdkmanager \"ndk;$NDK_VERSION\"" >&2
   echo "       or set ANDROID_NDK_HOME to the NDK you want to use" >&2
   exit 1
@@ -60,7 +68,7 @@ export ANDROID_NDK_HOME="$NDK"
 export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,--no-as-needed -C link-arg=-lc++_shared"
 
 echo "native build: NDK $NDK_VERSION at $NDK"
-"$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version | head -2
+"$PREBUILT/bin/clang" --version | head -2
 
 targets=()
 for abi in $ABIS; do targets+=(-t "$abi"); done
@@ -91,16 +99,17 @@ for abi in $ABIS; do
     x86) triple=i686-linux-android ;;
     *) echo "error: unknown ABI $abi" >&2; exit 1 ;;
   esac
-  src="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/libc++_shared.so"
+  src="$PREBUILT/sysroot/usr/lib/$triple/libc++_shared.so"
   if [ ! -f "$src" ]; then
     echo "error: $src is missing from NDK $NDK_VERSION" >&2
     exit 1
   fi
   cp "$src" "$here/app/src/main/jniLibs/$abi/libc++_shared.so"
-  echo "native build: $abi got libc++_shared.so ($(stat -c %s "$src") bytes)"
+  echo "native build: $abi got libc++_shared.so ($(wc -c < "$src" | tr -d ' ') bytes)"
 done
 
-find "$here/app/src/main/jniLibs" -name '*.so' -printf '%p %k KB\n'
+# ls rather than find -printf: the latter is GNU-only and a Mac has the BSD find.
+ls -l "$here/app/src/main/jniLibs"/*/*.so 2>/dev/null | awk '{print $NF, $5, "bytes"}'
 
 # Where the undefined C++ symbol actually comes from. Skia is C++ and ships as a prebuilt archive; if
 # that archive is what references a libc++ symbol, then the NDK above has to be one whose libc++

@@ -39,17 +39,30 @@ jobs:
           set -euo pipefail
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" > /dev/null
-          ls "$ANDROID_HOME/ndk"
+          # Not silenced: the first run hid an sdkmanager failure behind > /dev/null and then died
+          # two steps later saying the NDK was not there, which read like a different problem.
+          # Both names point at the same root: sdkmanager reads ANDROID_SDK_ROOT, the build reads
+          # ANDROID_HOME, and a mismatch installs the NDK somewhere the build never looks.
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          echo "ndk directory:"; ls "$ANDROID_HOME/ndk" || true
+          test -d "$ANDROID_HOME/ndk/30.0.16248370" || {
+            echo "the pinned NDK is not installed; this runner cannot build the app"; exit 1; }
       - name: Install Rust targets and cargo-ndk
         run: |
           rustup target add aarch64-linux-android wasm32-unknown-unknown
           cargo install cargo-ndk --locked
       - name: Build the release arm64 APK
-        env:
-          ANDROID_JAR: ${{ env.ANDROID_HOME }}/platforms/android-36/android.jar
         run: |
           set -euo pipefail
+          # Set from the runner's own environment inside the script: ${{ env.ANDROID_HOME }} is not
+          # defined at workflow level, so an env: block there expands to "/ndk/..." and the build
+          # looks for the NDK at the root of the filesystem.
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+          echo "ANDROID_HOME=$ANDROID_HOME NDK=$ANDROID_NDK_HOME"
+          ls "$ANDROID_NDK_HOME" > /dev/null
           {
             PROFILE=release ABIS=arm64-v8a bash android/native-build.sh
             cd android
