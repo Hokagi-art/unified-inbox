@@ -119,7 +119,10 @@ mod tests {
                 }
             }
         }
-        assert!(svg.contains(&expected), "the drawn modules are not the encoder's modules");
+        assert!(
+            svg.contains(&expected),
+            "the drawn modules are not the encoder's modules"
+        );
         assert_eq!(code.width() + 8, width + 8);
     }
 
@@ -136,12 +139,19 @@ mod tests {
         let payload = "unified-inbox://pair?v=1&relay=https://relay.example.com&account=67761d61-88f4-4653-a21a-d9eb0bca161c&pid=d8a7b136-7fd3-44bb-9b35-5e1fe4b78caf&secret=xTfSHN07NNFT9x3Fv9oc6UzFbVL_PyF2TSq2lLg4iIM";
         assert_eq!(payload.len(), 193);
         let code = QrCode::with_error_correction_level(payload.as_bytes(), EcLevel::M).unwrap();
-        assert_eq!(code.width(), 57, "193 characters at ECC M is a version 10 code");
+        assert_eq!(
+            code.width(),
+            57,
+            "193 characters at ECC M is a version 10 code"
+        );
 
         // A longer relay URL, like a workers.dev subdomain, must still encode, and it is the
         // version that changes, not the caller.
         let long = format!("{payload}&pad={}", "x".repeat(40));
         let code = QrCode::with_error_correction_level(long.as_bytes(), EcLevel::M).unwrap();
-        assert!(code.width() > 57, "a longer payload moves to a bigger code, not a failure");
+        assert!(
+            code.width() > 57,
+            "a longer payload moves to a bigger code, not a failure"
+        );
     }
 }

@@ -16,7 +16,13 @@ fn main() {
         let rows: Vec<String> = (0..width)
             .map(|y| {
                 (0..width)
-                    .map(|x| if colors[y * width + x] == qrcode::Color::Dark { '1' } else { '0' })
+                    .map(|x| {
+                        if colors[y * width + x] == qrcode::Color::Dark {
+                            '1'
+                        } else {
+                            '0'
+                        }
+                    })
                     .collect()
             })
             .collect();
