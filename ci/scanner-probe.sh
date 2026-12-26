@@ -150,7 +150,6 @@ sleep 8
 # If this image ignored the setting, the activity is still alive. Clearing the task and creating the
 # activity again destroys the old instance in the same process, which is the same recreate the phone
 # performed, so the destroy path gets exercised either way.
-if ! grep -q 'life: onDestroy' /dev/null 2>/dev/null; then :; fi
 adb shell cat /sdcard/Download/zajel-boot-log.txt 2>/dev/null | grep -q 'life: onDestroy' || {
   echo "no destroy after home, so the task is cleared instead" | tee -a proof/am-start-destroy.txt
   adb shell am start -W -n "$ACTIVITY" --activity-clear-task 2>&1 | tee -a proof/am-start-destroy.txt || true
