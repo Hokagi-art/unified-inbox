@@ -334,13 +334,14 @@ impl AndroidWindowAdapter {
                 }
             }
             PollEvent::Main(MainEvent::Destroy) => {
-                // The activity was destroyed while the app was in the background, and Android will
-                // make a new one for the same process when the user comes back. Breaking here ends
-                // android_main, which finishes the process: the app the user returns to then boots
-                // from scratch, and anything the app was waiting for (a photo picker's result, for
-                // one) is delivered to nothing. So the surface goes, the loop stays.
-                bootlog_sink::note("render: the activity was destroyed, the loop stays up");
-                self.renderer.suspend()?;
+                // Keeping the loop alive here was tried and does not work: this Android glue calls
+                // android_main again for the new activity in the same process, so the old instance
+                // stays up beside the new one (two stores, two vaults on the same files) and the app
+                // does not come back to the front. The loop ends, the glue finishes the activity, and
+                // the system starts the app again if the user returns. What this line buys is a log
+                // that names the destroy instead of ending in the middle of nothing.
+                bootlog_sink::note("render: the activity was destroyed, the app is ending");
+                return Ok(ControlFlow::Break(()));
             }
             _ => (),
         }
