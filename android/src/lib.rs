@@ -10,6 +10,8 @@
 //! - `android_main` below, which is what `cargo apk` and the Gradle project call on a device.
 
 pub mod app;
+#[allow(unsafe_code)]
+pub mod bootlog;
 pub mod format;
 #[allow(unsafe_code)]
 pub mod keyboard;
@@ -47,10 +49,9 @@ pub fn run(data_dir: std::path::PathBuf) -> Result<(), Box<dyn std::error::Error
 #[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
-    // First line of the native side, before anything can fail: if this is missing from a phone's
-    // log, the library never loaded or android_main was never called, and nothing further down can
-    // be the cause.
-    eprintln!("boot: android_main entered");
+    // First thing, before anything that can fail: the file a person can open and send without a
+    // computer. Its first line says the native entry was reached at all.
+    bootlog::open(&android_app);
     let data_dir = android_app
         .internal_data_path()
         .map(|path| path.to_path_buf())
