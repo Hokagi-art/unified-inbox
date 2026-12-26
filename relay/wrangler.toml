@@ -10,7 +10,7 @@
 #
 # For local development put the same names in .dev.vars, which is gitignored.
 
-name = "unified-inbox-relay"
+name = "relay"
 main = "src/worker.ts"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
