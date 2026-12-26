@@ -73,7 +73,7 @@ fn session_record(
 pub async fn sync_account(
     shared: Arc<Mutex<AppState>>,
     account_id: String,
-) -> Result<usize, AppError> {
+) -> Result<SyncOutcome, AppError> {
     let (client, keyring, pair, cursor, account) = {
         let state = lock(&shared)?;
         let session = state
@@ -82,7 +82,7 @@ pub async fn sync_account(
             .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
         // Defence in depth: a sample account has no relay, so a direct call must not try either.
         if is_sample(&session.record) {
-            return Ok(0);
+            return Ok(SyncOutcome::default());
         }
         (
             client_for(&session.record)?,
@@ -114,6 +114,8 @@ pub async fn sync_account(
     let response = client.pull(&account, &cursor, SYNC_PAGE).await?;
 
     let mut applied = 0usize;
+    let mut skipped = 0usize;
+    let pulled = response.messages.len();
     if !response.messages.is_empty() {
         let mut state = lock(&shared)?;
         for stored in &response.messages {
@@ -136,6 +138,14 @@ pub async fn sync_account(
                     }
                 }
                 Err(error) => {
+                    skipped += 1;
+                    // The first one only: a rotation this device has not caught up with fails
+                    // every message on the page, and nine copies of one sentence bury the count.
+                    if skipped == 1 {
+                        crate::bootlog::note(&format!(
+                            "sync: skipped a message this device could not open: {error}"
+                        ));
+                    }
                     eprintln!("skipping a message this device cannot open: {error}");
                 }
             }
@@ -145,6 +155,15 @@ pub async fn sync_account(
             .store_cursor(&response.cursor(account.clone()))?;
         state.reload()?;
     }
+
+    // One line per account per pull, whatever it found. A build that never pulled and a build that
+    // pulled and found nothing used to look identical in the log, and that is how two installs went
+    // by with no sync running at all.
+    crate::bootlog::note(&format!(
+        "sync: pulled {pulled}, applied {applied}, skipped {skipped} from seq {} for {}",
+        cursor.seq,
+        account.as_str()
+    ));
 
     // Drafts the agent proposed for this account. Their bodies come from the relay in the clear,
     // and each one names the relay sequence it answers; a draft whose message this device has not
@@ -203,7 +222,11 @@ pub async fn sync_account(
             .acknowledge(&account, response.next_seq, Some(keyring.active_version()))
             .await?;
     }
-    Ok(applied)
+    Ok(SyncOutcome {
+        pulled,
+        applied,
+        skipped,
+    })
 }
 
 /// Draw this account's key pair if the device has none, and keep it in the vault.
@@ -315,21 +338,48 @@ pub async fn sync_all(shared: Arc<Mutex<AppState>>) -> Result<SyncReport, AppErr
         pairs
     };
     let mut report = SyncReport::default();
+    let account_count = accounts.len();
     for (account, relay_url) in accounts {
         match sync_account(shared.clone(), account.clone()).await {
-            Ok(count) => report.applied += count,
+            Ok(outcome) => {
+                report.pulled += outcome.pulled;
+                report.applied += outcome.applied;
+                report.skipped += outcome.skipped;
+            }
             // A failed account is a fact the screen has to state. Swallowing it here is how an
             // unreachable relay came out as "Up to date." with nothing to explain the empty list.
-            Err(error) => report.failures.push(format!("{relay_url}: {error}")),
+            Err(error) => {
+                let failure = format!("{relay_url}: {error}");
+                crate::bootlog::note(&format!("sync: failed: {failure}"));
+                report.failures.push(failure);
+            }
         }
     }
+    crate::bootlog::note(&format!(
+        "sync: {account_count} account(s): pulled {}, applied {}, skipped {}, failed {}",
+        report.pulled,
+        report.applied,
+        report.skipped,
+        report.failures.len()
+    ));
     Ok(report)
+}
+
+/// What one account's pull did, counted: what the relay served, what landed, and what this device
+/// could not open.
+#[derive(Default, Debug, Clone, Copy)]
+pub struct SyncOutcome {
+    pub pulled: usize,
+    pub applied: usize,
+    pub skipped: usize,
 }
 
 /// What one sync pass did: how many events landed, and which relays refused to answer.
 #[derive(Default, Debug, Clone)]
 pub struct SyncReport {
+    pub pulled: usize,
     pub applied: usize,
+    pub skipped: usize,
     pub failures: Vec<String>,
 }
 

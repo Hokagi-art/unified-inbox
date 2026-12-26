@@ -759,6 +759,7 @@ export component AppWindow inherits Window {
     callback draft-edited(string);
     in-out property <string> send-label: "Send";
     in-out property <string> back-label: "Back";
+    in-out property <string> refresh-label: "Refresh";
 
     callback open-thread(string);
     callback select-folder(string);
@@ -891,11 +892,27 @@ export component AppWindow inherits Window {
                     clicked => { root.menu-open = true; }
                 }
 
+                // The inbox is the one screen with no way back to it, so its refresh lives here.
+                // Without it the only pull in the app was one the inbox never drew, and a message
+                // that arrived while the app was closed stayed invisible.
+                TokenButton {
+                    x: root.rtl
+                        ? parent.width - Theme.space-sm - 88px - root.safe-area-insets.right
+                        : Theme.space-sm + root.safe-area-insets.left;
+                    y: (parent.height - 44px) / 2;
+                    width: 88px;
+                    height: 44px;
+                    label: root.refresh-label;
+                    clicked => { root.refresh(); }
+                }
+
                 Text {
                     x: root.rtl
                         ? Theme.space-lg + 36px + Theme.space-md
-                        : Theme.space-sm + 36px + Theme.space-md;
-                    width: parent.width - 36px - Theme.space-lg - Theme.space-sm - 2 * Theme.space-md;
+                        : Theme.space-sm + 88px + Theme.space-xs + root.safe-area-insets.left;
+                    width: root.rtl
+                        ? parent.width - (Theme.space-lg + 36px + Theme.space-md) - (Theme.space-sm + 88px + Theme.space-xs) - root.safe-area-insets.right
+                        : parent.width - (Theme.space-sm + 88px + Theme.space-xs + root.safe-area-insets.left) - (Theme.space-sm + 36px + Theme.space-lg) - root.safe-area-insets.right;
                     y: (parent.height - 32px) / 2;
                     height: 32px;
                     text: root.inbox-title;
@@ -910,8 +927,10 @@ export component AppWindow inherits Window {
                 Text {
                     x: root.rtl
                         ? Theme.space-lg + 36px + Theme.space-md
-                        : Theme.space-sm + 36px + Theme.space-md;
-                    width: parent.width - 36px - Theme.space-lg - Theme.space-sm - 2 * Theme.space-md;
+                        : Theme.space-sm + 88px + Theme.space-xs + root.safe-area-insets.left;
+                    width: root.rtl
+                        ? parent.width - (Theme.space-lg + 36px + Theme.space-md) - (Theme.space-sm + 88px + Theme.space-xs) - root.safe-area-insets.right
+                        : parent.width - (Theme.space-sm + 88px + Theme.space-xs + root.safe-area-insets.left) - (Theme.space-sm + 36px + Theme.space-lg) - root.safe-area-insets.right;
                     y: (parent.height - 32px) / 2 + 30px;
                     height: 18px;
                     text: root.status-line;

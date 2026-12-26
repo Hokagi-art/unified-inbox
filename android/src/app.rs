@@ -8,6 +8,7 @@
 //! - Every failure becomes a sentence in the status bar, never a panic.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -208,6 +209,124 @@ fn finish(ui: &AppWindow, message: impl Into<String>) {
     ui.set_busy(false);
 }
 
+/// Run one sync pass and put its result where it belongs.
+///
+/// The refresh button, the start of the app and the foreground timer all come through here. They
+/// used to be three separate paths, and the one that mattered - a pull at launch - did not exist:
+/// the only pull in the app was behind a header button that the inbox screen does not draw, so a
+/// message that arrived while the app was closed never reached the screen.
+fn sync_now(
+    weak: slint::Weak<AppWindow>,
+    shared: Arc<Mutex<AppState>>,
+    source: &'static str,
+    manual: bool,
+) {
+    // One pull at a time: the timer firing during a slow manual refresh must not stack a second
+    // request on top of the first.
+    static IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+    if IN_FLIGHT.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if manual {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_busy(true);
+            note(
+                &ui,
+                phrase("بنتحقق من الرسائل...", "Checking for new messages..."),
+            );
+            ui.set_inbox_state(1);
+            ui.set_inbox_error("".into());
+        }
+    }
+    let shared_task = shared.clone();
+    runtime::spawn(async move {
+        let result = relay::sync_all(shared_task).await;
+        // The line every pull writes, whatever it found, before anything reaches the screen. It is
+        // what tells a person reading the log whether the app asked the relay at all, from which
+        // sequence, and what came back.
+        let words = match &result {
+            Ok(report) => format!(
+                "pulled {}, applied {}, skipped {}, failures {}",
+                report.pulled,
+                report.applied,
+                report.skipped,
+                report.failures.len()
+            ),
+            Err(error) => format!("failed: {error}"),
+        };
+        crate::bootlog::note(&format!("sync[{source}]: {words}"));
+        if let Ok(report) = &result {
+            for failure in &report.failures {
+                crate::bootlog::note(&format!("sync[{source}]: {failure}"));
+            }
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            IN_FLIGHT.store(false, Ordering::SeqCst);
+            let Some(ui) = weak.upgrade() else { return };
+            match result {
+                Ok(report) if !report.failures.is_empty() => {
+                    refresh(&ui, &shared);
+                    refresh_messages(&ui, &shared);
+                    // The detail is for the log, never for the screen: it carries the relay URL,
+                    // the pagination cursor and the transport's own words, once per account.
+                    for failure in &report.failures {
+                        eprintln!("error: sync failed: {failure}");
+                    }
+                    let sample = lock(&shared)
+                        .map(|state| state.sample_active())
+                        .unwrap_or(false);
+                    if sample {
+                        // The sample accounts point at a relay that does not exist. That is the
+                        // sample set doing what it says, not a fault worth a screen.
+                        ui.set_inbox_state(0);
+                        finish(&ui, String::new());
+                    } else {
+                        ui.set_inbox_state(2);
+                        ui.set_inbox_error(
+                            phrase(
+                                "مش قادر أوصل للسيرفر. جرب تاني.",
+                                "Cannot reach the server. Try again.",
+                            )
+                            .into(),
+                        );
+                        finish(&ui, String::new());
+                    }
+                }
+                Ok(report) if report.applied == 0 => {
+                    ui.set_inbox_state(0);
+                    // "Up to date." answers a question somebody asked by tapping refresh. A timer
+                    // tick that found nothing has nothing to say and leaves the strip alone.
+                    finish(
+                        &ui,
+                        if manual {
+                            phrase("كل حاجة محدّثة.", "Up to date.")
+                        } else {
+                            String::new()
+                        },
+                    );
+                }
+                Ok(report) => {
+                    refresh(&ui, &shared);
+                    refresh_messages(&ui, &shared);
+                    ui.set_inbox_state(0);
+                    finish(
+                        &ui,
+                        phrase(
+                            &format!("{} جديد.", report.applied),
+                            &format!("{} new events.", report.applied),
+                        ),
+                    );
+                }
+                Err(error) => {
+                    ui.set_inbox_state(2);
+                    ui.set_inbox_error(short_error(&error).into());
+                    finish(&ui, short_error(&error));
+                }
+            }
+        });
+    });
+}
+
 /// The account the pairing and devices screens act on: the open thread's account, else the first
 /// linked one.
 fn chosen_account(state: &AppState) -> Option<String> {
@@ -400,6 +519,11 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         "اقتران".into()
     } else {
         "Pair".into()
+    });
+    ui.set_refresh_label(if rtl {
+        "تحديث".into()
+    } else {
+        "Refresh".into()
     });
     let (empty_heading, empty_body, empty_action, empty_action_opens_accounts, empty_sample_action) =
         empty_copy;
@@ -719,6 +843,19 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // A Telegram webhook that never got registered - bad network, app closed at the wrong moment -
     // is retried once here, without the person typing the bot token again.
     crate::relay::register_missing_webhooks(state.clone());
+    // The first pull of this launch, and then one every 45 seconds for as long as the app is up.
+    // Before this, a launch pulled nothing at all: the only pull in the app sat behind a header
+    // button the inbox screen does not draw, so a message that arrived while the app was closed
+    // stayed invisible no matter how many times it was opened.
+    sync_now(ui.as_weak(), state.clone(), "startup", false);
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(45));
+            sync_now(weak.clone(), shared.clone(), "timer", false);
+        });
+    }
     if crate::probe::open_photo_requested() {
         crate::bootlog::note("probe: opening the photo picker");
         crate::scanner::pick_photo();
@@ -1668,75 +1805,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             refresh_messages(&ui, &shared_clear);
         });
 
-        ui.on_refresh(move || {
-            let Some(ui) = weak.upgrade() else { return };
-            ui.set_busy(true);
-            note(&ui, "Checking for new messages...");
-            ui.set_inbox_state(1);
-            ui.set_inbox_error("".into());
-
+        ui.on_refresh({
             let weak = weak.clone();
             let shared = shared.clone();
-            runtime::spawn(async move {
-                let result = relay::sync_all(shared.clone()).await;
-                let _ = slint::invoke_from_event_loop(move || {
-                    let Some(ui) = weak.upgrade() else { return };
-                    match result {
-                        Ok(report) if !report.failures.is_empty() => {
-                            refresh(&ui, &shared);
-                            refresh_messages(&ui, &shared);
-                            // The detail is for the log, never for the screen: it carries the relay
-                            // URL, the pagination cursor and the transport's own words, once per
-                            // account.
-                            for failure in &report.failures {
-                                eprintln!("error: sync failed: {failure}");
-                            }
-                            let sample = lock(&shared)
-                                .map(|state| state.sample_active())
-                                .unwrap_or(false);
-                            if sample {
-                                // The sample accounts point at a relay that does not exist. That
-                                // is the sample set doing what it says, not a fault worth a screen.
-                                ui.set_inbox_state(0);
-                                finish(&ui, String::new());
-                            } else {
-                                ui.set_inbox_state(2);
-                                ui.set_inbox_error(
-                                    phrase(
-                                        "مش قادر أوصل للسيرفر. جرب تاني.",
-                                        "Cannot reach the server. Try again.",
-                                    )
-                                    .into(),
-                                );
-                                finish(&ui, String::new());
-                            }
-                        }
-                        Ok(report) if report.applied == 0 => {
-                            refresh(&ui, &shared);
-                            refresh_messages(&ui, &shared);
-                            ui.set_inbox_state(0);
-                            finish(&ui, phrase("كل حاجة محدّثة.", "Up to date."));
-                        }
-                        Ok(report) => {
-                            refresh(&ui, &shared);
-                            refresh_messages(&ui, &shared);
-                            ui.set_inbox_state(0);
-                            finish(
-                                &ui,
-                                phrase(
-                                    &format!("{} جديد.", report.applied),
-                                    &format!("{} new events.", report.applied),
-                                ),
-                            );
-                        }
-                        Err(error) => {
-                            ui.set_inbox_state(2);
-                            ui.set_inbox_error(short_error(&error).into());
-                            finish(&ui, short_error(&error));
-                        }
-                    }
-                });
-            });
+            move || sync_now(weak.clone(), shared.clone(), "refresh", true)
         });
     }
 
