@@ -62,6 +62,14 @@ someone has it, they have the conversations that were already on it.
 - It cannot mint a pairing ticket for a sealed account at all. The device that holds the account pair
   draws the pairing secret, wraps the pair into a blob, and the relay stores and hands on that blob
   without being able to open it (`relay/src/routes/pairing.ts`).
+- It refuses a ticket made before the account was sealed. That ticket carries no account key, so a
+  device claiming it would draw a key of its own and end up unable to read what the account stores.
+  The pairing screen says the account is sealed to a key this device does not have and asks for a new
+  QR made on a device that holds the account key.
+- It refuses a key that would move a sealed account off the device that holds it. If a device without
+  the account key publishes a different one while another active device still holds the current key,
+  the relay rejects it and the account stays where it is. The app logs that this device does not hold
+  the account key and has to pair again from a device that does.
 - It cannot read your recovery phrase: it never sees it, only a blob that is
   useless without it.
 - It cannot swap one account's recovery blob for another's: the blob is bound to
@@ -75,7 +83,9 @@ someone has it, they have the conversations that were already on it.
 - An account is only sealed once every active device has published a key, so an account with a
   device that never publishes stays readable to the relay.
 - One pair per account, shared by every device: a device that loses it (a reinstall before the
-  phrase work lands) cannot open what was sealed to it, and nothing recovers it today.
+  phrase work lands) cannot open what was sealed to it, and nothing recovers it today. Reinstalling a
+  phone means pairing it again from a device that still holds the account key; if it was the only
+  device, the messages stored sealed to that pair are unreadable from then on.
 - The local database is protected by the device's own storage encryption, not by
   an app-level passphrase.
 - Metadata (who talks to whom, when, and how often) is visible to the relay.
