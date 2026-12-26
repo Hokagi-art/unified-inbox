@@ -21,6 +21,13 @@ verdict() { echo "$1" | tee proof/verdict.txt; }
 echo "step 1: installing the release APK"
 adb install -r "$APK" || { verdict "verdict: NOT proven - the release APK would not install"; exit 1; }
 
+echo "step 1b: which image this actually is"
+# The workflow asks for an API level; this says what the device answered, so the evidence can never
+# be read as a different image than the one that ran.
+adb shell getprop ro.build.version.sdk | tee proof/sdk.txt
+adb shell getprop ro.build.version.release | tee -a proof/sdk.txt
+adb shell getprop ro.product.cpu.abi | tee -a proof/sdk.txt
+
 echo "step 2: launching it as a phone would"
 adb logcat -c || true
 adb logcat > proof/logcat.txt 2>&1 &
@@ -33,6 +40,10 @@ sleep 15
 pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
 echo "pid: ${pid:-<none>}" | tee proof/pid.txt
 adb exec-out screencap -p > proof/screen.png || true
+# A process can be alive with nothing drawn. A screenshot of a blank screen compresses to a few
+# kilobytes; a drawn one does not, so the size is a cheap check that something was rendered.
+shot_bytes=$(wc -c < proof/screen.png 2>/dev/null || echo 0)
+echo "screenshot bytes: $shot_bytes" | tee proof/screen-bytes.txt
 
 echo "step 4: what the device said"
 grep -E "FATAL|AndroidRuntime|Unable to load|UnsatisfiedLink|has died|Force finishing|ANativeActivity|RustStdoutStderr" proof/logcat.txt | tail -40 || true
@@ -42,10 +53,13 @@ alive=no
 fatal=no
 grep -qE "FATAL EXCEPTION|Unable to load native library|UnsatisfiedLinkError|has died" proof/logcat.txt && fatal=yes
 
-echo "checks: installed=yes started=yes alive_after_15s=$alive no_fatal_or_load_error=$([ "$fatal" = no ] && echo yes || echo no)"
-if [ "$alive" = yes ] && [ "$fatal" = no ]; then
-  verdict "verdict: proven (release build starts) - the release APK installed, launched as dev.unifiedinbox.app/.MainActivity, and the process was still alive 15 seconds later with no fatal exception and no library load failure. It does not prove the pairing screen renders or that the camera works."
+drew=no
+[ "${shot_bytes:-0}" -gt 15000 ] && drew=yes
+
+echo "checks: installed=yes started=yes alive_after_15s=$alive no_fatal_or_load_error=$([ "$fatal" = no ] && echo yes || echo no) drew_something=$drew"
+if [ "$alive" = yes ] && [ "$fatal" = no ] && [ "$drew" = yes ]; then
+  verdict "verdict: proven (release build starts and draws) - the release APK installed, launched as dev.unifiedinbox.app/.MainActivity, was still alive 15 seconds later with no fatal exception and no library load failure, and the screen it captured is a drawn screen rather than a blank one. It does not prove the pairing screen specifically, and it says nothing about the camera."
   exit 0
 fi
-verdict "verdict: NOT proven - alive_after_15s=$alive no_fatal_or_load_error=$([ "$fatal" = no ] && echo yes || echo no); see proof/logcat.txt"
+verdict "verdict: NOT proven - alive_after_15s=$alive no_fatal_or_load_error=$([ "$fatal" = no ] && echo yes || echo no) drew_something=$drew; see proof/logcat.txt"
 exit 1
