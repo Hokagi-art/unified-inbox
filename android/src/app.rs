@@ -707,6 +707,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             crate::bootlog::note(&format!("probe: decoding the picture at {path}"));
             crate::scanner::decode_image(path);
         }
+        if let Some(name) = crate::probe::decode_asset_name() {
+            crate::bootlog::note(&format!("probe: decoding the asset {name}"));
+            crate::scanner::decode_asset(name);
+        }
     }
     if seed_thread {
         // Open the first conversation before the first frame, so a render can show the draft card.

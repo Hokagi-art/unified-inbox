@@ -232,13 +232,31 @@ public class MainActivity extends NativeActivity {
             nativeScanProblem("No image was given to read.");
             return;
         }
-        decodePhoto(android.net.Uri.fromFile(new java.io.File(path)));
+        decodePhoto(() -> getContentResolver().openInputStream(android.net.Uri.fromFile(new java.io.File(path))));
+    }
+
+    /**
+     * Decode a picture shipped in the app's own assets. The probe leg's route: a real PNG file on
+     * the device, read through the same decode as a picked photo, with no storage permission and
+     * nothing pushed into shared storage.
+     */
+    void decodePhotoFromAsset(String name) {
+        if (name == null || name.isEmpty()) {
+            nativeScanProblem("No image was given to read.");
+            return;
+        }
+        decodePhoto(() -> getAssets().open(name));
+    }
+
+    /** Opens the picture's bytes. Two passes are needed, so this can be called twice. */
+    private interface StreamOpener {
+        java.io.InputStream open() throws java.io.IOException;
     }
 
     /** Read the picture off the UI thread, then say which of the three things happened. */
-    private void decodePhoto(android.net.Uri uri) {
+    private void decodePhoto(StreamOpener opener) {
         new Thread(() -> {
-            PhotoOutcome outcome = readQrFrom(uri);
+            PhotoOutcome outcome = readQrFrom(opener);
             if (!outcome.readable) {
                 nativeScanProblem("That image could not be read.");
             } else if (outcome.text == null) {
@@ -267,12 +285,12 @@ public class MainActivity extends NativeActivity {
      * and the app would be killed on a phone with little memory left. The bounds pass reads only the
      * header, so the full image is never allocated.
      */
-    private PhotoOutcome readQrFrom(android.net.Uri uri) {
+    private PhotoOutcome readQrFrom(StreamOpener opener) {
         java.io.InputStream stream = null;
         try {
             android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
-            stream = getContentResolver().openInputStream(uri);
+            stream = opener.open();
             if (stream == null) return new PhotoOutcome(false, null);
             android.graphics.BitmapFactory.decodeStream(stream, null, bounds);
             stream.close();
@@ -286,7 +304,7 @@ public class MainActivity extends NativeActivity {
             android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
             options.inSampleSize = sample;
             options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
-            stream = getContentResolver().openInputStream(uri);
+            stream = opener.open();
             if (stream == null) return new PhotoOutcome(false, null);
             android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(stream, null, options);
             if (bitmap == null) return new PhotoOutcome(false, null);
@@ -296,6 +314,9 @@ public class MainActivity extends NativeActivity {
                 bitmap.recycle();
             }
         } catch (Throwable failure) {
+            // The words on screen stay short, but the reason goes to the log: "could not be read"
+            // with nothing behind it is the kind of message that costs an hour.
+            android.util.Log.e("UnifiedInbox", "qr photo: could not read the picture", failure);
             return new PhotoOutcome(false, null);
         } finally {
             if (stream != null) {
@@ -365,7 +386,7 @@ public class MainActivity extends NativeActivity {
                 // Backing out of the picker is not a failure and needs no message.
                 return;
             }
-            decodePhoto(data.getData());
+            decodePhoto(() -> getContentResolver().openInputStream(data.getData()));
             return;
         }
         IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);

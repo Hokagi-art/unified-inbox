@@ -33,6 +33,9 @@ const SCAN_STUB_ACTION: &str = "scan_stub";
 /// Decode a picture the leg pushed to the device.
 #[cfg(all(target_os = "android", debug_assertions))]
 const DECODE_IMAGE_ACTION: &str = "decode_image";
+/// Decode a picture shipped in the app's assets, which needs no storage permission at all.
+#[cfg(all(target_os = "android", debug_assertions))]
+const DECODE_ASSET_ACTION: &str = "decode_asset";
 /// Open the camera scanner, which is what the scan button does.
 ///
 /// It exists because the scanner's own library reaches for a class its published POM never declared,
@@ -129,6 +132,22 @@ pub fn scan_stub() -> Option<String> {
 /// The picture the leg asked to decode, when it passed one.
 #[cfg(all(target_os = "android", debug_assertions))]
 static DECODE_IMAGE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The asset name the leg asked to decode, when it passed one.
+#[cfg(all(target_os = "android", debug_assertions))]
+static DECODE_ASSET: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The asset the leg asked to decode.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn decode_asset_name() -> Option<String> {
+    DECODE_ASSET.lock().ok().and_then(|held| held.clone())
+}
+
+/// A release build, or a desktop build, never decodes an asset from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn decode_asset_name() -> Option<String> {
+    None
+}
 
 /// The picture path the leg passed, when it passed one.
 #[cfg(all(target_os = "android", debug_assertions))]
@@ -233,6 +252,17 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
             if received == OPEN_SCANNER_ACTION {
                 eprintln!("probe: open_scanner requested");
                 OPEN_SCANNER.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == DECODE_ASSET_ACTION {
+                match extra(&mut env, &intent, "asset_name") {
+                    Some(name) => {
+                        eprintln!("probe: decode_asset requested name={name}");
+                        if let Ok(mut held) = DECODE_ASSET.lock() {
+                            *held = Some(name);
+                        }
+                    }
+                    None => eprintln!("probe: decode_asset needs an asset_name extra"),
+                }
             }
             if received == DECODE_IMAGE_ACTION {
                 match extra(&mut env, &intent, "image_path") {

@@ -67,12 +67,15 @@ sleep 1
 adb logcat -c || true
 adb logcat > proof/logcat-photo.txt 2>&1 &
 sleep 2
-adb shell am start -W -S -n "$ACTIVITY" --es test_action decode_image --es image_path /sdcard/Download/probe-qr.png 2>&1 | tee proof/am-start-photo.txt
+# The picture ships in the app's own assets (android/app/src/debug/assets), so it is a real PNG file
+# on the device read through the same decode a picked photo takes, with no storage permission and
+# nothing in shared storage to argue with.
+adb shell am start -W -S -n "$ACTIVITY" --es test_action decode_asset --es asset_name probe-qr.png 2>&1 | tee proof/am-start-photo.txt
 sleep 10
 photo_pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
 echo "photo pid: ${photo_pid:-<none>}" | tee proof/photo-pid.txt
 adb exec-out screencap -p > proof/screen-photo.png || true
-grep -E 'probe: decode_image|scanner:|join|pairing|NoClassDefFoundError|UnsatisfiedLink|FATAL|AndroidRuntime' proof/logcat-photo.txt \
+grep -E 'probe: decode_asset|probe: decode_image|scanner:|join|pairing|NoClassDefFoundError|UnsatisfiedLink|FATAL|AndroidRuntime|qr photo' proof/logcat-photo.txt \
   | tail -40 | tee proof/photo-lines.txt || true
 decoded=no
 grep -q 'scanner: got a code' proof/logcat-photo.txt && decoded=yes

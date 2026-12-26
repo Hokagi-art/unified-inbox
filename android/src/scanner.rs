@@ -136,6 +136,42 @@ pub fn decode_image(path: String) {
     }
 }
 
+/// Decode a picture shipped in the app's assets, the emulator leg's route.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub fn decode_asset(name: String) {
+    let vm_ptr = VM.load(std::sync::atomic::Ordering::Relaxed);
+    let activity_ptr = ACTIVITY.load(std::sync::atomic::Ordering::Relaxed);
+    if vm_ptr == 0 || activity_ptr == 0 {
+        eprintln!("scanner: no activity to decode an asset from");
+        return;
+    }
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) }) else {
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let activity = unsafe { jni::objects::JObject::from_raw(activity_ptr as jni::sys::jobject) };
+    let Ok(text) = env.new_string(name) else { return };
+    let called = env.call_method(
+        &activity,
+        "decodePhotoFromAsset",
+        "(Ljava/lang/String;)V",
+        &[(&text).into()],
+    );
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    if let Err(error) = called {
+        eprintln!("scanner: could not hand the asset to Java: {error}");
+    }
+}
+
+/// A desktop build has no pictures to decode.
+#[cfg(not(target_os = "android"))]
+pub fn decode_asset(_name: String) {
+    eprintln!("scanner: no photo decoding on this platform");
+}
+
 /// A desktop build has no pictures to decode.
 #[cfg(not(target_os = "android"))]
 pub fn decode_image(_path: String) {
