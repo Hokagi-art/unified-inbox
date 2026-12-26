@@ -33,6 +33,11 @@ die() { echo "deploy: $*" >&2; exit 1; }
 say() { echo "deploy: $*"; }
 
 [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || die "CLOUDFLARE_API_TOKEN is not set"
+# The sealing and QR modules are built here, so a PATH without cargo fails halfway through with
+# "cargo: Permission denied", which reads like a broken script rather than a missing toolchain.
+command -v cargo > /dev/null || die "cargo is not on PATH; the wasm modules are built from the Rust crates"
+command -v node > /dev/null || die "node is not on PATH"
+command -v npm > /dev/null || die "npm is not on PATH"
 
 api() {
   local method="$1" path="$2" body="${3:-}"
