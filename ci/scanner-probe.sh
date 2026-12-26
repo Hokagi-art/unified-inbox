@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Does the scanner's camera path reach a class the APK does not carry?
+#
+# The scanner library's published POM declares only zxing core, while its capture code calls
+# androidx.core's ContextCompat and ActivityCompat. A debug build is used because the probe that
+# opens the scanner from an intent is behind debug_assertions, and the emulator has no camera, which
+# is fine: the missing class is reached before any camera is opened.
+#
+# This script records what happened rather than what should happen, so the same leg run before and
+# after a fix gives the two answers in the same words.
+
+set -euo pipefail
+
+mkdir -p proof
+exec > >(tee proof/probe.log) 2>&1
+
+PACKAGE=dev.unifiedinbox.app
+ACTIVITY="$PACKAGE/dev.unifiedinbox.app.MainActivity"
+APK=$(ls apk/*.apk | head -1)
+
+echo "step 1: installing the debug APK"
+adb install -r "$APK" || { echo "verdict: NOT proven - the APK would not install" | tee proof/verdict.txt; exit 1; }
+
+echo "step 2: what the device is"
+adb shell getprop ro.build.version.sdk | tee proof/sdk.txt
+adb shell getprop ro.product.cpu.abi | tee -a proof/sdk.txt
+uname -m | tee -a proof/sdk.txt
+
+echo "step 3: starting the app with the scanner probe"
+adb logcat -c || true
+adb logcat > proof/logcat.txt 2>&1 &
+sleep 2
+adb shell am start -W -n "$ACTIVITY" --es test_action open_scanner 2>&1 | tee proof/am-start.txt
+# Long enough for the activity, the permission check and the camera attempt to happen or fail.
+sleep 12
+
+pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
+echo "pid: ${pid:-<none>}" | tee proof/pid.txt
+
+echo "step 4: the lines that decide it"
+grep -E 'NoClassDefFoundError|ClassNotFoundException|ContextCompat|ActivityCompat|CAMERA|requestPermissions|permission|Probe|probe:|FATAL|UnifiedInbox' proof/logcat.txt \
+  | tail -60 | tee proof/scanner-lines.txt || true
+
+missing=no
+grep -q 'NoClassDefFoundError' proof/logcat.txt && missing=yes
+named=no
+grep -qE 'ContextCompat|ActivityCompat' proof/logcat.txt && named=yes
+permission=no
+grep -qE 'CAMERA|requestPermissions|permission' proof/logcat.txt && permission=yes
+alive=no
+[ -n "${pid:-}" ] && alive=yes
+
+echo "checks: installed=yes missing_class=$missing androidx_named=$named permission_path=$permission alive_after_12s=$alive" | tee proof/checks.txt
+
+if [ "$missing" = yes ]; then
+  verdict="verdict: the scanner path reached a class this APK does not carry - NoClassDefFoundError in logcat, androidx_named=$named. The camera path cannot work in this build."
+elif [ "$permission" = yes ]; then
+  verdict="verdict: the scanner path ran and asked for the camera permission with no missing class - missing_class=no androidx_named=$named alive_after_12s=$alive. The emulator has no camera, so what it proves is that the classes are there and the permission path is reachable, not that a code decodes."
+else
+  verdict="verdict: the scanner path did not run - no missing class and no permission request in logcat. alive_after_12s=$alive. See proof/logcat.txt for what the app did instead."
+fi
+echo "$verdict" | tee proof/verdict.txt

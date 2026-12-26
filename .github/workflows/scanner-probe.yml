@@ -1,0 +1,97 @@
+name: Scanner probe
+
+# The scanner's capture code calls androidx.core, and the library's published POM never declares it.
+# That only fails when the camera path runs, which is why it survived four hours of chasing: the app
+# starts, draws, and dies the moment the scan button is used.
+#
+# This leg opens the scanner from an intent on a debug build and records whether logcat shows a
+# missing class or a camera permission request. Run before and after a fix, it gives both answers in
+# the same words.
+
+on:
+  push:
+    branches: [ci/scanner-probe]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-36/android.jar
+  ANDROID_API_LEVEL: '36'
+
+jobs:
+  scanner-probe:
+    name: Scanner probe on API 34
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the evidence directory first
+        run: mkdir -p proof
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Gradle
+        run: |
+          curl -sSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Install Android SDK packages and the pinned NDK
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          test -f "$ANDROID_JAR" && echo "android.jar present"
+      - name: Install Rust targets and cargo-ndk
+        run: |
+          rustup target add x86_64-linux-android wasm32-unknown-unknown
+          cargo install cargo-ndk --locked
+      - name: Build the debug x86_64 APK
+        # Debug, not release: the probe that reads the intent and opens the scanner is behind
+        # debug_assertions, so a release library ships the stub and never looks at the intent.
+        run: |
+          set -euo pipefail
+          mkdir -p proof
+          {
+            PROFILE=debug ABIS=x86_64 bash android/native-build.sh
+            cd android
+            gradle --no-daemon :app:assembleDebug \
+              -Punifiedinbox.abis=x86_64 \
+              -Punifiedinbox.compileSdk=36
+            mkdir -p ../apk
+            cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" ../apk/unified-inbox-x86_64-debug.apk
+            cd ..
+            ls -l apk
+            unzip -l apk/unified-inbox-x86_64-debug.apk | grep -E "lib/" || true
+          } 2>&1 | tee proof/apk-build.log
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the probe on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash ci/scanner-probe.sh
+      - name: Put the evidence on a scratch branch
+        if: always()
+        run: |
+          mkdir -p proof
+          ls -l proof
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan evidence
+          git rm -rf --cached . > /dev/null 2>&1 || true
+          git add -f proof
+          git commit -m "scanner probe from run ${{ github.run_id }}" || echo "nothing to commit"
+          git push --force origin HEAD:refs/heads/ci/scanner-probe-evidence

@@ -662,6 +662,13 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     if crate::probe::open_picker_requested() {
         probe_open_reaction(&ui, &state);
     }
+    // The emulator leg cannot tap the scan button, and the scanner's camera path is where a class
+    // its library never declared used to be reached. `open_scanner_requested` is a constant `false`
+    // in a release build, so a stranger's intent cannot open the camera there.
+    if crate::probe::open_scanner_requested() {
+        crate::bootlog::note("probe: opening the camera scanner");
+        crate::scanner::start();
+    }
     // The emulator leg can link an account and pull once, so the real app can be driven against a
     // relay on the build machine. `create_account_request` is a constant `None` in a release build.
     if let Some(request) = crate::probe::create_account_request() {

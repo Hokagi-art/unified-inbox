@@ -30,6 +30,12 @@ const JOIN_PAIRING_ACTION: &str = "join_pairing";
 /// A scan the emulator cannot perform: the leg passes the string a camera would have decoded.
 #[cfg(all(target_os = "android", debug_assertions))]
 const SCAN_STUB_ACTION: &str = "scan_stub";
+/// Open the camera scanner, which is what the scan button does.
+///
+/// It exists because the scanner's own library reaches for a class its published POM never declared,
+/// and that only shows up when the camera path runs. A release build never reads this.
+#[cfg(all(target_os = "android", debug_assertions))]
+const OPEN_SCANNER_ACTION: &str = "open_scanner";
 
 /// A create-account request the emulator leg passed in its intent.
 ///
@@ -117,6 +123,22 @@ pub fn scan_stub() -> Option<String> {
     None
 }
 
+/// Whether the leg asked this device to open the camera scanner.
+#[cfg(all(target_os = "android", debug_assertions))]
+static OPEN_SCANNER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the leg asked this device to open the camera scanner.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn open_scanner_requested() -> bool {
+    OPEN_SCANNER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A release build, or a desktop build, never opens the scanner from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn open_scanner_requested() -> bool {
+    false
+}
+
 /// Whether the app was started with an intent that asks for the reaction picker to be open.
 #[cfg(all(target_os = "android", debug_assertions))]
 pub fn open_picker_requested() -> bool {
@@ -188,6 +210,10 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
             if received == OPEN_PAIRING_ACTION {
                 eprintln!("probe: open_pairing requested");
                 OPEN_PAIRING.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == OPEN_SCANNER_ACTION {
+                eprintln!("probe: open_scanner requested");
+                OPEN_SCANNER.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             if received == JOIN_PAIRING_ACTION {
                 match extra(&mut env, &intent, "pairing_link") {
