@@ -91,7 +91,7 @@ test('the webhook registration sends the account URL and never echoes the bot to
     const result = await callJson(env, `/v1/accounts/${bot.account.id}/webhook`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...bearer(bot.device_token) },
-      body: JSON.stringify({ bot_token: '12345:secret-bot-token' }),
+      body: JSON.stringify({ bot_token: '123456789:AAFakeTokenWithEnoughCharacters' }),
     });
     assert.equal(result.status, 200);
     assert.equal(result.body.registered, true);
@@ -100,7 +100,7 @@ test('the webhook registration sends the account URL and never echoes the bot to
       `https://relay.test/v1/webhooks/telegram/${bot.account.id}`,
     );
     assert.equal(calls.length, 1);
-    assert.match(calls[0].url, /\/bot12345:secret-bot-token\/setWebhook$/);
+    assert.match(calls[0].url, /\/bot123456789:AAFakeTokenWithEnoughCharacters\/setWebhook$/);
     const sent = JSON.parse(calls[0].body);
     assert.equal(sent.url, `https://relay.test/v1/webhooks/telegram/${bot.account.id}`);
     assert.equal(sent.secret_token, env.TELEGRAM_WEBHOOK_SECRET);
@@ -138,4 +138,66 @@ test('the registration refuses another account, a non-bot account, and a missing
   });
   assert.equal(noToken.status, 400);
   assert.equal(noToken.body.error, 'bot_token_required');
+});
+
+test('a token with no colon, or too short to be one, is refused here instead of at Telegram', async () => {
+  const env = makeEnv();
+  const bot = await bootstrapAccount(env, { channel: 'telegram', externalId: 'bot-11' });
+
+  for (const token of ['notatokenatall', '123456789', '12345:short']) {
+    const result = await callJson(env, `/v1/accounts/${bot.account.id}/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...bearer(bot.device_token) },
+      body: JSON.stringify({ bot_token: token }),
+    });
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error, 'bad_bot_token');
+  }
+});
+
+test('a well shaped token is sent trimmed', async () => {
+  const env = makeEnv();
+  const bot = await bootstrapAccount(env, { channel: 'telegram', externalId: 'bot-12' });
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  try {
+    const result = await callJson(env, `/v1/accounts/${bot.account.id}/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...bearer(bot.device_token) },
+      body: JSON.stringify({ bot_token: '  123456789:AAFakeTokenWithEnoughCharacters  ' }),
+    });
+    assert.equal(result.status, 200);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /\/bot123456789:AAFakeTokenWithEnoughCharacters\/setWebhook$/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('registration refuses to run when the relay has no delivery secret', async () => {
+  const env = makeEnv({ TELEGRAM_WEBHOOK_SECRET: '' });
+  const bot = await bootstrapAccount(env, { channel: 'telegram', externalId: 'bot-13' });
+
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  try {
+    const result = await callJson(env, `/v1/accounts/${bot.account.id}/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...bearer(bot.device_token) },
+      body: JSON.stringify({ bot_token: '123456789:AAFakeTokenWithEnoughCharacters' }),
+    });
+    assert.equal(result.status, 500);
+    assert.equal(result.body.error, 'no_webhook_secret');
+    assert.equal(calls.length, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

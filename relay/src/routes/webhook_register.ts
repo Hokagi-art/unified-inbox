@@ -41,8 +41,30 @@ export async function registerWebhookRoute(
 
   const body = await readBody(request);
   const payload = asRecord(body?.json);
-  const token = payload ? pickString(payload, 'bot_token') : null;
+  // Trimmed and shape-checked before it goes anywhere near a URL: Telegram answers "Not Found"
+  // for a token with a trailing space or no colon at all, which reads as a broken relay rather than
+  // a broken token, and that is exactly how it looked from the phone.
+  const raw = payload ? pickString(payload, 'bot_token') : null;
+  const token = raw === null ? null : raw.trim();
   if (!token) return errorResponse(400, 'bot_token_required', 'the bot token is needed once, to register the webhook');
+  if (!/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(token)) {
+    return errorResponse(
+      400,
+      'bad_bot_token',
+      'a bot token is the digits, a colon, then the rest of the string BotFather printed; this one is missing a part or has characters that are not part of it',
+    );
+  }
+
+  // Without a delivery secret the registration would go out with no secret_token at all, Telegram
+  // would deliver unsigned, and the relay's own check would reject every delivery with 401 - which
+  // is exactly what happened the first time this ran, because the secret had never been set.
+  if (!env.TELEGRAM_WEBHOOK_SECRET) {
+    return errorResponse(
+      500,
+      'no_webhook_secret',
+      'the relay has no TELEGRAM_WEBHOOK_SECRET set, so deliveries could not be authenticated; set the secret and register again',
+    );
+  }
 
   const url = `${new URL(request.url).origin}/v1/webhooks/telegram/${accountId}`;
   const answer = await fetch(`${TELEGRAM_API}/bot${token}/setWebhook`, {
