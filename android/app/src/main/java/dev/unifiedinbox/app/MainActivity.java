@@ -112,6 +112,12 @@ public class MainActivity extends NativeActivity {
     /** Say, in words a person can read, why a picture did not produce a code. */
     private static native void nativeScanProblem(String message);
 
+    /** The picker came back with a picture, so the boot log can say the tap reached it. */
+    private static native void nativePhotoChosen();
+
+    /** One line about the photo route, into the boot log where a person can send it. */
+    private static native void nativeLogLine(String message);
+
     /** The name the Downloads copy appears under, so a person can find it by name. */
     private static final String BOOT_LOG_NAME = "zajel-boot-log.txt";
 
@@ -208,18 +214,28 @@ public class MainActivity extends NativeActivity {
      */
     void pickPhotoForQr() {
         try {
-            Intent intent;
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                // The system photo picker: no storage permission, and the app sees only what is picked.
-                intent = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
-            } else {
-                intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-            }
+            // The document picker, in this app's own task, not the separate-task photo picker that
+            // ACTION_PICK_IMAGES opens. On this phone the separate-task picker took the activity
+            // down with it: the app was destroyed, its event loop returned, and the launcher
+            // restarted it from scratch, so the tap looked like an exit.
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("image/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/*"});
+            // No storage permission is wanted: the picker grants this app read on the one item it
+            // returns, and nothing else.
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            nativeLogLine(
+                "photo: launching " + intent.getAction() + " type=" + intent.getType()
+                    + " thread=" + Thread.currentThread().getName()
+            );
             startActivityForResult(intent, PICK_QR_PHOTO);
+        } catch (android.content.ActivityNotFoundException missing) {
+            nativeLogLine("photo: no document picker on this phone: " + missing);
+            nativeScanProblem("This phone has no picker the app can open.");
         } catch (Throwable failure) {
-            nativeScanProblem("This phone has no photo picker the app can open.");
+            nativeLogLine("photo: the picker could not be started: " + failure);
+            nativeScanProblem("The photo picker could not be opened.");
         }
     }
 
@@ -379,13 +395,52 @@ public class MainActivity extends NativeActivity {
         return null;
     }
 
+    // Each of these says so in the boot log: the log from a phone is the only account of the
+    // lifecycle we get, and the photo picker's round trip depends on all of it.
+    @Override
+    protected void onStart() {
+        super.onStart();
+        nativeLogLine("life: onStart");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        nativeLogLine("life: onResume");
+    }
+
+    @Override
+    protected void onPause() {
+        nativeLogLine("life: onPause");
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        nativeLogLine("life: onStop");
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        nativeLogLine("life: onDestroy");
+        super.onDestroy();
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == PICK_QR_PHOTO) {
+            // Every branch says which one it took: a tap that comes back with nothing is the hardest
+            // thing to read from a log that only reports the end.
+            nativeLogLine(
+                "photo: result fired requestCode=" + requestCode + " resultCode=" + resultCode
+                    + " data=" + (data == null ? "null" : String.valueOf(data.getData()))
+            );
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-                // Backing out of the picker is not a failure and needs no message.
+                nativeLogLine("photo: nothing was picked");
                 return;
             }
+            nativePhotoChosen();
             decodePhoto(() -> getContentResolver().openInputStream(data.getData()));
             return;
         }

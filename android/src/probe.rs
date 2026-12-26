@@ -36,6 +36,9 @@ const DECODE_IMAGE_ACTION: &str = "decode_image";
 /// Decode a picture shipped in the app's assets, which needs no storage permission at all.
 #[cfg(all(target_os = "android", debug_assertions))]
 const DECODE_ASSET_ACTION: &str = "decode_asset";
+/// Open the photo picker, which is what the photo button does.
+#[cfg(all(target_os = "android", debug_assertions))]
+const OPEN_PHOTO_ACTION: &str = "open_photo_picker";
 /// Open the camera scanner, which is what the scan button does.
 ///
 /// It exists because the scanner's own library reaches for a class its published POM never declared,
@@ -161,6 +164,22 @@ pub fn decode_image_path() -> Option<String> {
     None
 }
 
+/// Whether the leg asked this device to open the photo picker.
+#[cfg(all(target_os = "android", debug_assertions))]
+static OPEN_PHOTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the leg asked this device to open the photo picker.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn open_photo_requested() -> bool {
+    OPEN_PHOTO.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A release build, or a desktop build, never opens the picker from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn open_photo_requested() -> bool {
+    false
+}
+
 /// Whether the leg asked this device to open the camera scanner.
 #[cfg(all(target_os = "android", debug_assertions))]
 static OPEN_SCANNER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -252,6 +271,10 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
             if received == OPEN_SCANNER_ACTION {
                 eprintln!("probe: open_scanner requested");
                 OPEN_SCANNER.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == OPEN_PHOTO_ACTION {
+                eprintln!("probe: open_photo_picker requested");
+                OPEN_PHOTO.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             if received == DECODE_ASSET_ACTION {
                 match extra(&mut env, &intent, "asset_name") {

@@ -27,6 +27,7 @@ pub fn on_problem(handler: Box<dyn Fn(String) + Send + Sync>) {
 
 /// Show a picture problem to the person, in the words Java chose.
 fn deliver_problem(text: String) {
+    crate::bootlog::note(&format!("code: {text}"));
     match PROBLEM.get() {
         Some(handler) => handler(text),
         None => eprintln!("scanner: a picture problem arrived before the app was ready: {text}"),
@@ -34,7 +35,11 @@ fn deliver_problem(text: String) {
 }
 
 /// Hand a scanned string to the registered handler.
+///
+/// The length goes to the boot log and the code itself never does: the log is a file a person sends
+/// to someone else, and a pairing link carries a secret.
 pub fn deliver(text: String) {
+    crate::bootlog::note(&format!("code: read, {} characters", text.len()));
     match HANDLER.get() {
         Some(handler) => handler(text),
         None => eprintln!("scanner: a code was scanned before the app was ready for one"),
@@ -97,6 +102,7 @@ pub fn start() {
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]
 pub fn pick_photo() {
+    crate::bootlog::note("photo: opening the picker");
     call_activity("pickPhotoForQr", &[]);
 }
 
@@ -252,6 +258,35 @@ pub fn deliver_via_activity(text: String) {
 /// A desktop build has no activity to hand a stub to.
 #[cfg(not(target_os = "android"))]
 pub fn deliver_via_activity(_text: String) {}
+
+/// The picker returned a picture. Written to the boot log, because the next question after a tap is
+/// whether the picker came back with anything, and logcat needs a computer.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_dev_unifiedinbox_app_MainActivity_nativePhotoChosen(
+    _env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+) {
+    crate::bootlog::note("photo: the picker returned a picture, decoding it");
+}
+
+/// One line from the Java side of the photo route, into the boot log.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_dev_unifiedinbox_app_MainActivity_nativeLogLine(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    message: jni::objects::JString,
+) {
+    let value: String = env
+        .get_string(&message)
+        .map(|s| s.into())
+        .unwrap_or_else(|_| String::new());
+    if value.is_empty() {
+        return;
+    }
+    crate::bootlog::note(&value);
+}
 
 /// A picture that produced no code, in words Java chose.
 #[cfg(target_os = "android")]

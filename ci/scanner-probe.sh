@@ -83,6 +83,49 @@ photo_alive=no
 [ -n "${photo_pid:-}" ] && photo_alive=yes
 echo "photo checks: decoded=$decoded alive_after_10s=$photo_alive" | tee proof/photo-checks.txt
 
+echo "step 3d: the photo picker's round trip"
+# The phone this is for destroyed the activity while the picker was in front, and the Slint backend
+# ended the app on that destroy: the user came back to a cold start and the picked photo went to a
+# dead instance. "Don't keep activities" reproduces exactly that on an emulator - the activity is
+# destroyed the moment the picker covers it - so this step turns it on and walks the round trip.
+adb shell settings put global always_finish_activities 1 2>&1 | tee proof/finish-activities.txt || true
+adb shell rm -f /sdcard/Download/zajel-boot-log.txt 2>&1 | tee -a proof/finish-activities.txt || true
+adb shell am force-stop "$PACKAGE" || true
+sleep 1
+adb logcat -c || true
+adb logcat > proof/logcat-picker.txt 2>&1 &
+sleep 2
+adb shell am start -W -S -n "$ACTIVITY" --es test_action open_photo_picker 2>&1 | tee proof/am-start-picker.txt
+sleep 6
+picker_pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
+echo "picker pid: ${picker_pid:-<none>}" | tee proof/picker-pid.txt
+adb exec-out screencap -p > proof/screen-picker.png || true
+adb shell dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity|topResumedActivity' | head -3 | tee proof/picker-focus.txt || true
+picker_open=no
+grep -qiE 'documentsui|photopicker' proof/picker-focus.txt && picker_open=yes
+# Backing out of the picker is the same round trip as picking and cancelling: the app has to be the
+# same process, on the same session, with the result delivered to it.
+adb shell input keyevent KEYCODE_BACK || true
+sleep 6
+after_pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
+echo "pid after the picker: ${after_pid:-<none>}" | tee -a proof/picker-pid.txt
+adb exec-out screencap -p > proof/screen-picker-back.png || true
+adb shell dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity|topResumedActivity' | head -3 | tee proof/picker-focus-back.txt || true
+adb shell cat /sdcard/Download/zajel-boot-log.txt > proof/boot-log-picker.txt 2>/dev/null || true
+grep -E 'life:|photo:|render:|probe: opening' proof/boot-log-picker.txt | tail -40 | tee proof/picker-lines.txt || true
+same_process=no
+[ -n "${picker_pid:-}" ] && [ "${picker_pid:-x}" = "${after_pid:-y}" ] && same_process=yes
+resumed=no
+grep -q 'life: onResume' proof/picker-lines.txt && resumed=yes
+destroyed=no
+grep -q 'life: onDestroy' proof/picker-lines.txt && destroyed=yes
+loop_ended=no
+grep -q 'render: the event loop returned' proof/boot-log-picker.txt && loop_ended=yes
+result_fired=no
+grep -q 'photo: result fired' proof/boot-log-picker.txt && result_fired=yes
+echo "picker checks: opened=$picker_open same_process=$same_process destroyed=$destroyed resumed_after=$resumed loop_ended=$loop_ended result_fired=$result_fired" | tee proof/picker-checks.txt
+adb shell settings put global always_finish_activities 0 2>&1 | tee -a proof/finish-activities.txt || true
+
 echo "step 3b: what the capture screen looks like"
 # The emulator runs a fake back camera, so the preview draws. The screenshot is the only honest way
 # to see which way round it is; the orientation line says what the system thinks as well.
@@ -115,3 +158,5 @@ else
   verdict="verdict: the scanner path did not run - no missing class and no permission request in logcat. alive_after_12s=$alive. See proof/logcat.txt for what the app did instead."
 fi
 echo "$verdict" | tee proof/verdict.txt
+picker_verdict=$(grep 'picker checks:' proof/picker-checks.txt || echo 'picker checks: <not run>')
+echo "photo picker: $picker_verdict" | tee -a proof/verdict.txt

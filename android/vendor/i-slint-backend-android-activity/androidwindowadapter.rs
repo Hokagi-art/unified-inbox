@@ -334,7 +334,13 @@ impl AndroidWindowAdapter {
                 }
             }
             PollEvent::Main(MainEvent::Destroy) => {
-                return Ok(ControlFlow::Break(()));
+                // The activity was destroyed while the app was in the background, and Android will
+                // make a new one for the same process when the user comes back. Breaking here ends
+                // android_main, which finishes the process: the app the user returns to then boots
+                // from scratch, and anything the app was waiting for (a photo picker's result, for
+                // one) is delivered to nothing. So the surface goes, the loop stays.
+                bootlog_sink::note("render: the activity was destroyed, the loop stays up");
+                self.renderer.suspend()?;
             }
             _ => (),
         }

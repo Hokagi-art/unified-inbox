@@ -669,6 +669,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         crate::bootlog::note("probe: opening the camera scanner");
         crate::scanner::start();
     }
+    if crate::probe::open_photo_requested() {
+        crate::bootlog::note("probe: opening the photo picker");
+        crate::scanner::pick_photo();
+    }
     // The emulator leg can link an account and pull once, so the real app can be driven against a
     // relay on the build machine. `create_account_request` is a constant `None` in a release build.
     if let Some(request) = crate::probe::create_account_request() {
