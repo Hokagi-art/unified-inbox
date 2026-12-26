@@ -81,7 +81,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-boot-timeout: 1800
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # A fake camera, so the capture screen actually draws a preview: without it the preview
+          # is black and the orientation it lands in cannot be seen.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           script: bash ci/scanner-probe.sh
       - name: Put the evidence on a scratch branch
         if: always()

@@ -37,6 +37,14 @@ sleep 12
 pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
 echo "pid: ${pid:-<none>}" | tee proof/pid.txt
 
+echo "step 3b: what the capture screen looks like"
+# The emulator runs a fake back camera, so the preview draws. The screenshot is the only honest way
+# to see which way round it is; the orientation line says what the system thinks as well.
+adb exec-out screencap -p > proof/screen-scanner.png || true
+echo "scanner screenshot bytes: $(wc -c < proof/screen-scanner.png 2>/dev/null || echo 0)" | tee proof/screen-scanner-bytes.txt
+adb shell dumpsys activity activities 2>/dev/null | grep -E 'mRequestedOrientation|ResumedActivity|topResumedActivity' | head -5 | tee proof/orientation.txt || true
+adb shell dumpsys window displays 2>/dev/null | grep -E 'cur=|app=|mCurrentRotation|rotation' | head -5 | tee -a proof/orientation.txt || true
+
 echo "step 4: the lines that decide it"
 grep -E 'NoClassDefFoundError|ClassNotFoundException|ContextCompat|ActivityCompat|CAMERA|requestPermissions|permission|Probe|probe:|FATAL|UnifiedInbox' proof/logcat.txt \
   | tail -60 | tee proof/scanner-lines.txt || true

@@ -186,7 +186,9 @@ public class MainActivity extends NativeActivity {
         integrator.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE);
         integrator.setPrompt("");
         integrator.setBeepEnabled(false);
-        integrator.setOrientationLocked(false);
+        // Locked, so the capture screen stays in the orientation the app is in. Unlocked, it
+        // followed the device and the preview was drawn in landscape on a phone held upright.
+        integrator.setOrientationLocked(true);
         // The library asks for the camera permission itself, at the moment of scanning. A refusal
         // comes back as a cancelled result, and the pasted-link field stays where it is.
         integrator.initiateScan();
