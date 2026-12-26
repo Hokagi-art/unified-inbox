@@ -130,6 +130,13 @@ fn short_error(error: &impl std::fmt::Display) -> String {
             "This account is sealed to a key this device does not have. Make a new QR on the device that holds the account key.",
         );
     }
+    // A refusal the relay answered is not a network problem, and saying so sends the person to
+    // check a connection that works.
+    let refused = text.contains("provider returned 401")
+        || text.contains("provider returned 403")
+        || text.contains("authentication failed");
+    let unknown_account = text.contains("provider returned 404");
+    let slow_down = text.contains("provider returned 429") || text.contains("rate limited");
     let unreachable = text.contains("transport error")
         || text.contains("Cannot reach the relay")
         || text.contains("error sending request")
@@ -137,11 +144,39 @@ fn short_error(error: &impl std::fmt::Display) -> String {
     // The one failure a person can act on without reading a log: the account is linked but this
     // device has no provider token for it, so sending cannot work until one is added.
     let no_token = text.contains("no provider token");
+    // The create path already writes a sentence a person can act on; falling through to "see the
+    // log" threw that away, which is what he saw when a bot token was tried as a bootstrap token.
+    if text.contains("bootstrap token was not accepted") {
+        return phrase(
+            "التوكن اللي في خانة التوكن مش توكن تشغيل. لو الحساب موجود بالفعل على الجهاز، اكتب معرّف المزوّد زي ما هو بالظبط وحط توكن البوت.",
+            "The token in the token field is not a bootstrap token. If the account is already on this device, type its provider id exactly as it was created and put the bot token in the token field.",
+        );
+    }
     match (
-        unreachable,
+        refused || unknown_account || slow_down,
         no_token,
         APP_RTL.load(std::sync::atomic::Ordering::Relaxed),
     ) {
+        (true, _, true) if unknown_account => {
+            "السيرفر مش عارف الحساب ده. اربط الحساب تاني من الجهاز اللي معاه مفتاح الحساب."
+                .to_owned()
+        }
+        (true, _, false) if unknown_account => {
+            "The relay does not know this account. Link it again from the device that holds the account key.".to_owned()
+        }
+        (true, _, true) if slow_down => {
+            "السيرفر طلب نستنى شوية. جرب تاني بعد دقيقة.".to_owned()
+        }
+        (true, _, false) if slow_down => {
+            "The relay asked to slow down. Try again in a minute.".to_owned()
+        }
+        (true, _, true) => {
+            "السيرفر رفض الجهاز ده. اربط الحساب تاني من الجهاز اللي معاه مفتاح الحساب."
+                .to_owned()
+        }
+        (true, _, false) => {
+            "The relay refused this device. Link the account again from the device that holds the account key.".to_owned()
+        }
         (_, true, true) => "الحساب ده مش عليه توكن، ضيفه من شاشة الحسابات.".to_owned(),
         (_, true, false) => {
             "This account has no provider token. Add one on the accounts screen.".to_owned()
@@ -181,7 +216,15 @@ fn chosen_account(state: &AppState) -> Option<String> {
             return Some(session.record.account_id.clone());
         }
     }
-    let mut ids: Vec<String> = state.sessions.keys().cloned().collect();
+    // A sample account points at a relay that does not exist, so a screen that asks the relay for
+    // something must never be handed one: the request fails with a DNS error and the person is told
+    // the server is unreachable when the truth is that nothing is linked yet.
+    let mut ids: Vec<String> = state
+        .sessions
+        .values()
+        .filter(|session| !relay::is_sample(&session.record))
+        .map(|session| session.record.account_id.clone())
+        .collect();
     ids.sort();
     ids.into_iter().next()
 }
@@ -301,6 +344,9 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_pairing_join_label(pairing.7.into());
     ui.set_pairing_join_button(pairing.8.into());
     ui.set_pairing_manage(pairing.9.into());
+    // These two had no words of their own, so they stayed English on an Arabic screen.
+    ui.set_pairing_scan_button(phrase("امسح كود", "Scan a code").into());
+    ui.set_pairing_photo_button(phrase("اقرا كود من صورة", "Read a photo of a code").into());
     // The accounts screen is where the setup guide sends a new install, so it speaks the same
     // language as the rest of the interface. One struct, not a twenty-item tuple: the pairing
     // screen's tuple is already at the edge of readable.
@@ -346,9 +392,9 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         "Back".into()
     });
     ui.set_tab_inbox(if rtl {
-        "رجوع".into()
+        "الوارد".into()
     } else {
-        "Back".into()
+        "Inbox".into()
     });
     ui.set_tab_pair(if rtl {
         "اقتران".into()
@@ -587,7 +633,18 @@ impl AccountsCopy {
 
 /// Start the app: open the state, build the window, wire the callbacks.
 pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
-    let state = Arc::new(Mutex::new(AppState::boot(&data_dir)?));
+    // Every step below says so, and a failure says which step it was. A phone that closes before
+    // the first frame leaves nothing else behind: the Slint backend finishes the activity when this
+    // function returns, so an error here looks exactly like the app being dismissed, and without
+    // these lines there is no way to tell a failed store from a refused Keystore from a window that
+    // could not be created.
+    crate::bootlog::note(&format!("boot: data directory {}", data_dir.display()));
+    crate::bootlog::note("boot: opening the store and the vault");
+    let state = Arc::new(Mutex::new(AppState::boot(&data_dir).map_err(|error| {
+        crate::bootlog::note(&format!("boot: failed opening the store or the vault: {error}"));
+        error
+    })?));
+    crate::bootlog::note("boot: the store and the vault are open");
     // The review render can open with a query in the field, so the result state is reviewable
     // without a keyboard.
     if let Ok(query) = std::env::var("SEED_QUERY") {
@@ -610,7 +667,12 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // accessibility nodes, so the leg cannot find the control and tap it. In a release build
     // `probe::open_picker_requested` is compiled to a constant `false` and no intent is read.
     let seed_thread = std::env::var("SEED_THREAD").is_ok() || crate::probe::open_picker_requested();
-    let ui = AppWindow::new()?;
+    crate::bootlog::note("boot: creating the window");
+    let ui = AppWindow::new().map_err(|error| {
+        crate::bootlog::note(&format!("boot: failed creating the window: {error}"));
+        error
+    })?;
+    crate::bootlog::note("boot: the window exists, filling it");
     // Registered before anything else: the window reports its insets from its own init, and a
     // callback with no handler is silently dropped.
     ui.on_report_insets(|top, bottom, left, right| {
@@ -625,7 +687,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     ui.set_themes(ModelRc::new(VecModel::from(theme_layer::catalog())));
     {
         // The interface language is decided by the store, so it is read before the first frame.
-        let rtl = lock(&state).map(|state| state.rtl).unwrap_or(false);
+        let rtl = crate::probe::force_rtl()
+            || lock(&state).map(|state| state.rtl).unwrap_or(false);
         let channels = channel_options();
         let split = channels.len().min(3);
         let (first, rest) = channels.split_at(split);
@@ -646,6 +709,17 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     if crate::probe::open_picker_requested() {
         probe_open_reaction(&ui, &state);
     }
+    // The emulator leg cannot tap the scan button, and the scanner's camera path is where a class
+    // its library never declared used to be reached. `open_scanner_requested` is a constant `false`
+    // in a release build, so a stranger's intent cannot open the camera there.
+    if crate::probe::open_scanner_requested() {
+        crate::bootlog::note("probe: opening the camera scanner");
+        crate::scanner::start();
+    }
+    if crate::probe::open_photo_requested() {
+        crate::bootlog::note("probe: opening the photo picker");
+        crate::scanner::pick_photo();
+    }
     // The emulator leg can link an account and pull once, so the real app can be driven against a
     // relay on the build machine. `create_account_request` is a constant `None` in a release build.
     if let Some(request) = crate::probe::create_account_request() {
@@ -655,6 +729,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     if crate::probe::open_pairing_requested() {
         probe_open_pairing(ui.as_weak(), state.clone());
     }
+    if crate::probe::open_pairing_screen_requested() {
+        crate::bootlog::note("probe: showing the pairing screen without minting");
+        ui.set_screen(3);
+    }
     if let Some(link) = crate::probe::join_link() {
         probe_join_pairing(ui.as_weak(), state.clone(), link);
     }
@@ -662,13 +740,31 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     {
         let weak = ui.as_weak();
         let shared = state.clone();
+        let weak_for_problem = weak.clone();
         crate::scanner::on_scanned(Box::new(move |link: String| {
             join_from_link(weak.clone(), shared.clone(), link, "scan");
+        }));
+        // A picture that yielded no code says which of the two reasons it was, on the same status
+        // line the join uses. Java chose the words.
+        crate::scanner::on_problem(Box::new(move |message: String| {
+            if let Some(ui) = weak_for_problem.upgrade() {
+                finish(&ui, message);
+            }
         }));
         // The leg's stub takes the same route a camera result takes: the activity's Java method,
         // then JNI, then the handler above.
         if let Some(link) = crate::probe::scan_stub() {
             crate::scanner::deliver_via_activity(link);
+        }
+        // The emulator leg cannot work a photo picker, so it hands the decode a path instead. The
+        // decode itself is the same one the picker's result goes through.
+        if let Some(path) = crate::probe::decode_image_path() {
+            crate::bootlog::note(&format!("probe: decoding the picture at {path}"));
+            crate::scanner::decode_image(path);
+        }
+        if let Some(name) = crate::probe::decode_asset_name() {
+            crate::bootlog::note(&format!("probe: decoding the asset {name}"));
+            crate::scanner::decode_asset(name);
         }
     }
     if seed_thread {
@@ -919,7 +1015,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     let Some(ui) = weak.upgrade() else { return };
                     match result {
                         Ok(()) => refresh_messages(&ui, &shared),
-                        Err(error) => finish(&ui, short_error(&error)),
+                        Err(error) => {
+                            crate::bootlog::note(&format!("account form: the create failed: {error}"));
+                            finish(&ui, short_error(&error));
+                        }
                     }
                 });
             });
@@ -1070,24 +1169,78 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
 
             // Two paths: a new account on the relay, or credentials for one this device already
             // linked by QR.
+            // Case-insensitive: the provider id is a label this app and the relay carry, not a
+            // credential, and a person who types "Telegram-bot" means the same account as
+            // "telegram-bot". The stored spelling wins, so the session keeps the id the relay has.
             let existing = lock(&shared).ok().and_then(|state| {
                 state
                     .sessions
                     .values()
-                    .find(|session| session.record.credentials.external_id == external_id)
-                    .map(|session| session.record.account_id.clone())
+                    .find(|session| {
+                        session.record.credentials.external_id.eq_ignore_ascii_case(&external_id)
+                    })
+                    .map(|session| {
+                        (
+                            session.record.account_id.clone(),
+                            session.record.credentials.external_id.clone(),
+                        )
+                    })
             });
 
-            if let Some(account_id) = existing {
+            if let Some((account_id, stored_external_id)) = existing {
                 let mut credentials = credentials;
+                credentials.external_id = stored_external_id;
+                let channel_for_webhook = credentials.channel.clone();
+                crate::bootlog::note(&format!(
+                    "account form: saving credentials for {} on account {account_id}",
+                    credentials.channel
+                ));
                 credentials.display_name = display_name;
-                let result = relay::attach_credentials(shared.clone(), account_id, credentials);
+                let result =
+                    relay::attach_credentials(shared.clone(), account_id.clone(), credentials);
                 match result {
                     Ok(()) => {
                         refresh(&ui, &shared);
-                        finish(&ui, "Credentials saved on this device.");
+                        if channel_for_webhook == "telegram" {
+                            // A bot's updates do not say which bot they arrived at, so Telegram has
+                            // to be told to deliver them to this account's own URL. The token this
+                            // device just saved does that once; the relay keeps none of it.
+                            finish(
+                                &ui,
+                                phrase(
+                                    "التوكن اتحفظ. بنسجّل الويب هوك مع تيليجرام...",
+                                    "Token saved. Registering the webhook with Telegram...",
+                                ),
+                            );
+                            let weak = weak.clone();
+                            let shared = shared.clone();
+                            let account_for_hook = account_id.clone();
+                            runtime::spawn(async move {
+                                let outcome =
+                                    relay::register_telegram_webhook(shared.clone(), account_for_hook)
+                                        .await;
+                                let _ = slint::invoke_from_event_loop(move || {
+                                    let Some(ui) = weak.upgrade() else { return };
+                                    match outcome {
+                                        Ok(url) => finish(
+                                            &ui,
+                                            phrase(
+                                                &format!("تمام. تيليجرام هيبعت رسايل البوت على {url}"),
+                                                &format!("Done. Telegram will deliver this bot's messages to {url}"),
+                                            ),
+                                        ),
+                                        Err(error) => finish(&ui, short_error(&error)),
+                                    }
+                                });
+                            });
+                        } else {
+                            finish(&ui, "Credentials saved on this device.");
+                        }
                     }
-                    Err(error) => finish(&ui, short_error(&error)),
+                    Err(error) => {
+                        crate::bootlog::note(&format!("account form: the save failed: {error}"));
+                        finish(&ui, short_error(&error));
+                    }
                 }
                 return;
             }
@@ -1105,6 +1258,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
 
             ui.set_busy(true);
+            crate::bootlog::note(&format!(
+                "account form: no account on this device has the provider id {external_id}, so this is a create"
+            ));
             note(&ui, "Creating the account...");
             let weak = weak.clone();
             let shared = shared.clone();
@@ -1149,11 +1305,23 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 }
             };
             let Some(account) = account else {
-                finish(&ui, "Link an account on this device first.");
+                finish(
+                    &ui,
+                    phrase(
+                        "الجهاز ده مش مربوط بحساب لسه. اربط حساب من شاشة الحسابات الأول، وبعدها اعرض كود الاقتران.",
+                        "This device has no linked account yet. Link one on the accounts screen first, then show a pairing code.",
+                    ),
+                );
                 return;
             };
             ui.set_busy(true);
-            note(&ui, "Asking the relay for a pairing code...");
+            note(
+                &ui,
+                phrase(
+                    "بنطلب كود اقتران من السيرفر...",
+                    "Asking the relay for a pairing code...",
+                ),
+            );
 
             let weak = weak.clone();
             let shared = shared.clone();
@@ -1169,7 +1337,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                                 ui.set_pairing_qr(image);
                                 finish(
                                     &ui,
-                                    "Type this on the computer, or scan it on another phone.",
+                                    phrase(
+                                        "اكتب الكود ده على الكمبيوتر، أو اقراه بكاميرا جهاز تاني.",
+                                        "Type this on the computer, or scan it on another phone.",
+                                    ),
                                 );
                             }
                             Err(error) => {
@@ -1192,11 +1363,16 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             // The camera opens and the result arrives through the activity; nothing here waits.
             crate::scanner::start();
         });
+        // A code that is already a picture on the phone: the picker opens, the picture is read on
+        // the device, and a decoded string takes the same join path a scan does.
+        ui.on_pick_photo(move || {
+            crate::scanner::pick_photo();
+        });
         ui.on_claim_pairing(move || {
             let Some(ui) = weak.upgrade() else { return };
             let payload = ui.get_claim_payload().trim().to_owned();
             if payload.is_empty() {
-                finish(&ui, "Paste the pairing code first.");
+                finish(&ui, phrase("الصق كود الاقتران الأول.", "Paste the pairing code first."));
                 return;
             }
             ui.set_busy(true);
@@ -1587,7 +1763,18 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             });
         });
     }
-    ui.run()?;
+    // The last line before the event loop and the first one after it: a phone that closes with
+    // nothing drawn is either dying inside the loop or never getting there, and these two lines are
+    // what tells them apart.
+    crate::bootlog::note("app: window filled, handlers registered, entering the event loop");
+    let outcome = ui.run();
+    match &outcome {
+        Ok(()) => crate::bootlog::note("app: the event loop returned Ok"),
+        Err(error) => {
+            crate::bootlog::note(&format!("app: the event loop returned an error: {error}"))
+        }
+    }
+    outcome?;
     Ok(())
 }
 
@@ -1755,12 +1942,66 @@ fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, 
 /// Join an account from a pairing link, whether it was pasted or scanned.
 ///
 /// One path: a scanned string and a pasted one are the same string, and they end in the same call.
+/// Put a sentence on the status line from whatever thread the work ran on.
+///
+/// The join runs on a runtime thread; the window belongs to the event loop thread, so a message
+/// from here has to be handed over rather than set directly.
+fn say(ui: &slint::Weak<AppWindow>, words: String) {
+    let weak = ui.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(ui) = weak.upgrade() {
+            finish(&ui, words);
+        }
+    });
+}
+
+/// What to tell the person when a join is refused, in words that say what to do next.
+///
+/// A refusal that leaves the screen unchanged is indistinguishable from a button that does
+/// nothing, which is exactly how a stale ticket looked on the phone.
+fn join_words(error: &AppError) -> String {
+    use unified_core::Error as CoreError;
+    match error {
+        AppError::Core(CoreError::InvalidPayload(_)) => phrase(
+            "ده مش كود اقتران بتاع زاجل. اعرض الكود من الجهاز التاني واقراه تاني.",
+            "That is not a Zajel pairing code. Show the QR on the other device and scan it again.",
+        ),
+        AppError::Core(CoreError::Transport(message))
+            if message.contains("404") || message.contains("410") || message.contains("409") =>
+        {
+            phrase(
+                "الكود ده مش معروف أو اتستخدم أو انتهت صلاحيته. اعرض كود جديد من الجهاز التاني واقراه تاني.",
+                "That pairing code is unknown, used or expired. Show a fresh code on the other device and scan it again.",
+            )
+        }
+        AppError::Core(CoreError::Transport(_)) => phrase(
+            "مش قادر أوصل للسيرفر. اتأكد من الاتصال وجرب تاني.",
+            "The relay could not be reached. Check the connection and try again.",
+        ),
+        other => {
+            let text = other.to_string();
+            if APP_RTL.load(std::sync::atomic::Ordering::Relaxed) {
+                format!("مش قادر أنضم: {text}")
+            } else {
+                format!("Could not join: {text}")
+            }
+        }
+    }
+}
+
 fn join_from_link(
     ui: slint::Weak<AppWindow>,
     shared: Arc<Mutex<AppState>>,
     link: String,
     source: &'static str,
 ) {
+    // First, in the boot log: the shape of what arrived. The secret never goes in a log, so this
+    // says the length and whether it parsed as a ticket, and nothing more.
+    crate::bootlog::note(&format!(
+        "join ({source}): payload {} characters, {}",
+        link.len(),
+        relay::describe_link(&link)
+    ));
     runtime::spawn(async move {
         // Which accounts exist before the join, so the one it adds can be told apart from the
         // sample accounts the app seeds on a first run.
@@ -1770,9 +2011,23 @@ fn join_from_link(
         };
 
         match relay::claim_pairing(shared.clone(), link, device_label()).await {
-            Ok(message) => eprintln!("{source}: {message}"),
+            Ok(message) => {
+                crate::bootlog::note(&format!("join: the relay accepted the ticket: {message}"));
+                say(
+                    &ui,
+                    phrase(
+                        "اتربط. بننزّل اللي الجهاز التاني خزّنه.",
+                        "Linked. Pulling what the other device stored.",
+                    ),
+                );
+            }
             Err(error) => {
-                eprintln!("{source}: could not join: {error}");
+                // The error carries the relay's own words, status and body included, so the log
+                // says why instead of stopping at the read.
+                crate::bootlog::note(&format!("join: refused: {error}"));
+                let words = join_words(&error);
+                crate::bootlog::note(&format!("join: staying on screen, saying: {words}"));
+                say(&ui, words);
                 return;
             }
         }
@@ -1782,15 +2037,18 @@ fn join_from_link(
             match relay::sync_all(shared.clone()).await {
                 Ok(report) => {
                     for failure in &report.failures {
-                        eprintln!("{source}: sync failure: {failure}");
+                        crate::bootlog::note(&format!("join: sync failure: {failure}"));
                     }
                     applied += report.applied;
-                    eprintln!("{source}: sync {attempt} applied {}", report.applied);
+                    crate::bootlog::note(&format!(
+                        "join: sync {attempt} applied {}",
+                        report.applied
+                    ));
                     if applied > 0 {
                         break;
                     }
                 }
-                Err(error) => eprintln!("{source}: sync failed: {error}"),
+                Err(error) => crate::bootlog::note(&format!("join: sync failed: {error}")),
             }
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         }
@@ -1817,14 +2075,14 @@ fn join_from_link(
                         .next()
                 });
             if let Some((id, text)) = chosen {
-                eprintln!(
-                    "{source}: showing thread {} text={}",
+                crate::bootlog::note(&format!(
+                    "join: showing thread {} text={}",
                     id.as_str(),
                     text.unwrap_or_else(|| "<none>".to_owned())
-                );
+                ));
                 state.selected = Some(id);
             } else {
-                eprintln!("{source}: showing no thread: this device has none");
+                crate::bootlog::note("join: showing no thread: this device has none");
             }
         }
 
@@ -1833,7 +2091,25 @@ fn join_from_link(
             refresh(&ui, &shared);
             refresh_messages(&ui, &shared);
             ui.set_screen(1);
-            eprintln!("{source}: applied {applied} events in total");
+            crate::bootlog::note(&format!(
+                "join: showing screen {} after applying {applied} events",
+                ui.get_screen()
+            ));
+            finish(
+                &ui,
+                if applied > 0 {
+                    if APP_RTL.load(std::sync::atomic::Ordering::Relaxed) {
+                        format!("اتربط. نزّلت {applied} عنصر من الجهاز التاني.")
+                    } else {
+                        format!("Linked. Pulled {applied} items from the other device.")
+                    }
+                } else {
+                    phrase(
+                        "اتربط. مفيش جديد تنزّله دلوقتي.",
+                        "Linked. Nothing new to pull yet.",
+                    )
+                },
+            );
         });
     });
 }

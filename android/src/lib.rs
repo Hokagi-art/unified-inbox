@@ -10,6 +10,8 @@
 //! - `android_main` below, which is what `cargo apk` and the Gradle project call on a device.
 
 pub mod app;
+#[allow(unsafe_code)]
+pub mod bootlog;
 pub mod format;
 #[allow(unsafe_code)]
 pub mod keyboard;
@@ -47,6 +49,9 @@ pub fn run(data_dir: std::path::PathBuf) -> Result<(), Box<dyn std::error::Error
 #[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
+    // First thing, before anything that can fail: the file a person can open and send without a
+    // computer. Its first line says the native entry was reached at all.
+    bootlog::open(&android_app);
     let data_dir = android_app
         .internal_data_path()
         .map(|path| path.to_path_buf())
@@ -72,14 +77,18 @@ pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
             _ => {}
         }
     }) {
+        bootlog::note(&format!("boot: the Slint Android backend failed to start: {error}"));
         eprintln!("slint android init failed: {error}");
         return;
     }
+    bootlog::note("boot: the Slint Android backend is up");
     // If this line is ever the last thing in the log before an activity destroy, the teardown came
     // from inside the app: the Slint backend finishes the activity when `android_main` returns.
     // Without it there is no way to tell that apart from the system taking the activity away.
     match app::run(data_dir) {
-        Ok(()) => eprintln!("lifecycle: android_main returned Ok, the app asked for its own end"),
-        Err(error) => eprintln!("lifecycle: android_main returned an error: {error}"),
+        Ok(()) => bootlog::note("lifecycle: android_main returned Ok, the app asked for its own end"),
+        Err(error) => {
+            bootlog::note(&format!("lifecycle: android_main returned an error: {error}"))
+        }
     }
 }

@@ -30,6 +30,21 @@ const JOIN_PAIRING_ACTION: &str = "join_pairing";
 /// A scan the emulator cannot perform: the leg passes the string a camera would have decoded.
 #[cfg(all(target_os = "android", debug_assertions))]
 const SCAN_STUB_ACTION: &str = "scan_stub";
+/// Decode a picture the leg pushed to the device.
+#[cfg(all(target_os = "android", debug_assertions))]
+const DECODE_IMAGE_ACTION: &str = "decode_image";
+/// Decode a picture shipped in the app's assets, which needs no storage permission at all.
+#[cfg(all(target_os = "android", debug_assertions))]
+const DECODE_ASSET_ACTION: &str = "decode_asset";
+/// Open the photo picker, which is what the photo button does.
+#[cfg(all(target_os = "android", debug_assertions))]
+const OPEN_PHOTO_ACTION: &str = "open_photo_picker";
+/// Open the camera scanner, which is what the scan button does.
+///
+/// It exists because the scanner's own library reaches for a class its published POM never declared,
+/// and that only shows up when the camera path runs. A release build never reads this.
+#[cfg(all(target_os = "android", debug_assertions))]
+const OPEN_SCANNER_ACTION: &str = "open_scanner";
 
 /// A create-account request the emulator leg passed in its intent.
 ///
@@ -73,6 +88,40 @@ static OPEN_PAIRING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 #[cfg(all(target_os = "android", debug_assertions))]
 static JOIN_LINK: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+/// Whether the leg asked for the pairing screen without minting anything, so the screen's own
+/// button can be tapped the way a person taps it.
+#[cfg(all(target_os = "android", debug_assertions))]
+static OPEN_PAIRING_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the leg asked for the pairing screen alone.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn open_pairing_screen_requested() -> bool {
+    OPEN_PAIRING_SCREEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A release build, or a desktop build, never opens the pairing screen from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn open_pairing_screen_requested() -> bool {
+    false
+}
+
+/// Whether the leg asked for the interface in Arabic, so a screenshot can show the Arabic
+/// sentences on a machine whose own locale is English.
+#[cfg(all(target_os = "android", debug_assertions))]
+static FORCE_RTL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the interface should be Arabic whatever the store says.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn force_rtl() -> bool {
+    FORCE_RTL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A release build, or a desktop build, never forces the language.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn force_rtl() -> bool {
+    false
+}
+
 /// Whether this device should mint a ticket and show the pairing screen.
 #[cfg(all(target_os = "android", debug_assertions))]
 pub fn open_pairing_requested() -> bool {
@@ -115,6 +164,70 @@ pub fn scan_stub() -> Option<String> {
 #[cfg(not(all(target_os = "android", debug_assertions)))]
 pub fn scan_stub() -> Option<String> {
     None
+}
+
+/// The picture the leg asked to decode, when it passed one.
+#[cfg(all(target_os = "android", debug_assertions))]
+static DECODE_IMAGE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The asset name the leg asked to decode, when it passed one.
+#[cfg(all(target_os = "android", debug_assertions))]
+static DECODE_ASSET: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The asset the leg asked to decode.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn decode_asset_name() -> Option<String> {
+    DECODE_ASSET.lock().ok().and_then(|held| held.clone())
+}
+
+/// A release build, or a desktop build, never decodes an asset from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn decode_asset_name() -> Option<String> {
+    None
+}
+
+/// The picture path the leg passed, when it passed one.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn decode_image_path() -> Option<String> {
+    DECODE_IMAGE.lock().ok().and_then(|held| held.clone())
+}
+
+/// A release build, or a desktop build, never decodes a picture from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn decode_image_path() -> Option<String> {
+    None
+}
+
+/// Whether the leg asked this device to open the photo picker.
+#[cfg(all(target_os = "android", debug_assertions))]
+static OPEN_PHOTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the leg asked this device to open the photo picker.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn open_photo_requested() -> bool {
+    OPEN_PHOTO.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A release build, or a desktop build, never opens the picker from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn open_photo_requested() -> bool {
+    false
+}
+
+/// Whether the leg asked this device to open the camera scanner.
+#[cfg(all(target_os = "android", debug_assertions))]
+static OPEN_SCANNER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the leg asked this device to open the camera scanner.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn open_scanner_requested() -> bool {
+    OPEN_SCANNER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A release build, or a desktop build, never opens the scanner from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn open_scanner_requested() -> bool {
+    false
 }
 
 /// Whether the app was started with an intent that asks for the reaction picker to be open.
@@ -188,6 +301,44 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
             if received == OPEN_PAIRING_ACTION {
                 eprintln!("probe: open_pairing requested");
                 OPEN_PAIRING.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == OPEN_SCANNER_ACTION {
+                eprintln!("probe: open_scanner requested");
+                OPEN_SCANNER.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == "open_pairing_screen" {
+                eprintln!("probe: open_pairing_screen requested");
+                OPEN_PAIRING_SCREEN.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if extra(&mut env, &intent, "force_rtl").as_deref() == Some("1") {
+                eprintln!("probe: force_rtl requested");
+                FORCE_RTL.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == OPEN_PHOTO_ACTION {
+                eprintln!("probe: open_photo_picker requested");
+                OPEN_PHOTO.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == DECODE_ASSET_ACTION {
+                match extra(&mut env, &intent, "asset_name") {
+                    Some(name) => {
+                        eprintln!("probe: decode_asset requested name={name}");
+                        if let Ok(mut held) = DECODE_ASSET.lock() {
+                            *held = Some(name);
+                        }
+                    }
+                    None => eprintln!("probe: decode_asset needs an asset_name extra"),
+                }
+            }
+            if received == DECODE_IMAGE_ACTION {
+                match extra(&mut env, &intent, "image_path") {
+                    Some(path) => {
+                        eprintln!("probe: decode_image requested path={path}");
+                        if let Ok(mut held) = DECODE_IMAGE.lock() {
+                            *held = Some(path);
+                        }
+                    }
+                    None => eprintln!("probe: decode_image needs an image_path extra"),
+                }
             }
             if received == JOIN_PAIRING_ACTION {
                 match extra(&mut env, &intent, "pairing_link") {

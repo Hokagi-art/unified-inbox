@@ -8,7 +8,8 @@
   which exists so a QR scan result has an activity to arrive at. MainActivity extends
   NativeActivity, so everything else in the app is still Rust.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -39,5 +40,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          The scanner's own capture screen, declared here only to pin its orientation. The library
+          ships this activity without one, so it followed the device and the preview came out in
+          landscape while the app was portrait. The library reads this declaration from the merged
+          manifest; nothing else about the activity changes.
+        -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="portrait"
+            tools:replace="android:screenOrientation" />
     </application>
 </manifest>

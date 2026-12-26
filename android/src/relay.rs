@@ -338,6 +338,17 @@ pub async fn start_pairing(
     shared: Arc<Mutex<AppState>>,
     account_id: String,
 ) -> Result<(String, String), AppError> {
+    crate::bootlog::note(&format!(
+        "pairing: minting a ticket for account {account_id} at {}/v1/accounts/{account_id}/pairing",
+        {
+            let state = lock(&shared)?;
+            state
+                .sessions
+                .get(&account_id)
+                .map(|session| session.record.relay_url.clone())
+                .unwrap_or_else(|| "<no session>".to_owned())
+        }
+    ));
     let (client, account, pair, account_key, key_version) = {
         let state = lock(&shared)?;
         let session = state
@@ -402,6 +413,63 @@ fn new_uuid() -> String {
 ///
 /// The account key arrives sealed under the pairing secret, so it is unwrapped here and stored
 /// again under this device's own relay token.
+/// Describe a pairing payload for the boot log, without the secret it carries.
+///
+/// A log is a file a person sends to someone else, so it may say what shape the payload had and
+/// which account it names, and never the secret itself.
+pub fn describe_link(payload: &str) -> String {
+    match parse_qr_payload(payload) {
+        Ok(parsed) => format!(
+            "a ticket for account {} on {}",
+            parsed.account_id.as_str(),
+            parsed.relay_url
+        ),
+        Err(error) => format!("not a ticket: {error}"),
+    }
+}
+
+/// Ask the relay to register this account's Telegram webhook, using the bot token this device holds.
+///
+/// The token goes to the relay once, over TLS, and the relay does not keep it: it calls Telegram
+/// with its own delivery secret and forgets the token. Without this a bot's messages never reach
+/// the relay, because a bot's updates do not say which bot they arrived at.
+pub async fn register_telegram_webhook(
+    shared: Arc<Mutex<AppState>>,
+    account_id: String,
+) -> Result<String, AppError> {
+    let (client, account, token) = {
+        let state = lock(&shared)?;
+        let session = state
+            .sessions
+            .get(&account_id)
+            .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+        (
+            client_for(&session.record)?,
+            session.account.account_id.clone(),
+            session.record.credentials.access_token.clone(),
+        )
+    };
+    if token.trim().is_empty() {
+        return Err(AppError::Other(
+            "the bot token was not saved on this device".to_owned(),
+        ));
+    }
+    crate::bootlog::note(&format!(
+        "webhook: registering for account {}",
+        account.as_str()
+    ));
+    match client.register_webhook(&account, &token).await {
+        Ok(url) => {
+            crate::bootlog::note(&format!("webhook: registered at {url}"));
+            Ok(url)
+        }
+        Err(error) => {
+            crate::bootlog::note(&format!("webhook: refused: {error}"));
+            Err(AppError::Core(error))
+        }
+    }
+}
+
 pub async fn claim_pairing(
     shared: Arc<Mutex<AppState>>,
     payload: String,

@@ -236,6 +236,27 @@ impl RelayClient {
         })
     }
 
+    /// Register this account's Telegram webhook with Telegram, on the relay's behalf.
+    ///
+    /// The relay calls setWebhook with the account's own URL and its own delivery secret, so the
+    /// bot token travels once and is never stored on the relay. Needed because a bot's updates do
+    /// not say which bot they arrived at.
+    pub async fn register_webhook(&self, account: &AccountId, bot_token: &str) -> Result<String> {
+        let response = self
+            .transport
+            .post_json(
+                &self.url(&format!("/v1/accounts/{}/webhook", account.as_str())),
+                self.bearer(),
+                &json!({ "bot_token": bot_token }),
+            )
+            .await?;
+        response
+            .get("url")
+            .and_then(|url| url.as_str())
+            .map(|url| url.to_owned())
+            .ok_or_else(|| Error::InvalidPayload("unexpected webhook response: no url".to_owned()))
+    }
+
     /// Claim a pairing ticket from a new device. No token needed: the secret is the credential.
     pub async fn claim_pairing(&self, claim: &PairingClaim) -> Result<PairingResult> {
         let response = self

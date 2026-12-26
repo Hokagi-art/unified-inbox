@@ -727,6 +727,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "bootlog-sink"
+version = "0.1.0"
+
+[[package]]
 name = "borsh"
 version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2218,6 +2222,7 @@ dependencies = [
  "android-activity 0.5.2",
  "android-activity 0.6.2",
  "android-build",
+ "bootlog-sink",
  "i-slint-common",
  "i-slint-core",
  "i-slint-renderer-skia",
@@ -6079,6 +6084,7 @@ name = "unified-inbox-app"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bootlog-sink",
  "chrono",
  "i-slint-backend-android-activity",
  "jni 0.21.1",

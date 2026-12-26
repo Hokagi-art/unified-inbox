@@ -88,6 +88,9 @@ version = "0.6.1"
 optional = true
 package = "android-activity"
 
+[target.'cfg(target_os = "android")'.dependencies.bootlog-sink]
+path = "../../bootlog-sink"
+
 [target.'cfg(target_os = "android")'.dependencies.i-slint-common]
 version = "=1.19.1"
 default-features = false

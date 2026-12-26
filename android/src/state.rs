@@ -502,6 +502,39 @@ impl AppState {
             );
         }
 
+        // An account that arrived through a pairing ticket has a relay and a key but no channel:
+        // nothing will ever arrive until one is connected, so saying "the account is quiet" would
+        // be a promise the app cannot keep.
+        let channel_connected = self
+            .sessions
+            .values()
+            .filter(|session| !crate::relay::is_sample(&session.record))
+            .any(|session| {
+                !session.record.credentials.channel.is_empty()
+                    && !session.record.credentials.access_token.is_empty()
+            });
+        if !channel_connected {
+            return (
+                if ar {
+                    "الحساب مربوط، ومفيش قناة متوصّلة".to_owned()
+                } else {
+                    "Account linked, no channel connected".to_owned()
+                },
+                if ar {
+                    "الحساب موجود على السيرفر، لكن مفيش مزوّد بيبعت له رسايل لسه، والجهاز ده مفيهوش توكن إرسال. اربط القناة من شاشة الحسابات.".to_owned()
+                } else {
+                    "The account exists on the relay, but no provider is delivering messages to it yet, and this device has no send token. Connect the channel on the accounts screen.".to_owned()
+                },
+                if ar {
+                    "ربط قناة".to_owned()
+                } else {
+                    "Connect a channel".to_owned()
+                },
+                true,
+                sample_action.clone(),
+            );
+        }
+
         (
             if ar {
                 "لا محادثات بعد".to_owned()
