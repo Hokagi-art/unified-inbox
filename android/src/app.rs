@@ -685,13 +685,27 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     {
         let weak = ui.as_weak();
         let shared = state.clone();
+        let weak_for_problem = weak.clone();
         crate::scanner::on_scanned(Box::new(move |link: String| {
             join_from_link(weak.clone(), shared.clone(), link, "scan");
+        }));
+        // A picture that yielded no code says which of the two reasons it was, on the same status
+        // line the join uses. Java chose the words.
+        crate::scanner::on_problem(Box::new(move |message: String| {
+            if let Some(ui) = weak_for_problem.upgrade() {
+                finish(&ui, message);
+            }
         }));
         // The leg's stub takes the same route a camera result takes: the activity's Java method,
         // then JNI, then the handler above.
         if let Some(link) = crate::probe::scan_stub() {
             crate::scanner::deliver_via_activity(link);
+        }
+        // The emulator leg cannot work a photo picker, so it hands the decode a path instead. The
+        // decode itself is the same one the picker's result goes through.
+        if let Some(path) = crate::probe::decode_image_path() {
+            crate::bootlog::note(&format!("probe: decoding the picture at {path}"));
+            crate::scanner::decode_image(path);
         }
     }
     if seed_thread {
@@ -1214,6 +1228,11 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         ui.on_scan_qr(move || {
             // The camera opens and the result arrives through the activity; nothing here waits.
             crate::scanner::start();
+        });
+        // A code that is already a picture on the phone: the picker opens, the picture is read on
+        // the device, and a decoded string takes the same join path a scan does.
+        ui.on_pick_photo(move || {
+            crate::scanner::pick_photo();
         });
         ui.on_claim_pairing(move || {
             let Some(ui) = weak.upgrade() else { return };

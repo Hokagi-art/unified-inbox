@@ -26,6 +26,12 @@ adb shell getprop ro.build.version.sdk | tee proof/sdk.txt
 adb shell getprop ro.product.cpu.abi | tee -a proof/sdk.txt
 uname -m | tee -a proof/sdk.txt
 
+echo "step 2b: the picture route"
+# A QR image is pushed to the device and handed to the app's own decode, which is the same code the
+# photo picker's result goes through. The payload is a well formed pairing link with zeroed ids: the
+# decode is what is being proven, and a claim for it would only fail at the relay.
+adb push ci/probe-qr.png /sdcard/Download/probe-qr.png | tee proof/push.txt || true
+
 echo "step 3: starting the app with the scanner probe"
 adb logcat -c || true
 adb logcat > proof/logcat.txt 2>&1 &
@@ -36,6 +42,25 @@ sleep 12
 
 pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
 echo "pid: ${pid:-<none>}" | tee proof/pid.txt
+
+echo "step 3c: the same app, started to decode the pushed picture"
+adb shell am force-stop "$PACKAGE" || true
+sleep 1
+adb logcat -c || true
+adb logcat > proof/logcat-photo.txt 2>&1 &
+sleep 2
+adb shell am start -W -n "$ACTIVITY" --es test_action decode_image --es image_path /sdcard/Download/probe-qr.png 2>&1 | tee proof/am-start-photo.txt
+sleep 10
+photo_pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
+echo "photo pid: ${photo_pid:-<none>}" | tee proof/photo-pid.txt
+adb exec-out screencap -p > proof/screen-photo.png || true
+grep -E 'probe: decode_image|scanner: got a code|scanner: No QR|scanner: That image|join|pairing|NoClassDefFoundError|FATAL' proof/logcat-photo.txt \
+  | tail -30 | tee proof/photo-lines.txt || true
+decoded=no
+grep -q 'scanner: got a code' proof/logcat-photo.txt && decoded=yes
+photo_alive=no
+[ -n "${photo_pid:-}" ] && photo_alive=yes
+echo "photo checks: decoded=$decoded alive_after_10s=$photo_alive" | tee proof/photo-checks.txt
 
 echo "step 3b: what the capture screen looks like"
 # The emulator runs a fake back camera, so the preview draws. The screenshot is the only honest way

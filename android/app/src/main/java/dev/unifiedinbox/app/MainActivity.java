@@ -109,6 +109,9 @@ public class MainActivity extends NativeActivity {
 
     private static native void nativeScanResult(String text);
 
+    /** Say, in words a person can read, why a picture did not produce a code. */
+    private static native void nativeScanProblem(String message);
+
     /** The name the Downloads copy appears under, so a person can find it by name. */
     private static final String BOOT_LOG_NAME = "zajel-boot-log.txt";
 
@@ -194,8 +197,177 @@ public class MainActivity extends NativeActivity {
         integrator.initiateScan();
     }
 
+    /** Where the photo route's result arrives. Distinct from the scanner library's own request. */
+    private static final int PICK_QR_PHOTO = 0x5c4a;
+
+    /**
+     * Let a person pick a picture of a code instead of pointing the camera at one.
+     *
+     * The pairing code is often already on the device, in a screenshot or a photo of another screen.
+     * The image is read here, on the phone: nothing is uploaded and the app keeps no copy.
+     */
+    void pickPhotoForQr() {
+        try {
+            Intent intent;
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                // The system photo picker: no storage permission, and the app sees only what is picked.
+                intent = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+            } else {
+                intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+            }
+            intent.setType("image/*");
+            startActivityForResult(intent, PICK_QR_PHOTO);
+        } catch (Throwable failure) {
+            nativeScanProblem("This phone has no photo picker the app can open.");
+        }
+    }
+
+    /**
+     * Decode a picture that is already on the device. The probe leg calls this directly with a path,
+     * which is the same decode the picker's result goes through.
+     */
+    void decodePhotoFromPath(String path) {
+        if (path == null || path.isEmpty()) {
+            nativeScanProblem("No image was given to read.");
+            return;
+        }
+        decodePhoto(android.net.Uri.fromFile(new java.io.File(path)));
+    }
+
+    /** Read the picture off the UI thread, then say which of the three things happened. */
+    private void decodePhoto(android.net.Uri uri) {
+        new Thread(() -> {
+            PhotoOutcome outcome = readQrFrom(uri);
+            if (!outcome.readable) {
+                nativeScanProblem("That image could not be read.");
+            } else if (outcome.text == null) {
+                nativeScanProblem("No QR code was found in that image.");
+            } else {
+                deliverScanResult(outcome.text);
+            }
+        }, "qr-photo").start();
+    }
+
+    /** What reading one picture produced: whether it could be read at all, and the code if any. */
+    private static final class PhotoOutcome {
+        final boolean readable;
+        final String text;
+
+        PhotoOutcome(boolean readable, String text) {
+            this.readable = readable;
+            this.text = text;
+        }
+    }
+
+    /**
+     * Read a picture into a bitmap small enough to decode, then look for a QR code in it.
+     *
+     * Downsampling first is not an optimisation: a 12 megapixel photo is about 48 MB as a bitmap,
+     * and the app would be killed on a phone with little memory left. The bounds pass reads only the
+     * header, so the full image is never allocated.
+     */
+    private PhotoOutcome readQrFrom(android.net.Uri uri) {
+        java.io.InputStream stream = null;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            stream = getContentResolver().openInputStream(uri);
+            if (stream == null) return new PhotoOutcome(false, null);
+            android.graphics.BitmapFactory.decodeStream(stream, null, bounds);
+            stream.close();
+            stream = null;
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return new PhotoOutcome(false, null);
+
+            int sample = 1;
+            while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) {
+                sample *= 2;
+            }
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            stream = getContentResolver().openInputStream(uri);
+            if (stream == null) return new PhotoOutcome(false, null);
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(stream, null, options);
+            if (bitmap == null) return new PhotoOutcome(false, null);
+            try {
+                return new PhotoOutcome(true, decodeQrFromBitmap(bitmap));
+            } finally {
+                bitmap.recycle();
+            }
+        } catch (Throwable failure) {
+            return new PhotoOutcome(false, null);
+        } finally {
+            if (stream != null) {
+                try {
+                    stream.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Look for a QR code in one bitmap, trying the four upright rotations.
+     *
+     * A photo of a screen is often rotated, and zxing does not rotate for you: a code that decodes
+     * after a quarter turn would otherwise be reported as no code at all.
+     */
+    private static String decodeQrFromBitmap(android.graphics.Bitmap source) {
+        int[] rotations = {0, 90, 180, 270};
+        for (int degrees : rotations) {
+            android.graphics.Bitmap candidate = source;
+            try {
+                if (degrees != 0) {
+                    android.graphics.Matrix matrix = new android.graphics.Matrix();
+                    matrix.postRotate(degrees);
+                    candidate = android.graphics.Bitmap.createBitmap(
+                        source, 0, 0, source.getWidth(), source.getHeight(), matrix, true
+                    );
+                }
+                int width = candidate.getWidth();
+                int height = candidate.getHeight();
+                int[] pixels = new int[width * height];
+                candidate.getPixels(pixels, 0, width, 0, 0, width, height);
+                com.google.zxing.RGBLuminanceSource luminance =
+                    new com.google.zxing.RGBLuminanceSource(width, height, pixels);
+                com.google.zxing.BinaryBitmap binary =
+                    new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(luminance));
+                java.util.Map<com.google.zxing.DecodeHintType, Object> hints =
+                    new java.util.EnumMap<>(com.google.zxing.DecodeHintType.class);
+                hints.put(
+                    com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,
+                    java.util.Collections.singletonList(com.google.zxing.BarcodeFormat.QR_CODE)
+                );
+                hints.put(com.google.zxing.DecodeHintType.TRY_HARDER, Boolean.TRUE);
+                com.google.zxing.MultiFormatReader reader = new com.google.zxing.MultiFormatReader();
+                reader.setHints(hints);
+                try {
+                    return reader.decode(binary).getText();
+                } catch (com.google.zxing.NotFoundException notFound) {
+                    // Not in this rotation; the next one is tried.
+                } finally {
+                    reader.reset();
+                }
+            } catch (Throwable failure) {
+                // A rotation that cannot be built is not fatal: try the next one.
+            } finally {
+                if (candidate != source) candidate.recycle();
+            }
+        }
+        return null;
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == PICK_QR_PHOTO) {
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                // Backing out of the picker is not a failure and needs no message.
+                return;
+            }
+            decodePhoto(data.getData());
+            return;
+        }
         IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
         if (result != null) {
             String contents = result.getContents();

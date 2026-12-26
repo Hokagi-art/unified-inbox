@@ -722,6 +722,7 @@ export component AppWindow inherits Window {
     // Opens the camera. The pasted-link field below it stays either way, so a refused camera
     // permission leaves a person with a way to join.
     in-out property <string> pairing-scan-button: "Scan a code";
+    in-out property <string> pairing-photo-button: "Read a photo of a code";
     in-out property <string> pairing-manage: "Manage devices";
     // The tab on the accounts, pairing and settings headers: it goes back to the inbox, so it is
     // labelled for the action. The second one opens pairing, and only shows on accounts.
@@ -773,6 +774,7 @@ export component AppWindow inherits Window {
     callback start-pairing();
     callback claim-pairing();
     callback scan-qr();
+    callback pick-photo();
     callback revoke-device(string);
     callback select-theme(string);
     callback set-mode(int);
@@ -2124,6 +2126,11 @@ export component AppWindow inherits Window {
                             TokenButton {
                                 label: root.pairing-scan-button;
                                 clicked => { root.scan-qr(); }
+                            }
+
+                            TokenButton {
+                                label: root.pairing-photo-button;
+                                clicked => { root.pick-photo(); }
                             }
 
                             FormField {

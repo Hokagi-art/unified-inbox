@@ -17,6 +17,22 @@ pub fn on_scanned(handler: Box<dyn Fn(String) + Send + Sync>) {
     let _ = HANDLER.set(handler);
 }
 
+/// Where a "that picture did not work" message goes. Registered once by the app.
+static PROBLEM: OnceLock<Box<dyn Fn(String) + Send + Sync>> = OnceLock::new();
+
+/// Register what to show when a picture yields no code.
+pub fn on_problem(handler: Box<dyn Fn(String) + Send + Sync>) {
+    let _ = PROBLEM.set(handler);
+}
+
+/// Show a picture problem to the person, in the words Java chose.
+fn deliver_problem(text: String) {
+    match PROBLEM.get() {
+        Some(handler) => handler(text),
+        None => eprintln!("scanner: a picture problem arrived before the app was ready: {text}"),
+    }
+}
+
 /// Hand a scanned string to the registered handler.
 pub fn deliver(text: String) {
     match HANDLER.get() {
@@ -77,6 +93,79 @@ pub fn start() {
     eprintln!("scanner: no camera on this platform");
 }
 
+/// Open the photo picker, so a code already on the device can be read instead of photographed.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub fn pick_photo() {
+    call_activity("pickPhotoForQr", &[]);
+}
+
+/// A desktop build has no photo picker.
+#[cfg(not(target_os = "android"))]
+pub fn pick_photo() {
+    eprintln!("scanner: no photo picker on this platform");
+}
+
+/// Decode a picture at a known path. The emulator leg's route into the same decode the picker uses.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub fn decode_image(path: String) {
+    let vm_ptr = VM.load(std::sync::atomic::Ordering::Relaxed);
+    let activity_ptr = ACTIVITY.load(std::sync::atomic::Ordering::Relaxed);
+    if vm_ptr == 0 || activity_ptr == 0 {
+        eprintln!("scanner: no activity to decode a picture from");
+        return;
+    }
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) }) else {
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let activity = unsafe { jni::objects::JObject::from_raw(activity_ptr as jni::sys::jobject) };
+    let Ok(text) = env.new_string(path) else { return };
+    let called = env.call_method(
+        &activity,
+        "decodePhotoFromPath",
+        "(Ljava/lang/String;)V",
+        &[(&text).into()],
+    );
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    if let Err(error) = called {
+        eprintln!("scanner: could not hand the picture to Java: {error}");
+    }
+}
+
+/// A desktop build has no pictures to decode.
+#[cfg(not(target_os = "android"))]
+pub fn decode_image(_path: String) {
+    eprintln!("scanner: no photo decoding on this platform");
+}
+
+/// Call one no-argument method on the activity, reporting a failure to open it in the log.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+fn call_activity(method: &str, _unused: &[()]) {
+    let vm_ptr = VM.load(std::sync::atomic::Ordering::Relaxed);
+    let activity_ptr = ACTIVITY.load(std::sync::atomic::Ordering::Relaxed);
+    if vm_ptr == 0 || activity_ptr == 0 {
+        eprintln!("scanner: no activity to call {method} on");
+        return;
+    }
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) }) else {
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let activity = unsafe { jni::objects::JObject::from_raw(activity_ptr as jni::sys::jobject) };
+    let called = env.call_method(&activity, method, "()V", &[]);
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    if let Err(error) = called {
+        eprintln!("scanner: could not call {method}: {error}");
+    }
+}
+
 /// Hand a string to the activity the way a camera result arrives, for a device with no camera.
 ///
 /// This is the emulator's route and nothing else: it calls the Java method the camera's result
@@ -127,6 +216,26 @@ pub fn deliver_via_activity(text: String) {
 /// A desktop build has no activity to hand a stub to.
 #[cfg(not(target_os = "android"))]
 pub fn deliver_via_activity(_text: String) {}
+
+/// A picture that produced no code, in words Java chose.
+#[cfg(target_os = "android")]
+#[no_mangle]
+#[allow(unsafe_code)]
+pub extern "system" fn Java_dev_unifiedinbox_app_MainActivity_nativeScanProblem(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    message: jni::objects::JString,
+) {
+    let value: String = env
+        .get_string(&message)
+        .map(|s| s.into())
+        .unwrap_or_else(|_| String::new());
+    if value.is_empty() {
+        return;
+    }
+    eprintln!("scanner: {value}");
+    deliver_problem(value);
+}
 
 /// The one entry point from Java: a decoded string, on its way to the join path.
 #[cfg(target_os = "android")]

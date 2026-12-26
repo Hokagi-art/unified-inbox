@@ -30,6 +30,9 @@ const JOIN_PAIRING_ACTION: &str = "join_pairing";
 /// A scan the emulator cannot perform: the leg passes the string a camera would have decoded.
 #[cfg(all(target_os = "android", debug_assertions))]
 const SCAN_STUB_ACTION: &str = "scan_stub";
+/// Decode a picture the leg pushed to the device.
+#[cfg(all(target_os = "android", debug_assertions))]
+const DECODE_IMAGE_ACTION: &str = "decode_image";
 /// Open the camera scanner, which is what the scan button does.
 ///
 /// It exists because the scanner's own library reaches for a class its published POM never declared,
@@ -120,6 +123,22 @@ pub fn scan_stub() -> Option<String> {
 /// A release build, or a desktop build, never stubs a scan.
 #[cfg(not(all(target_os = "android", debug_assertions)))]
 pub fn scan_stub() -> Option<String> {
+    None
+}
+
+/// The picture the leg asked to decode, when it passed one.
+#[cfg(all(target_os = "android", debug_assertions))]
+static DECODE_IMAGE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The picture path the leg passed, when it passed one.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn decode_image_path() -> Option<String> {
+    DECODE_IMAGE.lock().ok().and_then(|held| held.clone())
+}
+
+/// A release build, or a desktop build, never decodes a picture from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn decode_image_path() -> Option<String> {
     None
 }
 
@@ -214,6 +233,17 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
             if received == OPEN_SCANNER_ACTION {
                 eprintln!("probe: open_scanner requested");
                 OPEN_SCANNER.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == DECODE_IMAGE_ACTION {
+                match extra(&mut env, &intent, "image_path") {
+                    Some(path) => {
+                        eprintln!("probe: decode_image requested path={path}");
+                        if let Ok(mut held) = DECODE_IMAGE.lock() {
+                            *held = Some(path);
+                        }
+                    }
+                    None => eprintln!("probe: decode_image needs an image_path extra"),
+                }
             }
             if received == JOIN_PAIRING_ACTION {
                 match extra(&mut env, &intent, "pairing_link") {
