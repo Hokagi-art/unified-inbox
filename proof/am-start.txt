@@ -1,0 +1,7 @@
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 197
+WaitTime: 201
+Complete

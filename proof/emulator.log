@@ -1,0 +1,106 @@
+step 1: installing the release APK
+Performing Streamed Install
+Success
+step 1b: which image this actually is
+36
+16
+x86_64
+x86_64
+Android/sdk_phone64_x86_64/emu64x:16/BE2A.250530.026.D1/13818094:userdebug/test-keys
+x86_64
+step 2: launching it as a phone would
+Starting: Intent { cmp=dev.unifiedinbox.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.unifiedinbox.app/.MainActivity
+TotalTime: 197
+WaitTime: 201
+Complete
+step 3: is the process still there 15 seconds later
+pid: 2353
+screenshot bytes: 46116
+step 3b: the boot log the person can open
+1798264593 boot: android_main entered
+1798264593 render: adapter created, building the Skia renderer
+1798264593 render: Skia renderer constructed
+1798264593 boot: the Slint Android backend is up
+1798264593 boot: data directory /data/user/0/dev.unifiedinbox.app/files
+1798264593 boot: opening the store and the vault
+1798264593 boot: the store and the vault are open
+1798264593 boot: creating the window
+1798264593 boot: the window exists, filling it
+1798264593 app: window filled, handlers registered, entering the event loop
+1798264593 render: the event loop is starting
+1798264593 render: InitWindow
+1798264593 render: native window 320x640
+1798264593 render: creating the surface and the GPU context
+1798264593 render: surface and GPU context ready
+1798264593 render: drawing the first frame at 320x640
+1798264594 render: the first frame was drawn
+boot log lines: 17
+step 3c: the copy in the public Downloads folder, which a file manager can open
+total 8
+-rwxrwx--- 1 u0_a148 media_rw 851 2026-12-26 05:56 zajel-boot-log.txt
+1798264593 boot: android_main entered
+1798264593 render: adapter created, building the Skia renderer
+1798264593 render: Skia renderer constructed
+1798264593 boot: the Slint Android backend is up
+1798264593 boot: data directory /data/user/0/dev.unifiedinbox.app/files
+1798264593 boot: opening the store and the vault
+1798264593 boot: the store and the vault are open
+1798264593 boot: creating the window
+1798264593 boot: the window exists, filling it
+1798264593 app: window filled, handlers registered, entering the event loop
+1798264593 render: the event loop is starting
+1798264593 render: InitWindow
+1798264593 render: native window 320x640
+1798264593 render: creating the surface and the GPU context
+1798264593 render: surface and GPU context ready
+1798264593 render: drawing the first frame at 320x640
+1798264594 render: the first frame was drawn
+downloads log lines: 17
+Row: 0 _display_name=zajel-boot-log.txt, relative_path=Download/, _size=851
+downloads copy identical to the external-files copy: yes
+step 4: what the device said
+12-26 05:56:33.804  2353  2366 I RustStdoutStderr: device: 320x640 px, density 1.00, 320x640 dp, app language ar
+12-26 05:56:33.804  2353  2366 I RustStdoutStderr: app: window filled, handlers registered, entering the event loop
+12-26 05:56:33.808  2353  2366 I RustStdoutStderr: render: the event loop is starting
+12-26 05:56:33.835  2353  2366 I RustStdoutStderr: render: InitWindow
+12-26 05:56:33.848  2353  2366 I RustStdoutStderr: render: native window 320x640
+12-26 05:56:33.864  2353  2366 I RustStdoutStderr: render: creating the surface and the GPU context
+12-26 05:56:33.914  2353  2366 I RustStdoutStderr: render: surface and GPU context ready
+12-26 05:56:33.918  2353  2366 I RustStdoutStderr: render: drawing the first frame at 320x640
+12-26 05:56:33.963  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name resolveLevel_and_idx
+12-26 05:56:33.963  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name p01
+12-26 05:56:33.963  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name p23
+12-26 05:56:33.963  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name fanPointAttrib
+12-26 05:56:33.963  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name curveType
+12-26 05:56:34.078  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 05:56:34.078  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 05:56:34.132  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 05:56:34.132  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 05:56:34.174  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 05:56:34.174  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 05:56:34.174  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 05:56:34.217  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name unitCoord
+12-26 05:56:34.217  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name fillBounds
+12-26 05:56:34.217  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 05:56:34.217  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name locations
+12-26 05:56:34.256  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 05:56:34.256  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 05:56:34.256  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inTextureCoords
+12-26 05:56:34.294  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 05:56:34.294  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 05:56:34.294  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 05:56:34.321  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 05:56:34.321  2353  2366 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 05:56:34.387  2353  2366 I RustStdoutStderr: render: the first frame was drawn
+12-26 05:56:34.393  2353  2366 I RustStdoutStderr: safe-area: top=24 bottom=48 left=0 right=0
+12-26 05:56:35.804  2353  2366 I RustStdoutStderr: window: 320x640 dp (320x640 px, scale 1.00)
+12-26 05:56:49.064  2408  2408 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 05:56:49.066  2408  2408 I AndroidRuntime: Using default boot image
+12-26 05:56:49.066  2408  2408 I AndroidRuntime: Leaving lock profiling enabled
+12-26 05:56:49.131  2408  2408 D AndroidRuntime: Calling main entry com.android.commands.content.Content
+12-26 05:56:49.142  2408  2408 D AndroidRuntime: Shutting down VM
+checks: installed=yes started=yes alive_after_15s=yes no_fatal_or_load_error=yes drew_something=yes boot_log_written=yes downloads_copy_written=yes downloads_copy_same=yes
+verdict: proven (release build starts and draws) - the release APK installed, launched as dev.unifiedinbox.app/.MainActivity, was still alive 15 seconds later with no fatal exception and no library load failure, and the screen it captured is a drawn screen rather than a blank one. The boot log was written to the app's external files directory (17 lines) and a copy was read back from the public Downloads folder at /storage/emulated/0/Download/zajel-boot-log.txt (17 lines, identical=yes). It does not prove the pairing screen specifically, and it says nothing about the camera.

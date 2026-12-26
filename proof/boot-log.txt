@@ -1,0 +1,17 @@
+1798264593 boot: android_main entered
+1798264593 render: adapter created, building the Skia renderer
+1798264593 render: Skia renderer constructed
+1798264593 boot: the Slint Android backend is up
+1798264593 boot: data directory /data/user/0/dev.unifiedinbox.app/files
+1798264593 boot: opening the store and the vault
+1798264593 boot: the store and the vault are open
+1798264593 boot: creating the window
+1798264593 boot: the window exists, filling it
+1798264593 app: window filled, handlers registered, entering the event loop
+1798264593 render: the event loop is starting
+1798264593 render: InitWindow
+1798264593 render: native window 320x640
+1798264593 render: creating the surface and the GPU context
+1798264593 render: surface and GPU context ready
+1798264593 render: drawing the first frame at 320x640
+1798264594 render: the first frame was drawn

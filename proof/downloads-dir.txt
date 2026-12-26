@@ -1,0 +1,2 @@
+total 8
+-rwxrwx--- 1 u0_a148 media_rw 851 2026-12-26 05:56 zajel-boot-log.txt
