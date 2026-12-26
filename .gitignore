@@ -46,3 +46,4 @@ agent.env
 target/
 android/target/
 relay/src/qr_module.wasm
+relay/wrangler.deploy.toml
