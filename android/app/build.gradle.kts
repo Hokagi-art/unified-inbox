@@ -97,4 +97,9 @@ dependencies {
     // permission asked at the moment of scanning. Chosen over ML Kit plus a custom preview because
     // this is one dependency and no preview code of our own.
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // The scanner's capture code calls androidx.core's ContextCompat and ActivityCompat, and its
+    // published POM declares only zxing core: no androidx at all. Without this the app starts, draws,
+    // and dies with NoClassDefFoundError the moment the scan button opens the camera. Declared here
+    // rather than relying on the scanner to pull it in, because it never will.
+    implementation("androidx.core:core:1.13.1")
 }
