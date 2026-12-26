@@ -35,8 +35,13 @@ does not pretend otherwise:
 - WhatsApp Cloud API, Messenger, Instagram, and TikTok deliver message content to the relay
   in plaintext inside TLS, because that is how their webhooks work. Meta and TikTok can read
   every message before the relay ever sees it.
-- The relay encrypts message bodies before writing them to storage, but it holds the account
-  key in memory while doing that. Whoever controls the relay can read the messages.
+- The relay encrypts message bodies before writing them to storage. While an account is still in
+  the older symmetric format it holds the message key and can open what it stores. Once every
+  active device has published a public key the account flips to the sealed format, and from then on
+  the relay seals each body to the account's public key and cannot open it. Either way the relay
+  holds the plaintext in memory while it processes the provider's webhook, so the gain is at rest:
+  a database dump, a backup, or an operator reading the store. Message bodies are still not end to
+  end encrypted between people, because the sender is the provider.
 - Telegram user accounts over TDLib are the exception in spirit: TDLib talks to Telegram
   directly from the device, and the relay never receives those messages unless you route
   them there.

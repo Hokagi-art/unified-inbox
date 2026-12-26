@@ -12,7 +12,7 @@ import { parseEnvelope } from '../envelope.js';
 import { errorResponse, jsonResponse } from '../http.js';
 import { LIMITS, enforce } from '../ratelimit.js';
 import { activeAccountKey, sealKeyForDevice, storeDerivedAccountKey } from '../keys.js';
-import { devicesWithoutPublicKey, recordDevicePublicKey } from '../sealing.js';
+import { DeviceKeyConflictError, devicesWithoutPublicKey, recordDevicePublicKey } from '../sealing.js';
 import { authenticate, bearerToken, isAuthorized } from '../auth.js';
 import { findDevice, listDevices, revokeDevice } from '../store.js';
 
@@ -170,13 +170,23 @@ export async function publishPublicKeyRoute(
     return errorResponse(400, 'bad_public_key', `a public key is 32 bytes, got ${key.length}`);
   }
 
-  const format = await recordDevicePublicKey(
-    env.DB,
-    accountId,
-    auth.device.id,
-    text,
-    new Date().toISOString(),
-  );
+  let format;
+  try {
+    format = await recordDevicePublicKey(
+      env.DB,
+      accountId,
+      auth.device.id,
+      text,
+      new Date().toISOString(),
+    );
+  } catch (error) {
+    // A refusal is a fact about this device, not a server fault: it does not hold the account key,
+    // and the sentence in the error says what to do about it.
+    if (error instanceof DeviceKeyConflictError) {
+      return errorResponse(409, error.code, error.message);
+    }
+    throw error;
+  }
   return jsonResponse({
     seal_format: format,
     devices_missing_public_key: await devicesWithoutPublicKey(env.DB, accountId),

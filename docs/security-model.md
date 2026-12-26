@@ -6,21 +6,31 @@ they will be later.
 
 ## Who can read your messages
 
-Today the relay holds the master key, so the relay can read your messages. That is
-a deliberate stage of the build, not an oversight: the relay is where a new
-device proves it should receive the key, and it cannot do that job while knowing
-nothing.
+It depends on where the account is in one cutover, and the cutover is in the code today.
+
+**While an account is `symmetric-v1`**, the relay holds the message key, so it can open what it
+stores. Every account starts here: a new account has no device that has published a public key yet,
+and the relay cannot seal to a key nobody has given it.
+
+**Once every active device has published a public key**, the account flips to `sealed-v1` and the
+relay seals each message body to the account's public key before it stores it. The private half of
+that pair is drawn on a device and never leaves it, so from the flip onwards the relay stores
+ciphertext it cannot open. Someone who operates the relay, or who takes the database, gets
+metadata and ciphertext for those messages.
+
+The flip is one way in normal use and happens on the publish that leaves no active device without a
+key (`relay/src/sealing.ts`). What is already stored from the symmetric period stays readable in the
+relay until it expires, which is the 72 hour retention window.
 
 What that means in practice:
 
-- Someone who operates the relay, or who breaks into it and takes the database,
-  can read message contents.
-- Recovery protects you against losing your phone, and against a stolen copy of
-  the relay database. It does not protect you against a relay operator who decides
-  to read your mail.
-- The honest version of the promise is: your messages are protected in transit,
-  protected at rest on the device, and not yet protected from the service that
-  moves them.
+- For a sealed account, message bodies are protected from the relay and from a stolen copy of its
+database.
+- For an account still in the symmetric format, they are not: the relay can read what it stores.
+- The device that holds the account pair can read the sealed messages; a device without it cannot,
+  and pairing is how a device gets it.
+- The honest version of the promise is: protected in transit, protected at rest on the device, and
+  protected from the service that moves them once the account is sealed. Metadata is not covered.
 
 ## What recovery does today, and what it will do
 
@@ -46,18 +56,26 @@ someone has it, they have the conversations that were already on it.
 
 ## What the relay can and cannot do
 
-- It can read message contents today.
+- It can read message bodies of an account that is still in the symmetric format.
+- It cannot read message bodies of a sealed account: those are sealed to a public key whose private
+  half it never sees.
+- It cannot mint a pairing ticket for a sealed account at all. The device that holds the account pair
+  draws the pairing secret, wraps the pair into a blob, and the relay stores and hands on that blob
+  without being able to open it (`relay/src/routes/pairing.ts`).
 - It cannot read your recovery phrase: it never sees it, only a blob that is
   useless without it.
 - It cannot swap one account's recovery blob for another's: the blob is bound to
   the account id.
-- It cannot mint a device token for your account from an account id alone: a new
-  device has to prove it holds the master key.
 
 ## What is not protected yet
 
-- Message bodies are not end-to-end encrypted between people. That is the next
-  big piece of work, and it changes the answer to the first section above.
+- Message bodies are not end-to-end encrypted between people: the sender is the provider, and the
+  relay seals what the provider hands it. Sealing protects stored messages from the relay; it is not
+  a conversation between two people's devices. That is the next big piece of work.
+- An account is only sealed once every active device has published a key, so an account with a
+  device that never publishes stays readable to the relay.
+- One pair per account, shared by every device: a device that loses it (a reinstall before the
+  phrase work lands) cannot open what was sealed to it, and nothing recovers it today.
 - The local database is protected by the device's own storage encryption, not by
   an app-level passphrase.
 - Metadata (who talks to whom, when, and how often) is visible to the relay.
