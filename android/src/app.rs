@@ -1168,12 +1168,48 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
 
             if let Some(account_id) = existing {
                 let mut credentials = credentials;
+                let channel_for_webhook = credentials.channel.clone();
                 credentials.display_name = display_name;
-                let result = relay::attach_credentials(shared.clone(), account_id, credentials);
+                let result =
+                    relay::attach_credentials(shared.clone(), account_id.clone(), credentials);
                 match result {
                     Ok(()) => {
                         refresh(&ui, &shared);
-                        finish(&ui, "Credentials saved on this device.");
+                        if channel_for_webhook == "telegram" {
+                            // A bot's updates do not say which bot they arrived at, so Telegram has
+                            // to be told to deliver them to this account's own URL. The token this
+                            // device just saved does that once; the relay keeps none of it.
+                            finish(
+                                &ui,
+                                phrase(
+                                    "التوكن اتحفظ. بنسجّل الويب هوك مع تيليجرام...",
+                                    "Token saved. Registering the webhook with Telegram...",
+                                ),
+                            );
+                            let weak = weak.clone();
+                            let shared = shared.clone();
+                            let account_for_hook = account_id.clone();
+                            runtime::spawn(async move {
+                                let outcome =
+                                    relay::register_telegram_webhook(shared.clone(), account_for_hook)
+                                        .await;
+                                let _ = slint::invoke_from_event_loop(move || {
+                                    let Some(ui) = weak.upgrade() else { return };
+                                    match outcome {
+                                        Ok(url) => finish(
+                                            &ui,
+                                            phrase(
+                                                &format!("تمام. تيليجرام هيبعت رسايل البوت على {url}"),
+                                                &format!("Done. Telegram will deliver this bot's messages to {url}"),
+                                            ),
+                                        ),
+                                        Err(error) => finish(&ui, short_error(&error)),
+                                    }
+                                });
+                            });
+                        } else {
+                            finish(&ui, "Credentials saved on this device.");
+                        }
                     }
                     Err(error) => finish(&ui, short_error(&error)),
                 }

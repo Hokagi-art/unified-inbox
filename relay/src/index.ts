@@ -39,6 +39,7 @@ import { acknowledgeRoute, pullMessagesRoute, pushOutboundRoute } from './routes
 import { claimPairingRoute, createPairingRoute } from './routes/pairing.js';
 import { pollTelegramRoute } from './routes/poll.js';
 import { webhookRoute } from './routes/webhooks.js';
+import { registerWebhookRoute } from './routes/webhook_register.js';
 import { cleanup } from './ttl.js';
 
 /** Route one request. */
@@ -69,7 +70,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     // Before the signature check: an unauthenticated flood must not reach the HMAC work.
     const limited = await enforce(env, 'webhooks', clientIp(request), LIMITS.webhooks);
     if (limited) return limited;
-    return webhookRoute(request, env, channel);
+    // `/v1/webhooks/<channel>/<account id>`: the form a bot's webhook is registered with, because
+    // a bot's updates do not say which bot they arrived at.
+    return webhookRoute(request, env, channel, parts[3]);
   }
 
   if (parts[1] === 'pairing' && parts[2] === 'claim') {
@@ -154,6 +157,11 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     const limited = await enforce(env, 'keys-ip', clientIp(request), LIMITS.keysIp);
     if (limited) return limited;
     return keysRoute(request, env, accountId);
+  }
+
+  if (resource === 'webhook') {
+    if (request.method !== 'POST') return errorResponse(405, 'method_not_allowed');
+    return registerWebhookRoute(request, env, accountId);
   }
 
   if (resource === 'devices') {

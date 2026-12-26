@@ -428,6 +428,48 @@ pub fn describe_link(payload: &str) -> String {
     }
 }
 
+/// Ask the relay to register this account's Telegram webhook, using the bot token this device holds.
+///
+/// The token goes to the relay once, over TLS, and the relay does not keep it: it calls Telegram
+/// with its own delivery secret and forgets the token. Without this a bot's messages never reach
+/// the relay, because a bot's updates do not say which bot they arrived at.
+pub async fn register_telegram_webhook(
+    shared: Arc<Mutex<AppState>>,
+    account_id: String,
+) -> Result<String, AppError> {
+    let (client, account, token) = {
+        let state = lock(&shared)?;
+        let session = state
+            .sessions
+            .get(&account_id)
+            .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+        (
+            client_for(&session.record)?,
+            session.account.account_id.clone(),
+            session.record.credentials.access_token.clone(),
+        )
+    };
+    if token.trim().is_empty() {
+        return Err(AppError::Other(
+            "the bot token was not saved on this device".to_owned(),
+        ));
+    }
+    crate::bootlog::note(&format!(
+        "webhook: registering for account {}",
+        account.as_str()
+    ));
+    match client.register_webhook(&account, &token).await {
+        Ok(url) => {
+            crate::bootlog::note(&format!("webhook: registered at {url}"));
+            Ok(url)
+        }
+        Err(error) => {
+            crate::bootlog::note(&format!("webhook: refused: {error}"));
+            Err(AppError::Core(error))
+        }
+    }
+}
+
 pub async fn claim_pairing(
     shared: Arc<Mutex<AppState>>,
     payload: String,
