@@ -39,8 +39,11 @@ jobs:
           set -euo pipefail
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" > /dev/null
-          ls "$ANDROID_HOME/ndk"
+          # Not silenced: the first run hid an sdkmanager failure behind > /dev/null and then died
+          # two steps later saying the NDK was not there, which read like a different problem.
+          echo "ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          echo "ndk directory:"; ls "$ANDROID_HOME/ndk" || true
       - name: Install Rust targets and cargo-ndk
         run: |
           rustup target add aarch64-linux-android wasm32-unknown-unknown
@@ -48,6 +51,7 @@ jobs:
       - name: Build the release arm64 APK
         env:
           ANDROID_JAR: ${{ env.ANDROID_HOME }}/platforms/android-36/android.jar
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
         run: |
           set -euo pipefail
           {
