@@ -47,6 +47,10 @@ pub fn run(data_dir: std::path::PathBuf) -> Result<(), Box<dyn std::error::Error
 #[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
+    // First line of the native side, before anything can fail: if this is missing from a phone's
+    // log, the library never loaded or android_main was never called, and nothing further down can
+    // be the cause.
+    eprintln!("boot: android_main entered");
     let data_dir = android_app
         .internal_data_path()
         .map(|path| path.to_path_buf())
