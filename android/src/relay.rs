@@ -402,6 +402,21 @@ fn new_uuid() -> String {
 ///
 /// The account key arrives sealed under the pairing secret, so it is unwrapped here and stored
 /// again under this device's own relay token.
+/// Describe a pairing payload for the boot log, without the secret it carries.
+///
+/// A log is a file a person sends to someone else, so it may say what shape the payload had and
+/// which account it names, and never the secret itself.
+pub fn describe_link(payload: &str) -> String {
+    match parse_qr_payload(payload) {
+        Ok(parsed) => format!(
+            "a ticket for account {} on {}",
+            parsed.account_id.as_str(),
+            parsed.relay_url
+        ),
+        Err(error) => format!("not a ticket: {error}"),
+    }
+}
+
 pub async fn claim_pairing(
     shared: Arc<Mutex<AppState>>,
     payload: String,

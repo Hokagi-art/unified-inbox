@@ -1816,12 +1816,56 @@ fn probe_join_pairing(ui: slint::Weak<AppWindow>, shared: Arc<Mutex<AppState>>, 
 /// Join an account from a pairing link, whether it was pasted or scanned.
 ///
 /// One path: a scanned string and a pasted one are the same string, and they end in the same call.
+/// Put a sentence on the status line from whatever thread the work ran on.
+///
+/// The join runs on a runtime thread; the window belongs to the event loop thread, so a message
+/// from here has to be handed over rather than set directly.
+fn say(ui: &slint::Weak<AppWindow>, words: String) {
+    let weak = ui.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(ui) = weak.upgrade() {
+            finish(&ui, words);
+        }
+    });
+}
+
+/// What to tell the person when a join is refused, in words that say what to do next.
+///
+/// A refusal that leaves the screen unchanged is indistinguishable from a button that does
+/// nothing, which is exactly how a stale ticket looked on the phone.
+fn join_words(error: &AppError) -> String {
+    use unified_core::Error as CoreError;
+    match error {
+        AppError::Core(CoreError::InvalidPayload(_)) => {
+            "That is not a Zajel pairing code. Show the QR on the other device and scan it again."
+                .to_owned()
+        }
+        AppError::Core(CoreError::Transport(message))
+            if message.contains("404") || message.contains("410") || message.contains("409") =>
+        {
+            "That pairing code is unknown, used or expired. Show a fresh code on the other device and scan it again."
+                .to_owned()
+        }
+        AppError::Core(CoreError::Transport(_)) => {
+            "The relay could not be reached. Check the connection and try again.".to_owned()
+        }
+        other => format!("Could not join: {other}"),
+    }
+}
+
 fn join_from_link(
     ui: slint::Weak<AppWindow>,
     shared: Arc<Mutex<AppState>>,
     link: String,
     source: &'static str,
 ) {
+    // First, in the boot log: the shape of what arrived. The secret never goes in a log, so this
+    // says the length and whether it parsed as a ticket, and nothing more.
+    crate::bootlog::note(&format!(
+        "join ({source}): payload {} characters, {}",
+        link.len(),
+        relay::describe_link(&link)
+    ));
     runtime::spawn(async move {
         // Which accounts exist before the join, so the one it adds can be told apart from the
         // sample accounts the app seeds on a first run.
@@ -1831,9 +1875,17 @@ fn join_from_link(
         };
 
         match relay::claim_pairing(shared.clone(), link, device_label()).await {
-            Ok(message) => eprintln!("{source}: {message}"),
+            Ok(message) => {
+                crate::bootlog::note(&format!("join: the relay accepted the ticket: {message}"));
+                say(&ui, "Linked. Pulling what the other device stored.".to_owned());
+            }
             Err(error) => {
-                eprintln!("{source}: could not join: {error}");
+                // The error carries the relay's own words, status and body included, so the log
+                // says why instead of stopping at the read.
+                crate::bootlog::note(&format!("join: refused: {error}"));
+                let words = join_words(&error);
+                crate::bootlog::note(&format!("join: staying on screen, saying: {words}"));
+                say(&ui, words);
                 return;
             }
         }
@@ -1843,15 +1895,18 @@ fn join_from_link(
             match relay::sync_all(shared.clone()).await {
                 Ok(report) => {
                     for failure in &report.failures {
-                        eprintln!("{source}: sync failure: {failure}");
+                        crate::bootlog::note(&format!("join: sync failure: {failure}"));
                     }
                     applied += report.applied;
-                    eprintln!("{source}: sync {attempt} applied {}", report.applied);
+                    crate::bootlog::note(&format!(
+                        "join: sync {attempt} applied {}",
+                        report.applied
+                    ));
                     if applied > 0 {
                         break;
                     }
                 }
-                Err(error) => eprintln!("{source}: sync failed: {error}"),
+                Err(error) => crate::bootlog::note(&format!("join: sync failed: {error}")),
             }
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         }
@@ -1878,14 +1933,14 @@ fn join_from_link(
                         .next()
                 });
             if let Some((id, text)) = chosen {
-                eprintln!(
-                    "{source}: showing thread {} text={}",
+                crate::bootlog::note(&format!(
+                    "join: showing thread {} text={}",
                     id.as_str(),
                     text.unwrap_or_else(|| "<none>".to_owned())
-                );
+                ));
                 state.selected = Some(id);
             } else {
-                eprintln!("{source}: showing no thread: this device has none");
+                crate::bootlog::note("join: showing no thread: this device has none");
             }
         }
 
@@ -1894,7 +1949,18 @@ fn join_from_link(
             refresh(&ui, &shared);
             refresh_messages(&ui, &shared);
             ui.set_screen(1);
-            eprintln!("{source}: applied {applied} events in total");
+            crate::bootlog::note(&format!(
+                "join: showing screen {} after applying {applied} events",
+                ui.get_screen()
+            ));
+            finish(
+                &ui,
+                if applied > 0 {
+                    format!("Linked. Pulled {applied} items from the other device.")
+                } else {
+                    "Linked. Nothing new to pull yet.".to_owned()
+                },
+            );
         });
     });
 }
