@@ -134,3 +134,53 @@ test('the route answers only to POST', async () => {
   });
   assert.equal(response.status, 405);
 });
+
+test('a sealed account refuses a key that would strand the device holding the current one', async () => {
+  const env = makeEnv();
+  const first = await bootstrapAccount(env);
+
+  // A second device joins while the account is still symmetric, so the relay can draw the ticket.
+  const ticket = await callJson(env, `/v1/accounts/${first.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(first.device_token) },
+    body: '{}',
+  });
+  assert.equal(ticket.status, 200);
+  const claim = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairing_id: ticket.body.pairing_id,
+      pairing_secret: ticket.body.pairing_secret,
+      device: { label: 'Second', platform: 'android' },
+    }),
+  });
+  assert.equal(claim.status, 200);
+  const second = { account: first.account, device_token: claim.body.device_token };
+
+  // Both publish the same key, which is the honest two-device shape: one pair, carried to the second
+  // device in the ticket. The second publish is what flips the account.
+  assert.equal((await publish(env, first, key(1))).body.seal_format, 'symmetric-v1');
+  assert.equal((await publish(env, second, key(1))).body.seal_format, 'sealed-v1');
+
+  // Now the second device publishes a different key. Recording it would move the account onto a key
+  // the first device does not hold, and the first device would stop being able to read what arrives
+  // next without anything saying so.
+  const refused = await publish(env, second, key(2));
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error, 'device_key_conflict');
+  assert.match(String(refused.body.message), /pair it again/i);
+
+  const keys = await rows(
+    env,
+    'SELECT public_key FROM account_keys WHERE account_id = ?1',
+    first.account.id,
+  );
+  assert.equal(keys[0].public_key, key(1), 'the account key did not move');
+  const secondRow = await rows(
+    env,
+    "SELECT public_key FROM devices WHERE account_id = ?1 AND label = 'Second'",
+    first.account.id,
+  );
+  assert.equal(secondRow[0].public_key, key(1), 'the refused key was not written onto the device');
+});
