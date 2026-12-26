@@ -338,6 +338,17 @@ pub async fn start_pairing(
     shared: Arc<Mutex<AppState>>,
     account_id: String,
 ) -> Result<(String, String), AppError> {
+    crate::bootlog::note(&format!(
+        "pairing: minting a ticket for account {account_id} at {}/v1/accounts/{account_id}/pairing",
+        {
+            let state = lock(&shared)?;
+            state
+                .sessions
+                .get(&account_id)
+                .map(|session| session.record.relay_url.clone())
+                .unwrap_or_else(|| "<no session>".to_owned())
+        }
+    ));
     let (client, account, pair, account_key, key_version) = {
         let state = lock(&shared)?;
         let session = state

@@ -88,6 +88,40 @@ static OPEN_PAIRING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 #[cfg(all(target_os = "android", debug_assertions))]
 static JOIN_LINK: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+/// Whether the leg asked for the pairing screen without minting anything, so the screen's own
+/// button can be tapped the way a person taps it.
+#[cfg(all(target_os = "android", debug_assertions))]
+static OPEN_PAIRING_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the leg asked for the pairing screen alone.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn open_pairing_screen_requested() -> bool {
+    OPEN_PAIRING_SCREEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A release build, or a desktop build, never opens the pairing screen from an intent.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn open_pairing_screen_requested() -> bool {
+    false
+}
+
+/// Whether the leg asked for the interface in Arabic, so a screenshot can show the Arabic
+/// sentences on a machine whose own locale is English.
+#[cfg(all(target_os = "android", debug_assertions))]
+static FORCE_RTL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the interface should be Arabic whatever the store says.
+#[cfg(all(target_os = "android", debug_assertions))]
+pub fn force_rtl() -> bool {
+    FORCE_RTL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A release build, or a desktop build, never forces the language.
+#[cfg(not(all(target_os = "android", debug_assertions)))]
+pub fn force_rtl() -> bool {
+    false
+}
+
 /// Whether this device should mint a ticket and show the pairing screen.
 #[cfg(all(target_os = "android", debug_assertions))]
 pub fn open_pairing_requested() -> bool {
@@ -271,6 +305,14 @@ pub fn note_intent(app: &slint::android::AndroidApp) {
             if received == OPEN_SCANNER_ACTION {
                 eprintln!("probe: open_scanner requested");
                 OPEN_SCANNER.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if received == "open_pairing_screen" {
+                eprintln!("probe: open_pairing_screen requested");
+                OPEN_PAIRING_SCREEN.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if extra(&mut env, &intent, "force_rtl").as_deref() == Some("1") {
+                eprintln!("probe: force_rtl requested");
+                FORCE_RTL.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             if received == OPEN_PHOTO_ACTION {
                 eprintln!("probe: open_photo_picker requested");

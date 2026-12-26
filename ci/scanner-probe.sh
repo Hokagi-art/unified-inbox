@@ -173,6 +173,44 @@ grep -q 'render: the event loop returned' proof/boot-log-destroy.txt && loop_ret
 echo "destroy checks: setting=$(adb shell settings get global always_finish_activities | tr -d '\r') destroyed=$destroyed_now loop_stayed_up=$survived drew_again=$drew_again same_process=$same_pid loop_ended=$loop_returned" | tee proof/destroy-checks.txt
 adb shell settings put global always_finish_activities 0 2>&1 | tee -a proof/destroy-setting.txt || true
 
+echo "step 3f: the pairing screen in Arabic, and its own show-code button"
+# The status strip was English, clipped at the edge, and the two buttons under the Arabic heading
+# were English too. This step asks for the Arabic interface on an English emulator (force_rtl is a
+# debug-only extra), taps the screen's own show-code button the way a person taps it, and records
+# what the strip says afterwards.
+adb shell settings put global always_finish_activities 0 >/dev/null 2>&1 || true
+adb shell am force-stop "$PACKAGE" || true
+sleep 1
+adb shell rm -f /sdcard/Download/zajel-boot-log.txt 2>&1 | tee proof/pairing-ar.txt || true
+adb shell am start -W -S -n "$ACTIVITY" --es test_action open_pairing_screen --es force_rtl 1 2>&1 | tee -a proof/pairing-ar.txt
+sleep 7
+adb exec-out screencap -p > proof/screen-pairing-ar.png || true
+adb shell uiautomator dump /sdcard/ui-pairing.xml >/dev/null 2>&1 || true
+adb shell cat /sdcard/ui-pairing.xml > proof/ui-pairing.xml 2>/dev/null || true
+python3 - <<'PY2' > proof/pairing-tap.txt 2>&1 || true
+import re
+xml = open('proof/ui-pairing.xml', encoding='utf-8', errors='replace').read()
+for label in ('امسح كود', 'اقرا كود من صورة', 'اعرض كود الاقتران'):
+    found = 'yes' if label in xml else 'no'
+    print(f'label present: {label} -> {found}')
+match = re.search(r'text="اعرض كود الاقتران"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+if match:
+    x1, y1, x2, y2 = map(int, match.groups())
+    print(f'tap: {(x1 + x2) // 2} {(y1 + y2) // 2}')
+else:
+    print('tap: none')
+PY2
+tap=$(grep '^tap: ' proof/pairing-tap.txt | awk '{print $2, $3}')
+if [ -n "${tap:-}" ] && [ "$tap" != "none" ]; then
+  adb shell input tap $tap || true
+  sleep 8
+else
+  echo "no show-code button in the dump, nothing to tap" | tee -a proof/pairing-tap.txt
+fi
+adb exec-out screencap -p > proof/screen-pairing-after-tap.png || true
+adb shell cat /sdcard/Download/zajel-boot-log.txt > proof/boot-log-pairing.txt 2>/dev/null || true
+grep -E 'probe:|pairing|join' proof/boot-log-pairing.txt | tail -20 | tee proof/pairing-lines.txt || true
+
 echo "step 3b: what the capture screen looks like"
 # The emulator runs a fake back camera, so the preview draws. The screenshot is the only honest way
 # to see which way round it is; the orientation line says what the system thinks as well.
@@ -209,3 +247,5 @@ picker_verdict=$(grep 'picker checks:' proof/picker-checks.txt || echo 'picker c
 echo "photo picker: $picker_verdict" | tee -a proof/verdict.txt
 destroy_verdict=$(grep 'destroy checks:' proof/destroy-checks.txt || echo 'destroy checks: <not run>')
 echo "activity destroy: $destroy_verdict" | tee -a proof/verdict.txt
+pairing_verdict=$(grep -E 'label present|tap:' proof/pairing-tap.txt | tr '\n' ' ')
+echo "pairing screen: $pairing_verdict" | tee -a proof/verdict.txt

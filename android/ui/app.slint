@@ -926,21 +926,26 @@ export component AppWindow inherits Window {
         }
 
         // ---------- Status strip ----------
+        //
+        // The sentence is the point of the strip, so it wraps onto as many lines as it needs
+        // instead of being cut at the edge of the screen.
         if root.status-text != "" :
             HorizontalLayout {
                 Rectangle {
                     min-height: 34px;
                     background: Theme.primary_container;
-                    Text {
-                        text: root.status-text;
-                        color: Theme.on_primary_container;
-                        font-size: Theme.font-label;
-                        vertical-alignment: center;
-                        horizontal-alignment: left;
-                        overflow: elide;
-                        x: Theme.space-md;
-                        width: parent.width - 2 * Theme.space-md;
-                        height: parent.height;
+                    VerticalLayout {
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        padding-top: Theme.space-xs;
+                        padding-bottom: Theme.space-xs;
+                        Text {
+                            text: root.status-text;
+                            color: Theme.on_primary_container;
+                            font-size: Theme.font-label;
+                            wrap: word-wrap;
+                            horizontal-alignment: root.rtl ? right : left;
+                        }
                     }
                 }
             }

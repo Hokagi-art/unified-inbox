@@ -130,6 +130,13 @@ fn short_error(error: &impl std::fmt::Display) -> String {
             "This account is sealed to a key this device does not have. Make a new QR on the device that holds the account key.",
         );
     }
+    // A refusal the relay answered is not a network problem, and saying so sends the person to
+    // check a connection that works.
+    let refused = text.contains("provider returned 401")
+        || text.contains("provider returned 403")
+        || text.contains("authentication failed");
+    let unknown_account = text.contains("provider returned 404");
+    let slow_down = text.contains("provider returned 429") || text.contains("rate limited");
     let unreachable = text.contains("transport error")
         || text.contains("Cannot reach the relay")
         || text.contains("error sending request")
@@ -138,10 +145,30 @@ fn short_error(error: &impl std::fmt::Display) -> String {
     // device has no provider token for it, so sending cannot work until one is added.
     let no_token = text.contains("no provider token");
     match (
-        unreachable,
+        refused || unknown_account || slow_down,
         no_token,
         APP_RTL.load(std::sync::atomic::Ordering::Relaxed),
     ) {
+        (true, _, true) if unknown_account => {
+            "السيرفر مش عارف الحساب ده. اربط الحساب تاني من الجهاز اللي معاه مفتاح الحساب."
+                .to_owned()
+        }
+        (true, _, false) if unknown_account => {
+            "The relay does not know this account. Link it again from the device that holds the account key.".to_owned()
+        }
+        (true, _, true) if slow_down => {
+            "السيرفر طلب نستنى شوية. جرب تاني بعد دقيقة.".to_owned()
+        }
+        (true, _, false) if slow_down => {
+            "The relay asked to slow down. Try again in a minute.".to_owned()
+        }
+        (true, _, true) => {
+            "السيرفر رفض الجهاز ده. اربط الحساب تاني من الجهاز اللي معاه مفتاح الحساب."
+                .to_owned()
+        }
+        (true, _, false) => {
+            "The relay refused this device. Link the account again from the device that holds the account key.".to_owned()
+        }
         (_, true, true) => "الحساب ده مش عليه توكن، ضيفه من شاشة الحسابات.".to_owned(),
         (_, true, false) => {
             "This account has no provider token. Add one on the accounts screen.".to_owned()
@@ -181,7 +208,15 @@ fn chosen_account(state: &AppState) -> Option<String> {
             return Some(session.record.account_id.clone());
         }
     }
-    let mut ids: Vec<String> = state.sessions.keys().cloned().collect();
+    // A sample account points at a relay that does not exist, so a screen that asks the relay for
+    // something must never be handed one: the request fails with a DNS error and the person is told
+    // the server is unreachable when the truth is that nothing is linked yet.
+    let mut ids: Vec<String> = state
+        .sessions
+        .values()
+        .filter(|session| !relay::is_sample(&session.record))
+        .map(|session| session.record.account_id.clone())
+        .collect();
     ids.sort();
     ids.into_iter().next()
 }
@@ -301,6 +336,9 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     ui.set_pairing_join_label(pairing.7.into());
     ui.set_pairing_join_button(pairing.8.into());
     ui.set_pairing_manage(pairing.9.into());
+    // These two had no words of their own, so they stayed English on an Arabic screen.
+    ui.set_pairing_scan_button(phrase("امسح كود", "Scan a code").into());
+    ui.set_pairing_photo_button(phrase("اقرا كود من صورة", "Read a photo of a code").into());
     // The accounts screen is where the setup guide sends a new install, so it speaks the same
     // language as the rest of the interface. One struct, not a twenty-item tuple: the pairing
     // screen's tuple is already at the edge of readable.
@@ -641,7 +679,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     ui.set_themes(ModelRc::new(VecModel::from(theme_layer::catalog())));
     {
         // The interface language is decided by the store, so it is read before the first frame.
-        let rtl = lock(&state).map(|state| state.rtl).unwrap_or(false);
+        let rtl = crate::probe::force_rtl()
+            || lock(&state).map(|state| state.rtl).unwrap_or(false);
         let channels = channel_options();
         let split = channels.len().min(3);
         let (first, rest) = channels.split_at(split);
@@ -681,6 +720,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // The two-device leg: this device shows a ticket, or joins one another device minted.
     if crate::probe::open_pairing_requested() {
         probe_open_pairing(ui.as_weak(), state.clone());
+    }
+    if crate::probe::open_pairing_screen_requested() {
+        crate::bootlog::note("probe: showing the pairing screen without minting");
+        ui.set_screen(3);
     }
     if let Some(link) = crate::probe::join_link() {
         probe_join_pairing(ui.as_weak(), state.clone(), link);
@@ -1194,11 +1237,23 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 }
             };
             let Some(account) = account else {
-                finish(&ui, "Link an account on this device first.");
+                finish(
+                    &ui,
+                    phrase(
+                        "الجهاز ده مش مربوط بحساب لسه. اربط حساب من شاشة الحسابات الأول، وبعدها اعرض كود الاقتران.",
+                        "This device has no linked account yet. Link one on the accounts screen first, then show a pairing code.",
+                    ),
+                );
                 return;
             };
             ui.set_busy(true);
-            note(&ui, "Asking the relay for a pairing code...");
+            note(
+                &ui,
+                phrase(
+                    "بنطلب كود اقتران من السيرفر...",
+                    "Asking the relay for a pairing code...",
+                ),
+            );
 
             let weak = weak.clone();
             let shared = shared.clone();
@@ -1214,7 +1269,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                                 ui.set_pairing_qr(image);
                                 finish(
                                     &ui,
-                                    "Type this on the computer, or scan it on another phone.",
+                                    phrase(
+                                        "اكتب الكود ده على الكمبيوتر، أو اقراه بكاميرا جهاز تاني.",
+                                        "Type this on the computer, or scan it on another phone.",
+                                    ),
                                 );
                             }
                             Err(error) => {
@@ -1246,7 +1304,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let payload = ui.get_claim_payload().trim().to_owned();
             if payload.is_empty() {
-                finish(&ui, "Paste the pairing code first.");
+                finish(&ui, phrase("الصق كود الاقتران الأول.", "Paste the pairing code first."));
                 return;
             }
             ui.set_busy(true);
@@ -1836,20 +1894,30 @@ fn say(ui: &slint::Weak<AppWindow>, words: String) {
 fn join_words(error: &AppError) -> String {
     use unified_core::Error as CoreError;
     match error {
-        AppError::Core(CoreError::InvalidPayload(_)) => {
-            "That is not a Zajel pairing code. Show the QR on the other device and scan it again."
-                .to_owned()
-        }
+        AppError::Core(CoreError::InvalidPayload(_)) => phrase(
+            "ده مش كود اقتران بتاع زاجل. اعرض الكود من الجهاز التاني واقراه تاني.",
+            "That is not a Zajel pairing code. Show the QR on the other device and scan it again.",
+        ),
         AppError::Core(CoreError::Transport(message))
             if message.contains("404") || message.contains("410") || message.contains("409") =>
         {
-            "That pairing code is unknown, used or expired. Show a fresh code on the other device and scan it again."
-                .to_owned()
+            phrase(
+                "الكود ده مش معروف أو اتستخدم أو انتهت صلاحيته. اعرض كود جديد من الجهاز التاني واقراه تاني.",
+                "That pairing code is unknown, used or expired. Show a fresh code on the other device and scan it again.",
+            )
         }
-        AppError::Core(CoreError::Transport(_)) => {
-            "The relay could not be reached. Check the connection and try again.".to_owned()
+        AppError::Core(CoreError::Transport(_)) => phrase(
+            "مش قادر أوصل للسيرفر. اتأكد من الاتصال وجرب تاني.",
+            "The relay could not be reached. Check the connection and try again.",
+        ),
+        other => {
+            let text = other.to_string();
+            if APP_RTL.load(std::sync::atomic::Ordering::Relaxed) {
+                format!("مش قادر أنضم: {text}")
+            } else {
+                format!("Could not join: {text}")
+            }
         }
-        other => format!("Could not join: {other}"),
     }
 }
 
@@ -1877,7 +1945,13 @@ fn join_from_link(
         match relay::claim_pairing(shared.clone(), link, device_label()).await {
             Ok(message) => {
                 crate::bootlog::note(&format!("join: the relay accepted the ticket: {message}"));
-                say(&ui, "Linked. Pulling what the other device stored.".to_owned());
+                say(
+                    &ui,
+                    phrase(
+                        "اتربط. بننزّل اللي الجهاز التاني خزّنه.",
+                        "Linked. Pulling what the other device stored.",
+                    ),
+                );
             }
             Err(error) => {
                 // The error carries the relay's own words, status and body included, so the log
@@ -1956,9 +2030,16 @@ fn join_from_link(
             finish(
                 &ui,
                 if applied > 0 {
-                    format!("Linked. Pulled {applied} items from the other device.")
+                    if APP_RTL.load(std::sync::atomic::Ordering::Relaxed) {
+                        format!("اتربط. نزّلت {applied} عنصر من الجهاز التاني.")
+                    } else {
+                        format!("Linked. Pulled {applied} items from the other device.")
+                    }
                 } else {
-                    "Linked. Nothing new to pull yet.".to_owned()
+                    phrase(
+                        "اتربط. مفيش جديد تنزّله دلوقتي.",
+                        "Linked. Nothing new to pull yet.",
+                    )
                 },
             );
         });
