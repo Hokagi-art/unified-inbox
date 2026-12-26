@@ -121,6 +121,15 @@ static APP_RTL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 fn short_error(error: &impl std::fmt::Display) -> String {
     eprintln!("error: {error}");
     let text = error.to_string();
+    // The relay refuses a device that does not hold the account key, and says so in words. That is
+    // the one refusal whose fix is a new QR from the device that does hold it, so the screen says
+    // that instead of "see the log".
+    if text.contains("carries no account key") || text.contains("sealed to another key") {
+        return phrase(
+            "الحساب مربوط بمفتاح تاني. اعمل QR جديد من الجهاز اللي معاه مفتاح الحساب.",
+            "This account is sealed to a key this device does not have. Make a new QR on the device that holds the account key.",
+        );
+    }
     let unreachable = text.contains("transport error")
         || text.contains("Cannot reach the relay")
         || text.contains("error sending request")

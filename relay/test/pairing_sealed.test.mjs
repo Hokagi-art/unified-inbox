@@ -350,3 +350,54 @@ test('a duplicate ticket id is refused rather than overwriting another ticket', 
   assert.equal(second.status, 409);
   assert.equal(second.body.error, 'pairing_id_taken');
 });
+
+test('a ticket minted before the account was sealed cannot add a device after it', async () => {
+  const env = makeEnv();
+  const bootstrap = await bootstrapAccount(env);
+
+  // The ticket is drawn while the account is still symmetric: the relay draws the secret, and the
+  // ticket carries only the message key, not the account pair.
+  const ticket = await callJson(env, `/v1/accounts/${bootstrap.account.id}/pairing`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: '{}',
+  });
+  assert.equal(ticket.status, 200);
+
+  // Then the account flips to the sealed format.
+  const published = await callJson(env, `/v1/accounts/${bootstrap.account.id}/public-key`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer(bootstrap.device_token) },
+    body: JSON.stringify({ public_key: PUBLIC_KEY }),
+  });
+  assert.equal(published.body.seal_format, 'sealed-v1');
+
+  // A device claiming that ticket now would draw a pair of its own, publish it, and move the account
+  // onto a key the first device does not hold.
+  const claim = await callJson(env, '/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairing_id: ticket.body.pairing_id,
+      pairing_secret: ticket.body.pairing_secret,
+      device: { label: 'Late', platform: 'android' },
+    }),
+  });
+  assert.equal(claim.status, 409);
+  assert.equal(claim.body.error, 'pairing_needs_key');
+  assert.match(String(claim.body.message), /account key/);
+
+  // Nothing was created for the refused claim, and the ticket was not spent.
+  const devices = await rows(
+    env,
+    'SELECT id FROM devices WHERE account_id = ?1',
+    bootstrap.account.id,
+  );
+  assert.equal(devices.length, 1);
+  const tickets = await rows(
+    env,
+    'SELECT claimed_at FROM pairings WHERE id = ?1',
+    ticket.body.pairing_id,
+  );
+  assert.equal(tickets[0].claimed_at, null);
+});

@@ -100,8 +100,14 @@ pub async fn sync_account(
         None => ensure_account_pair(shared.clone(), &account)?,
     };
     if let Err(error) = publish_public_key_once(shared.clone(), &client, &account).await {
-        // Not fatal: the account is still on the old format, so everything keeps working.
-        eprintln!("sealing: could not publish the public key: {error}");
+        // Not fatal: the account is still on the old format, so everything keeps working. It is the
+        // one publish failure a person has to act on, though, so the line says what it means rather
+        // than leaving the relay's own words to be decoded.
+        eprintln!(
+            "sealing: the relay did not accept this device's public key for {account}: {error}. \
+             If it says the account is sealed to another key, this device does not hold the account \
+             key and has to pair again from a device that does."
+        );
     }
 
     let response = client.pull(&account, &cursor, SYNC_PAGE).await?;

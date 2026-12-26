@@ -265,6 +265,22 @@ export async function claimPairingRoute(request: Request, env: Env): Promise<Res
     return errorResponse(401, 'bad_pairing_secret');
   }
 
+  // A ticket the relay drew carries the message key, not the account pair. Once the account is
+  // sealed, a device arriving with one would draw a pair of its own and publish it, and the account
+  // would move onto a key every already-paired device does not hold. Refuse before anything is
+  // created, so the account keeps its key and the person is told what to do instead.
+  if (pairing.key_blob === null || pairing.key_blob === undefined) {
+    if ((await sealFormatFor(env.DB, pairing.account_id)) === 'sealed-v1') {
+      return errorResponse(
+        409,
+        'pairing_needs_key',
+        'this account is sealed, and this ticket was made before that: it carries no account key, ' +
+          'so this device would end up with a key of its own and neither device could read what the ' +
+          'other stores. Make a new ticket on a device that already holds the account key.',
+      );
+    }
+  }
+
   const deviceId = crypto.randomUUID();
   const deviceToken = randomToken(32);
   const claimedAt = new Date().toISOString();
