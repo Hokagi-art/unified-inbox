@@ -603,6 +603,33 @@ impl Store {
         Ok(changed > 0)
     }
 
+    /// Give a message this device already wrote the provider's id and the status the send ended in.
+    ///
+    /// The row is not inserted again: it was written before the network call so the conversation
+    /// could show it, and its id does not change. An empty provider id means the send failed, and
+    /// there is nothing to record from the provider's side.
+    pub fn finish_outbound(
+        &self,
+        id: &unified_core::MessageId,
+        provider_id: &str,
+        status: DeliveryStatus,
+    ) -> Result<()> {
+        let provider = if provider_id.trim().is_empty() {
+            None
+        } else {
+            Some(provider_id)
+        };
+        self.db
+            .connection()
+            .execute(
+                "UPDATE messages SET provider_id = COALESCE(?2, provider_id), status = ?3 \
+                 WHERE id = ?1",
+                params![id.as_str(), provider, enc_status(status)],
+            )
+            .map_err(map_sql)?;
+        Ok(())
+    }
+
     /// Merge a reaction into the target message's raw payload.
     ///
     /// Reactions live inside the sealed message payload, so they are covered by the same key

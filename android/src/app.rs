@@ -1182,21 +1182,35 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             ui.set_draft("".into());
-            ui.set_busy(true);
-            note(&ui, "Sending...");
+            // The row goes into the conversation before anything is sent, so what the person typed
+            // appears where they typed it and the network catches up underneath. Waiting for the
+            // provider - and then for the relay push - before drawing it is what made a send feel
+            // slow: two round trips sat between the tap and the bubble.
+            let pending = match outbound::prepare_send(shared.clone(), thread, text) {
+                Ok(pending) => pending,
+                Err(error) => {
+                    finish(&ui, short_error(&error));
+                    return;
+                }
+            };
+            refresh_messages(&ui, &shared);
+            refresh(&ui, &shared);
+            let Some(pending) = pending else {
+                finish(&ui, phrase("اتبعت.", "Sent."));
+                return;
+            };
+            finish(&ui, String::new());
 
             let weak = weak.clone();
             let shared = shared.clone();
             runtime::spawn(async move {
-                let result = outbound::send_text(shared.clone(), thread, text).await;
+                let result = outbound::finish_send(shared.clone(), pending).await;
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(ui) = weak.upgrade() else { return };
+                    refresh_messages(&ui, &shared);
+                    refresh(&ui, &shared);
                     match result {
-                        Ok(()) => {
-                            refresh_messages(&ui, &shared);
-                            refresh(&ui, &shared);
-                            finish(&ui, "Sent.");
-                        }
+                        Ok(()) => finish(&ui, phrase("اتبعت.", "Sent.")),
                         Err(error) => finish(&ui, short_error(&error)),
                     }
                 });

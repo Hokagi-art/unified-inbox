@@ -1857,6 +1857,9 @@ export component AppWindow inherits Window {
                                 // Every keystroke is remembered, so a teardown in the middle of
                                 // writing a message does not take the sentence with it.
                                 edited => { root.draft-edited(self.text); }
+                                // Enter on the keyboard sends, the same as the button: a phone
+                                // keyboard's return key is where a thumb already is.
+                                accepted => { root.send(); }
                                 single-line: true;
                                 font-size: Theme.font-body;
                                 font-family: Theme.font-text-family;

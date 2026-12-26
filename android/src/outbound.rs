@@ -91,65 +91,126 @@ fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppEr
         .map_err(|_| AppError::Other("the app state lock is poisoned".to_owned()))
 }
 
-/// Send a text message in the open thread.
+/// A message written into the conversation before the provider has answered.
 ///
-/// The length check, the queueing and the outbox bookkeeping are `unified-service`'s, so the
-/// harness in `service/tests/telegram_e2e.rs` exercises exactly what runs here. What stays in the
-/// app is what only the app can do: hold the state lock as little as possible (the store is a
-/// SQLite connection and the UI thread must never wait on the network), write the message into the
-/// local thread, and tell the relay.
-pub async fn send_text(
+/// Everything the send needs once the row exists. Held across the await on purpose: it is the whole
+/// state of one send, and nothing else may touch it.
+pub struct PendingSend {
+    session: Session,
+    prepared: unified_service::Prepared,
+    adapter: Arc<dyn Channel>,
+    message_id: unified_core::MessageId,
+    started: std::time::Instant,
+}
+
+/// Write the message into the thread, and hand back what the send needs.
+///
+/// The row is the point. It is written before any network call, so what the person typed appears in
+/// the conversation they typed it in straight away, and the provider's answer only fills in its id
+/// and its status afterwards. `None` means there is nothing left to do: an empty line, or a sample
+/// account, which completes on the device without contacting anybody.
+pub fn prepare_send(
     shared: Arc<Mutex<AppState>>,
     thread_id: ThreadId,
     text: String,
-) -> Result<(), AppError> {
+) -> Result<Option<PendingSend>, AppError> {
     let text = text.trim().to_owned();
     if text.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
+    let started = std::time::Instant::now();
 
-    let adapter = {
+    let (session, peer_id, prepared, adapter) = {
         let mut state = lock(&shared)?;
-        let summary = state
-            .threads
-            .iter()
-            .find(|summary| summary.id == thread_id)
-            .ok_or_else(|| AppError::Other("that thread is gone".to_owned()))?;
+        let (account, peer_id) = {
+            let summary = state
+                .threads
+                .iter()
+                .find(|summary| summary.id == thread_id)
+                .ok_or_else(|| AppError::Other("that thread is gone".to_owned()))?;
+            (summary.account.clone(), summary.peer_id.clone())
+        };
         let session = state
             .sessions
-            .get(summary.account.account_id.as_str())
-            .ok_or_else(|| AppError::Other("the account for that thread is gone".to_owned()))?;
-        // A sample account exists to show the app on a first run. It has no provider token and
-        // its relay does not exist, so a send finishes here: the message appears in the thread as
-        // sent, and nothing is attempted against a provider that was never linked.
-        if crate::sample::is_sample_account(summary.account.account_id.as_str()) {
+            .get(account.account_id.as_str())
+            .ok_or_else(|| AppError::Other("the account for that thread is gone".to_owned()))?
+            .clone();
+
+        // A sample account exists to show the app on a first run. It has no provider token and its
+        // relay does not exist, so a send finishes here: the message appears in the thread as sent,
+        // and nothing is attempted against a provider that was never linked.
+        if crate::sample::is_sample_account(account.account_id.as_str()) {
             let message = Message::outbound(
-                summary.account.clone(),
-                ConversationId::new(summary.peer_id.clone()),
-                summary.peer_id.clone(),
+                account.clone(),
+                ConversationId::new(peer_id.clone()),
+                peer_id.clone(),
             )
-            .with_provider_id(format!("sample-out-{}", chrono::Utc::now().timestamp_millis()))
+            .with_provider_id(format!(
+                "sample-out-{}",
+                chrono::Utc::now().timestamp_millis()
+            ))
             .with_text(text)
             .with_status(DeliveryStatus::Sent)
             .at(chrono::Utc::now());
             state.store.apply_message(&message)?;
             state.reload()?;
-            return Ok(());
+            return Ok(None);
         }
-        let peer_id = summary.peer_id.clone();
+
+        let adapter = adapter_for(&session)?;
         let prepared = unified_service::queue_text(
             &state.store,
-            adapter_for(session)?.as_ref(),
+            adapter.as_ref(),
             &session.account,
             &thread_id,
             &peer_id,
             &text,
         )?;
-        (session.clone(), peer_id, prepared, adapter_for(session)?)
+        (session, peer_id, prepared, adapter)
     };
-    let (session, peer_id, prepared, adapter) = adapter;
+
+    let message = Message::outbound(
+        session.account.clone(),
+        ConversationId::new(peer_id.clone()),
+        peer_id,
+    )
+    .with_text(text)
+    .with_status(DeliveryStatus::Queued)
+    .at(chrono::Utc::now());
+    let message_id = message.id.clone();
+    {
+        let mut state = lock(&shared)?;
+        state.store.apply_message(&message)?;
+        state.reload()?;
+    }
+    crate::bootlog::note(&format!(
+        "send: row in the thread after {}ms, before any network call",
+        started.elapsed().as_millis()
+    ));
+    Ok(Some(PendingSend {
+        session,
+        prepared,
+        adapter,
+        message_id,
+        started,
+    }))
+}
+
+/// Send what `prepare_send` wrote, and settle the row with what the provider said.
+pub async fn finish_send(
+    shared: Arc<Mutex<AppState>>,
+    pending: PendingSend,
+) -> Result<(), AppError> {
+    let PendingSend {
+        session,
+        prepared,
+        adapter,
+        message_id,
+        started,
+    } = pending;
 
     let outcome = adapter.send(prepared.request()).await;
+    let provider_ms = started.elapsed().as_millis();
     let failure = {
         let state = lock(&shared)?;
         unified_service::settle(&state.store, &prepared.outbox_id, 0, &outcome)?
@@ -157,35 +218,65 @@ pub async fn send_text(
 
     match outcome {
         Ok(receipt) => {
-            // The third argument is the peer, not the account: it is what the stored row's thread
-            // is keyed on. Passing the account's own external id here filed every sent message in
-            // a thread of its own, so it was stored, reported as sent, and never appeared in the
-            // conversation it was written in.
-            let message = Message::outbound(
-                session.account.clone(),
-                ConversationId::new(peer_id.clone()),
-                peer_id.clone(),
-            )
-            .with_provider_id(receipt.provider_message_id)
-            .with_text(text)
-            .with_status(DeliveryStatus::Sent)
-            .at(receipt.sent_at);
-
-            {
+            let stored = {
                 let mut state = lock(&shared)?;
-                state.store.apply_message(&message)?;
+                state.store.finish_outbound(
+                    &message_id,
+                    &receipt.provider_message_id,
+                    DeliveryStatus::Sent,
+                )?;
                 state.reload()?;
+                state.store.message(&message_id)?
+            };
+            crate::bootlog::note(&format!(
+                "send: the provider answered {provider_ms}ms after the tap, row marked sent"
+            ));
+            // The other devices learn about this from the relay. The person waiting on the screen
+            // does not: the push runs on its own, so its round trip is never part of the send.
+            if let Some(message) = stored {
+                let session = session.clone();
+                let outbox_id = prepared.outbox_id.clone();
+                crate::runtime::spawn(async move {
+                    let pushed = std::time::Instant::now();
+                    push_to_relay(&session, &message, &outbox_id).await;
+                    crate::bootlog::note(&format!(
+                        "send: relay push took {}ms, not waited on",
+                        pushed.elapsed().as_millis()
+                    ));
+                });
             }
-            // Tell the relay, so the other devices see this even when the provider never echoes
-            // it. A failure here does not fail the send: the message is already out, and the
-            // next pull on the other devices will pick it up if this one lands.
-            push_to_relay(&session, &message, &prepared.outbox_id).await;
             Ok(())
         }
         Err(error) => {
             debug_assert!(failure.is_some());
+            {
+                let mut state = lock(&shared)?;
+                state
+                    .store
+                    .finish_outbound(&message_id, "", DeliveryStatus::Failed)?;
+                state.reload()?;
+            }
+            crate::bootlog::note(&format!(
+                "send: the provider refused {provider_ms}ms after the tap: {error}"
+            ));
             Err(AppError::Core(error))
         }
+    }
+}
+
+/// Send a text message in the open thread, waiting for the provider.
+///
+/// Kept for the paths that want the whole send before they say anything - approving a draft, where
+/// the card's own buttons are the feedback. The conversation composer uses prepare and finish, so
+/// the row is on screen before the network is touched.
+pub async fn send_text(
+    shared: Arc<Mutex<AppState>>,
+    thread_id: ThreadId,
+    text: String,
+) -> Result<(), AppError> {
+    match prepare_send(shared.clone(), thread_id, text)? {
+        Some(pending) => finish_send(shared, pending).await,
+        None => Ok(()),
     }
 }
 
