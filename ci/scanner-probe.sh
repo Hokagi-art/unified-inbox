@@ -126,6 +126,42 @@ grep -q 'photo: result fired' proof/boot-log-picker.txt && result_fired=yes
 echo "picker checks: opened=$picker_open same_process=$same_process destroyed=$destroyed resumed_after=$resumed loop_ended=$loop_ended result_fired=$result_fired" | tee proof/picker-checks.txt
 adb shell settings put global always_finish_activities 0 2>&1 | tee -a proof/finish-activities.txt || true
 
+echo "step 3e: the activity destroyed behind the app, and the session coming back"
+# The picker run above keeps the activity alive on this image, so it cannot show what the phone did.
+# This step forces the destroy directly: with "don't keep activities" on, going home finishes the
+# activity while the process lives, and coming back makes a new one. The app has to be the same
+# process, drawing again, with the loop never having returned.
+echo "always_finish_activities=$(adb shell settings get global always_finish_activities | tr -d '\r')" | tee proof/destroy-setting.txt
+adb shell rm -f /sdcard/Download/zajel-boot-log.txt 2>&1 | tee -a proof/destroy-setting.txt || true
+adb shell am force-stop "$PACKAGE" || true
+sleep 1
+adb shell am start -W -n "$ACTIVITY" 2>&1 | tee proof/am-start-destroy.txt
+sleep 6
+destroy_pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
+echo "pid before home: ${destroy_pid:-<none>}" | tee proof/destroy-pid.txt
+adb shell input keyevent KEYCODE_HOME || true
+sleep 8
+adb shell dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|ResumedActivity' | head -3 | tee proof/destroy-focus.txt || true
+adb shell am start -W -n "$ACTIVITY" 2>&1 | tee -a proof/am-start-destroy.txt
+sleep 8
+back_pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
+echo "pid after coming back: ${back_pid:-<none>}" | tee -a proof/destroy-pid.txt
+adb exec-out screencap -p > proof/screen-after-destroy.png || true
+adb shell cat /sdcard/Download/zajel-boot-log.txt > proof/boot-log-destroy.txt 2>/dev/null || true
+grep -E 'life:|render: InitWindow|render: the event loop|render: the activity was destroyed|render: the first frame' proof/boot-log-destroy.txt | tail -30 | tee proof/destroy-lines.txt || true
+destroyed_now=no
+grep -q 'life: onDestroy' proof/boot-log-destroy.txt && destroyed_now=yes
+survived=no
+grep -q 'the activity was destroyed, the loop stays up' proof/boot-log-destroy.txt && survived=yes
+drew_again=no
+awk '/the activity was destroyed, the loop stays up/{seen=1} seen && /render: the first frame was drawn/{print; exit}' proof/boot-log-destroy.txt | grep -q 'first frame was drawn' && drew_again=yes
+same_pid=no
+[ -n "${destroy_pid:-}" ] && [ "${destroy_pid:-x}" = "${back_pid:-y}" ] && same_pid=yes
+loop_returned=no
+grep -q 'render: the event loop returned' proof/boot-log-destroy.txt && loop_returned=yes
+echo "destroy checks: setting=$(adb shell settings get global always_finish_activities | tr -d '\r') destroyed=$destroyed_now loop_stayed_up=$survived drew_again=$drew_again same_process=$same_pid loop_ended=$loop_returned" | tee proof/destroy-checks.txt
+adb shell settings put global always_finish_activities 0 2>&1 | tee -a proof/destroy-setting.txt || true
+
 echo "step 3b: what the capture screen looks like"
 # The emulator runs a fake back camera, so the preview draws. The screenshot is the only honest way
 # to see which way round it is; the orientation line says what the system thinks as well.
@@ -160,3 +196,5 @@ fi
 echo "$verdict" | tee proof/verdict.txt
 picker_verdict=$(grep 'picker checks:' proof/picker-checks.txt || echo 'picker checks: <not run>')
 echo "photo picker: $picker_verdict" | tee -a proof/verdict.txt
+destroy_verdict=$(grep 'destroy checks:' proof/destroy-checks.txt || echo 'destroy checks: <not run>')
+echo "activity destroy: $destroy_verdict" | tee -a proof/verdict.txt
