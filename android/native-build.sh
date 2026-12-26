@@ -105,10 +105,11 @@ for abi in $ABIS; do
     exit 1
   fi
   cp "$src" "$here/app/src/main/jniLibs/$abi/libc++_shared.so"
-  echo "native build: $abi got libc++_shared.so ($(stat -c %s "$src") bytes)"
+  echo "native build: $abi got libc++_shared.so ($(wc -c < "$src" | tr -d ' ') bytes)"
 done
 
-find "$here/app/src/main/jniLibs" -name '*.so' -printf '%p %k KB\n'
+# ls rather than find -printf: the latter is GNU-only and a Mac has the BSD find.
+ls -l "$here/app/src/main/jniLibs"/*/*.so 2>/dev/null | awk '{print $NF, $5, "bytes"}'
 
 # Where the undefined C++ symbol actually comes from. Skia is C++ and ships as a prebuilt archive; if
 # that archive is what references a libc++ symbol, then the NDK above has to be one whose libc++
