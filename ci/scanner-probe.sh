@@ -30,6 +30,11 @@ uname -m | tee -a proof/sdk.txt
 # sits on top of the capture screen and both the screenshot and the next start land on the dialog
 # instead of the app. Granting it here is what the person does with one tap on the phone.
 adb shell pm grant "$PACKAGE" android.permission.CAMERA 2>&1 | tee proof/grant.txt || true
+# The probe hands the decode a file path in shared storage, which a real picker does not need: the
+# picker grants its own read on the item it returns. Without this the app cannot open the pushed
+# file and the run would report "that image could not be read" for the wrong reason.
+adb shell pm grant "$PACKAGE" android.permission.READ_MEDIA_IMAGES 2>&1 | tee -a proof/grant.txt || true
+adb shell pm grant "$PACKAGE" android.permission.READ_EXTERNAL_STORAGE 2>&1 | tee -a proof/grant.txt || true
 
 echo "step 2b: the picture route"
 # A QR image is pushed to the device and handed to the app's own decode, which is the same code the
@@ -45,8 +50,13 @@ sleep 2
 adb shell am force-stop "$PACKAGE" || true
 sleep 1
 adb shell am start -W -S -n "$ACTIVITY" --es test_action open_scanner 2>&1 | tee proof/am-start.txt
-# Long enough for the activity, the permission check and the camera attempt to happen or fail.
-sleep 12
+# The capture screen opens about a second later and can close on its own when the camera has nothing
+# to show, so the screenshot is taken early rather than at the end of the step.
+sleep 4
+adb exec-out screencap -p > proof/screen-capture.png || true
+echo "capture screenshot bytes: $(wc -c < proof/screen-capture.png 2>/dev/null || echo 0)" | tee proof/screen-capture-bytes.txt
+adb shell dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity|topResumedActivity' | head -3 | tee proof/capture-focus.txt || true
+sleep 8
 
 pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
 echo "pid: ${pid:-<none>}" | tee proof/pid.txt
