@@ -116,14 +116,22 @@ ls -l "$here/app/src/main/jniLibs"/*/*.so 2>/dev/null | awk '{print $NF, $5, "by
 # provides it. Print the evidence instead of arguing about it later.
 echo "native build: which C++ archive references __hash_memory"
 found=0
+# This block is evidence, not a gate, so nothing in it may fail the build. A Mac's ar cannot read the
+# GNU-format archive and exits non-zero, and a Mac has no readelf at all: the first stopped the arm64
+# build after the Rust library had already linked, which reads as an app failure and is not one. Use
+# the NDK's own llvm-ar and llvm-readelf when they are there, and let every step fail quietly.
+AR_TOOL=ar
+READELF_TOOL=readelf
+[ -x "$PREBUILT/bin/llvm-ar" ] && AR_TOOL="$PREBUILT/bin/llvm-ar"
+[ -x "$PREBUILT/bin/llvm-readelf" ] && READELF_TOOL="$PREBUILT/bin/llvm-readelf"
 for a in $(find "$repo/target" "$here/target" -name 'libskia*.a' 2>/dev/null | head -5); do
   found=1
   hits=$(nm -A "$a" 2>/dev/null | grep -c 'U _ZNSt6__ndk113__hash_memoryEPKvm' || true)
   echo "  $a: $hits undefined reference(s) to __hash_memory"
-  member=$(ar t "$a" 2>/dev/null | head -1)
+  member=$("$AR_TOOL" t "$a" 2>/dev/null | head -1 || true)
   if [ -n "$member" ]; then
     tmp=$(mktemp -d)
-    ( cd "$tmp" && ar x "$a" "$member" && readelf -p .comment "$member" 2>/dev/null | sed -n '2,3p' )
+    ( cd "$tmp" && "$AR_TOOL" x "$a" "$member" 2>/dev/null; "$READELF_TOOL" -p .comment "$member" 2>/dev/null | sed -n '2,3p' ) || true
     rm -rf "$tmp"
   fi
 done
