@@ -384,9 +384,9 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         "Back".into()
     });
     ui.set_tab_inbox(if rtl {
-        "رجوع".into()
+        "الوارد".into()
     } else {
-        "Back".into()
+        "Inbox".into()
     });
     ui.set_tab_pair(if rtl {
         "اقتران".into()
