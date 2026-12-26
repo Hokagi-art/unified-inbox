@@ -27,6 +27,10 @@ echo "step 1b: which image this actually is"
 adb shell getprop ro.build.version.sdk | tee proof/sdk.txt
 adb shell getprop ro.build.version.release | tee -a proof/sdk.txt
 adb shell getprop ro.product.cpu.abi | tee -a proof/sdk.txt
+adb shell getprop ro.product.cpu.abilist | tee -a proof/sdk.txt
+adb shell getprop ro.build.fingerprint | tee -a proof/sdk.txt
+# What the machine running the emulator is, so an arm64 run cannot be read as an x86 one.
+uname -m | tee -a proof/sdk.txt
 
 echo "step 2: launching it as a phone would"
 adb logcat -c || true
