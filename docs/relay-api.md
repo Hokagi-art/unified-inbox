@@ -12,8 +12,10 @@ Device authenticated routes need `Authorization: Bearer <device token>`.
 | GET | `/v1/health` | none | liveness |
 | GET | `/v1/webhooks/:channel` | verify token | Meta handshake, echoes `hub.challenge` |
 | POST | `/v1/webhooks/:channel` | signature | provider delivery |
+| POST | `/v1/webhooks/:channel/:accountId` | signature | provider delivery for a channel whose payload does not name the account (Telegram) |
 | POST | `/v1/accounts` | `x-bootstrap-token` | create an account and its first device |
 | POST | `/v1/accounts/:id/pairing` | device | create a pairing ticket |
+| POST | `/v1/accounts/:id/webhook` | device | register the account's webhook with the provider (Telegram) |
 | POST | `/v1/pairing/claim` | pairing secret | claim a ticket, receive the account key |
 | GET | `/v1/accounts/:id/messages?cursor=&limit=` | device | pull events after a cursor |
 | POST | `/v1/accounts/:id/cursor` | device | acknowledge a sequence |
@@ -23,13 +25,26 @@ Device authenticated routes need `Authorization: Bearer <device token>`.
 
 `channel` is one of `whatsapp`, `messenger`, `instagram`, `tiktok`, `telegram`.
 
+## Webhooks
+
+The Meta channels and TikTok deliver to `/v1/webhooks/<channel>`: the app is one per provider, so
+the account is resolved from the payload. A Telegram update never says which bot it arrived at, so a
+bot is delivered to `/v1/webhooks/telegram/<account id>` instead, and the account named in the path
+is checked before anything is stored.
+
+Registering that URL is what `POST /v1/accounts/:id/webhook` does. The device sends the bot token
+once in `{"bot_token": "..."}`; the relay calls Telegram's `setWebhook` with the account's URL and
+its own delivery secret, and stores no part of the bot token. The answer is `{"registered": true,
+"url": "..."}` or `502 provider_refused` with Telegram's own description.
+
 ## Error codes
 
 `missing_token`, `bad_token`, `unknown_device`, `device_revoked`, `wrong_account`,
 `bad_signature`, `bad_secret_token`, `bad_verify_token`, `bad_bootstrap_token`, `bad_body`,
 `bad_channel`, `account_exists`, `account_missing`, `unknown_pairing`, `pairing_expired`,
 `pairing_already_claimed`, `bad_pairing_secret`, `pairing_unusable`, `cannot_revoke_self`,
-`unknown_device`, `rate_limited`, `method_not_allowed`, `not_found`, `internal_error`.
+`unknown_device`, `rate_limited`, `method_not_allowed`, `not_found`, `internal_error`,
+`unknown_account`, `not_a_bot_channel`, `bot_token_required`, `provider_refused`.
 
 ## Rate limits
 
