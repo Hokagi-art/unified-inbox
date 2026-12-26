@@ -19,7 +19,7 @@ permissions:
 jobs:
   arm64:
     name: Release APK on an arm64 image
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Make the evidence directory first
