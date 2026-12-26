@@ -115,7 +115,7 @@ jobs:
       - name: Run the proof on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 36
           arch: x86_64
           disable-animations: true
           emulator-boot-timeout: 1800
