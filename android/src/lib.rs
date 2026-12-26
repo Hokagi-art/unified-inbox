@@ -77,14 +77,18 @@ pub extern "C" fn android_main(android_app: slint::android::AndroidApp) {
             _ => {}
         }
     }) {
+        bootlog::note(&format!("boot: the Slint Android backend failed to start: {error}"));
         eprintln!("slint android init failed: {error}");
         return;
     }
+    bootlog::note("boot: the Slint Android backend is up");
     // If this line is ever the last thing in the log before an activity destroy, the teardown came
     // from inside the app: the Slint backend finishes the activity when `android_main` returns.
     // Without it there is no way to tell that apart from the system taking the activity away.
     match app::run(data_dir) {
-        Ok(()) => eprintln!("lifecycle: android_main returned Ok, the app asked for its own end"),
-        Err(error) => eprintln!("lifecycle: android_main returned an error: {error}"),
+        Ok(()) => bootlog::note("lifecycle: android_main returned Ok, the app asked for its own end"),
+        Err(error) => {
+            bootlog::note(&format!("lifecycle: android_main returned an error: {error}"))
+        }
     }
 }

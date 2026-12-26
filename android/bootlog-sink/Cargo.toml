@@ -1,0 +1,8 @@
+[package]
+name = "bootlog-sink"
+version = "0.1.0"
+edition = "2021"
+description = "One place a boot line goes, so the vendored Slint backend can write to the app's boot log"
+license = "MIT"
+
+[dependencies]

@@ -15,6 +15,7 @@ description = "Android client for unified-inbox: Slint UI over the Rust core"
 [workspace]
 
 [dependencies]
+bootlog-sink = { path = "bootlog-sink" }
 unified-core = { path = "../core", features = ["reqwest"] }
 unified-crypto = { path = "../crypto" }
 unified-storage = { path = "../storage" }

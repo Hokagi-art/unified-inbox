@@ -107,6 +107,7 @@ impl i_slint_core::platform::Platform for AndroidPlatform {
         Ok(self.window.clone())
     }
     fn run_event_loop(&self) -> Result<(), PlatformError> {
+        bootlog_sink::note("render: the event loop is starting");
         let ctx = self
             .context
             .get()
@@ -145,6 +146,7 @@ impl i_slint_core::platform::Platform for AndroidPlatform {
                 self.window.do_render()?;
             }
         }
+        bootlog_sink::note("render: the event loop returned");
         Ok(())
     }
 

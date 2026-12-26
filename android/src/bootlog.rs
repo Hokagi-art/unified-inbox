@@ -57,7 +57,37 @@ pub fn open(app: &slint::android::AndroidApp) {
     }
     *FILE.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(if opened { Some(path) } else { None });
     remember_activity(app);
+    // Let the vendored Slint backend write its renderer startup into this same file. Registered
+    // before the first line, so a failure inside the backend's own construction is captured too.
+    bootlog_sink::set_sink(note);
+    install_panic_hook();
     note("boot: android_main entered");
+}
+
+/// A panic leaves nothing behind on its own: the default hook prints to stderr, which needs a
+/// computer. This writes the message, the file and the line into the boot log before the process
+/// goes, then hands over to the previous hook so logcat still gets its copy.
+#[cfg(target_os = "android")]
+fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let where_it_happened = info
+            .location()
+            .map(|location| format!("{}:{}", location.file(), location.line()))
+            .unwrap_or_else(|| "an unknown place".to_owned());
+        let payload = info.payload();
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_owned())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "a panic with no message".to_owned());
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("unnamed").to_owned();
+        // Written first, before anything that can allocate or block for long: this is the line that
+        // matters, and the process may be seconds from gone.
+        note(&format!("panic: {message} at {where_it_happened} on thread {name}"));
+        previous(info);
+    }));
 }
 
 /// A desktop build has no external files directory.
@@ -140,18 +170,12 @@ pub fn note(line: &str) {
         .unwrap_or(0);
     let rendered = format!("{stamp} {line}\n");
 
-    // The whole log so far, so the Downloads copy is complete after every line rather than only at
-    // the end. Copied out before any I/O, so no lock is held across a write.
-    let all = {
+    // Kept as well as written: if the file cannot be opened, this is the only copy of the lines.
+    let buffer = {
         let mut held = LINES.lock().unwrap_or_else(|poison| poison.into_inner());
         held.push_str(&rendered);
         held.clone()
     };
-
-    #[cfg(target_os = "android")]
-    mirror_to_downloads(&all);
-    #[cfg(not(target_os = "android"))]
-    let _ = &all;
 
     let path = {
         let held = FILE.lock().unwrap_or_else(|poison| poison.into_inner());
@@ -160,11 +184,25 @@ pub fn note(line: &str) {
             _ => None,
         }
     };
-    let Some(path) = path else { return };
-    // Opened, written and closed per line: a crash between two lines then costs nothing.
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-        use std::io::Write;
-        let _ = file.write_all(rendered.as_bytes());
-        let _ = file.flush();
+
+    // The file first, then the Downloads copy from what the file actually holds: the Java side
+    // appends to the same file from its own crash handler, and those lines have to reach the copy a
+    // person opens as well.
+    let mut whole = buffer;
+    if let Some(path) = &path {
+        // Opened, written and closed per line: a crash between two lines then costs nothing.
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            use std::io::Write;
+            let _ = file.write_all(rendered.as_bytes());
+            let _ = file.flush();
+        }
+        if let Ok(text) = std::fs::read_to_string(path) {
+            whole = text;
+        }
     }
+
+    #[cfg(target_os = "android")]
+    mirror_to_downloads(&whole);
+    #[cfg(not(target_os = "android"))]
+    let _ = &whole;
 }

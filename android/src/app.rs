@@ -1603,7 +1603,18 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             });
         });
     }
-    ui.run()?;
+    // The last line before the event loop and the first one after it: a phone that closes with
+    // nothing drawn is either dying inside the loop or never getting there, and these two lines are
+    // what tells them apart.
+    crate::bootlog::note("app: window filled, handlers registered, entering the event loop");
+    let outcome = ui.run();
+    match &outcome {
+        Ok(()) => crate::bootlog::note("app: the event loop returned Ok"),
+        Err(error) => {
+            crate::bootlog::note(&format!("app: the event loop returned an error: {error}"))
+        }
+    }
+    outcome?;
     Ok(())
 }
 

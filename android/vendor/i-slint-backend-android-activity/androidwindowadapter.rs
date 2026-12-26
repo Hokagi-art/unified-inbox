@@ -205,11 +205,14 @@ impl AndroidWindowAdapter {
     }
 
     pub fn new(app: AndroidApp) -> Rc<Self> {
+        // Written to the app's boot log: a phone that draws nothing stops somewhere in this file, and
+        // these lines are what says where.
+        bootlog_sink::note("render: adapter created, building the Skia renderer");
         // GameActivity only reports the axes that are enabled, which by default are X and Y.
         app.enable_motion_axis(Axis::Vscroll);
         app.enable_motion_axis(Axis::Hscroll);
         let java_helper = JavaHelper::new(&app).unwrap_or_else(|e| print_jni_error(&app, e));
-        Rc::<Self>::new_cyclic(|w| Self {
+        let adapter = Rc::<Self>::new_cyclic(|w| Self {
             app,
             window: Window::new(w.clone()),
             #[cfg(not(any(feature = "unstable-wgpu-29", feature = "unstable-wgpu-30")))]
@@ -230,7 +233,9 @@ impl AndroidWindowAdapter {
             show_menu_on_release: Cell::new(false),
             last_pressed_state: Cell::new(ButtonState(0)),
             pending_dead_key: Cell::new(None),
-        })
+        });
+        bootlog_sink::note("render: Skia renderer constructed");
+        adapter
     }
 
     pub fn process_event(&self, event: &PollEvent<'_>) -> Result<ControlFlow<()>, PlatformError> {
@@ -245,8 +250,14 @@ impl AndroidWindowAdapter {
         match event {
             PollEvent::Main(MainEvent::InputAvailable) => self.process_inputs()?,
             PollEvent::Main(MainEvent::InitWindow { .. }) => {
+                bootlog_sink::note("render: InitWindow");
                 if let Some(w) = self.app.native_window() {
                     let size = PhysicalSize { width: w.width() as u32, height: w.height() as u32 };
+                    bootlog_sink::note(&format!(
+                        "render: native window {}x{}",
+                        w.width(),
+                        w.height()
+                    ));
 
                     let scale_factor =
                         self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
@@ -257,13 +268,22 @@ impl AndroidWindowAdapter {
                         )?;
                     }
 
-                    self.renderer.set_window_handle(
+                    bootlog_sink::note("render: creating the surface and the GPU context");
+                    if let Err(error) = self.renderer.set_window_handle(
                         Arc::new(w),
                         Arc::new(DummyDisplayHandle),
                         size,
                         self.requested_graphics_api.borrow().clone(),
                         false,
-                    )?;
+                    ) {
+                        // The line that matters on a phone that closes here: the renderer's own
+                        // words about why it could not get a surface.
+                        bootlog_sink::note(&format!(
+                            "render: could not create the surface and the GPU context: {error}"
+                        ));
+                        return Err(error);
+                    }
+                    bootlog_sink::note("render: surface and GPU context ready");
                     self.resize()?;
                     self.request_redraw();
 
@@ -656,12 +676,30 @@ impl AndroidWindowAdapter {
 
     pub fn do_render(&self) -> Result<(), PlatformError> {
         if let Some(win) = self.app.native_window() {
+            // Logged for the first frame only, then again when a frame fails: a line per frame would
+            // bury the boot steps under a stream of them.
+            static FIRST_FRAME: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(true);
+            let first = FIRST_FRAME.swap(false, std::sync::atomic::Ordering::Relaxed);
+            if first {
+                bootlog_sink::note(&format!(
+                    "render: drawing the first frame at {}x{}",
+                    win.width(),
+                    win.height()
+                ));
+            }
             let o = self.offset.get();
-            let _ = self.renderer.render_transformed(
+            if let Err(error) = self.renderer.render_transformed(
                 0.,
                 (o.x as f32, o.y as f32),
                 PhysicalSize { width: win.width() as _, height: win.height() as _ },
-            )?;
+            ) {
+                bootlog_sink::note(&format!("render: a frame could not be drawn: {error}"));
+                return Err(error);
+            }
+            if first {
+                bootlog_sink::note("render: the first frame was drawn");
+            }
         }
         Ok(())
     }
