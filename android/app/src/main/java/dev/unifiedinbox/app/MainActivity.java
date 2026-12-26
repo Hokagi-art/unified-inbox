@@ -109,6 +109,77 @@ public class MainActivity extends NativeActivity {
 
     private static native void nativeScanResult(String text);
 
+    /** The name the Downloads copy appears under, so a person can find it by name. */
+    private static final String BOOT_LOG_NAME = "zajel-boot-log.txt";
+
+    /**
+     * Keep a copy of the boot log where a file manager can actually open it.
+     *
+     * On Android 11 and later a file manager cannot browse {@code Android/data}, which is where the
+     * other copy lives: HyperOS answers "Can't access items" there. The public Downloads collection
+     * is a normal folder, indexed by MediaStore, so this copy appears in the file manager beside any
+     * downloaded file and can be opened and shared with no cable and no root.
+     *
+     * Called from Rust once per boot line, with every line so far, so the file is complete at every
+     * moment rather than only at the end. It must never throw and never stop a boot: everything here
+     * is caught, and a failure leaves the other copy untouched.
+     */
+    void writeBootLogToDownloads(String text) {
+        // MediaStore.Downloads is API 29 and up. Below that the other copy is all there is.
+        if (android.os.Build.VERSION.SDK_INT < 29) return;
+        try {
+            android.content.ContentResolver resolver = getContentResolver();
+            android.net.Uri collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            android.net.Uri target = findBootLog(resolver, collection);
+            if (target == null) {
+                android.content.ContentValues values = new android.content.ContentValues();
+                values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, BOOT_LOG_NAME);
+                values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                // DIRECTORY_DOWNLOADS is "Download": the folder the file manager calls Downloads.
+                values.put(
+                    android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_DOWNLOADS
+                );
+                target = resolver.insert(collection, values);
+            }
+            if (target == null) return;
+            // "wt" truncates, so the file always holds exactly the lines written so far.
+            java.io.OutputStream out = resolver.openOutputStream(target, "wt");
+            if (out == null) return;
+            try {
+                out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.flush();
+            } finally {
+                out.close();
+            }
+        } catch (Throwable ignored) {
+            // Deliberately silent: a diagnostic that can stop the app is worse than no diagnostic.
+        }
+    }
+
+    /** The existing Downloads copy of the boot log, so two boots do not leave two files. */
+    private static android.net.Uri findBootLog(
+        android.content.ContentResolver resolver,
+        android.net.Uri collection
+    ) {
+        try (
+            android.database.Cursor cursor = resolver.query(
+                collection,
+                new String[] { android.provider.MediaStore.MediaColumns._ID },
+                android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " = ?",
+                new String[] { BOOT_LOG_NAME },
+                null
+            )
+        ) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return android.content.ContentUris.withAppendedId(collection, cursor.getLong(0));
+            }
+        } catch (Throwable ignored) {
+            // No existing row is the same as not finding one: insert a new file.
+        }
+        return null;
+    }
+
     /** Open the camera and scan one QR code. Called from Rust. */
     public void startScan() {
         IntentIntegrator integrator = new IntentIntegrator(this);
