@@ -6,7 +6,7 @@ import { jsonResponse } from '../http.js';
 export function healthRoute(): Response {
   return jsonResponse({
     ok: true,
-    service: 'unified-inbox-relay',
+    service: 'relay',
     time: new Date().toISOString(),
   });
 }
