@@ -3,15 +3,15 @@
 The plan this repository is being built against. The hosted version, which is the same text with
 the same order and the same limits, is at
 https://files.instinct.com/z8wzng6k27ud-what-changes-when-the-relay-cannot and the PDF is
-delivered to the owner. Checked against the code on 25 December 2026. Nothing described here is
-built yet: today the relay holds the master key, can read what it stores, and device loss is
-account loss.
+delivered to the owner. Checked against the code on 26 December 2026. Part of it is built and part
+of it is not: the sealing cutover in section 1 exists in the relay, the recovery phrase does not, and
+device loss is still account loss.
 
 ## Where it stands today
 
 | | |
 | --- | --- |
-| Who can read messages | The relay. It holds the master key, so it can open what it stores. |
+| Who can read messages | The relay, until the account is sealed. An account still in the symmetric format is readable to the relay; once every active device has published a public key it flips to the sealed format and the relay stores ciphertext it cannot open. Rows stored during the symmetric period stay readable until they expire. |
 | On the phone | The database is plaintext, protected only by the device storage encryption. |
 | How long the relay keeps a message | 72 hours. |
 | What the provider sees | Everything. Meta hands us the plaintext of every message. |
