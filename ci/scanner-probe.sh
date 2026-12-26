@@ -131,7 +131,10 @@ echo "step 3e: the activity destroyed behind the app, and the session coming bac
 # This step forces the destroy directly: with "don't keep activities" on, going home finishes the
 # activity while the process lives, and coming back makes a new one. The app has to be the same
 # process, drawing again, with the loop never having returned.
-echo "always_finish_activities=$(adb shell settings get global always_finish_activities | tr -d '\r')" | tee proof/destroy-setting.txt
+# The picker step puts the setting back to 0 when it is done, so it has to be set here again: the
+# first attempt at this step read it as 0 and destroyed nothing.
+adb shell settings put global always_finish_activities 1 2>&1 | tee proof/destroy-setting.txt || true
+echo "always_finish_activities=$(adb shell settings get global always_finish_activities | tr -d '\r')" | tee -a proof/destroy-setting.txt
 adb shell rm -f /sdcard/Download/zajel-boot-log.txt 2>&1 | tee -a proof/destroy-setting.txt || true
 adb shell am force-stop "$PACKAGE" || true
 sleep 1
@@ -144,6 +147,15 @@ sleep 8
 adb shell dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|ResumedActivity' | head -3 | tee proof/destroy-focus.txt || true
 adb shell am start -W -n "$ACTIVITY" 2>&1 | tee -a proof/am-start-destroy.txt
 sleep 8
+# If this image ignored the setting, the activity is still alive. Clearing the task and creating the
+# activity again destroys the old instance in the same process, which is the same recreate the phone
+# performed, so the destroy path gets exercised either way.
+if ! grep -q 'life: onDestroy' /dev/null 2>/dev/null; then :; fi
+adb shell cat /sdcard/Download/zajel-boot-log.txt 2>/dev/null | grep -q 'life: onDestroy' || {
+  echo "no destroy after home, so the task is cleared instead" | tee -a proof/am-start-destroy.txt
+  adb shell am start -W -n "$ACTIVITY" --activity-clear-task 2>&1 | tee -a proof/am-start-destroy.txt || true
+  sleep 8
+}
 back_pid=$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)
 echo "pid after coming back: ${back_pid:-<none>}" | tee -a proof/destroy-pid.txt
 adb exec-out screencap -p > proof/screen-after-destroy.png || true
