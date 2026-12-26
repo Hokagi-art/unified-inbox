@@ -242,6 +242,7 @@ fn seed(store: &Store, vault: &mut Vault, dir: &Path) -> Result<(), Box<dyn std:
             // A sample account has no relay, so it never draws a pair and never publishes one.
             sealed_account_pair: None,
             public_key_published: false,
+            webhook_registered: false,
             credentials: Credentials {
                 channel: channel.as_str().to_owned(),
                 external_id: (*external).to_owned(),

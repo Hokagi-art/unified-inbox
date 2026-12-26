@@ -178,6 +178,11 @@ pub struct SessionRecord {
     /// which means it has not.
     #[serde(default)]
     pub public_key_published: bool,
+    /// Whether this device has registered the account's webhook with the provider. Only Telegram
+    /// needs it, and only a device that holds the bot token can do it. Missing in older vaults,
+    /// which means it has not, so the app tries once more the next time it starts.
+    #[serde(default)]
+    pub webhook_registered: bool,
 }
 
 /// Associated data for the account key pair: per account, so a pair sealed for one account cannot

@@ -65,6 +65,7 @@ fn session_record(
         // pair drawn and never published is a secret with no use.
         sealed_account_pair: None,
         public_key_published: false,
+        webhook_registered: false,
     }
 }
 
@@ -428,6 +429,37 @@ pub fn describe_link(payload: &str) -> String {
     }
 }
 
+/// Register any Telegram webhook this device still owes the relay.
+///
+/// Called once when the app starts: a registration that failed on a bad network, or that never ran
+/// because the app was closed at the wrong moment, gets another try without the person retyping the
+/// token. Silence when there is nothing to do.
+pub fn register_missing_webhooks(shared: Arc<Mutex<AppState>>) {
+    let pending: Vec<String> = match lock(&shared) {
+        Ok(state) => state
+            .sessions
+            .values()
+            .filter(|session| session.record.credentials.channel == "telegram")
+            .filter(|session| !session.record.webhook_registered)
+            .filter(|session| !session.record.credentials.access_token.trim().is_empty())
+            .map(|session| session.record.account_id.clone())
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    if pending.is_empty() {
+        return;
+    }
+    crate::bootlog::note(&format!(
+        "webhook: {} telegram account(s) still need a webhook",
+        pending.len()
+    ));
+    crate::runtime::spawn(async move {
+        for account_id in pending {
+            let _ = register_telegram_webhook(shared.clone(), account_id).await;
+        }
+    });
+}
+
 /// Ask the relay to register this account's Telegram webhook, using the bot token this device holds.
 ///
 /// The token goes to the relay once, over TLS, and the relay does not keep it: it calls Telegram
@@ -461,6 +493,19 @@ pub async fn register_telegram_webhook(
     match client.register_webhook(&account, &token).await {
         Ok(url) => {
             crate::bootlog::note(&format!("webhook: registered at {url}"));
+            // Remembered so the app does not register again on every start, and so a failure is
+            // retried next time instead of being forgotten.
+            if let Ok(mut state) = lock(&shared) {
+                if let Some(session) = state.sessions.get(&account_id) {
+                    let mut record = session.record.clone();
+                    record.webhook_registered = true;
+                    if let Err(error) = state.put_session(record) {
+                        crate::bootlog::note(&format!(
+                            "webhook: registered but the record was not saved: {error}"
+                        ));
+                    }
+                }
+            }
             Ok(url)
         }
         Err(error) => {
@@ -547,6 +592,7 @@ pub async fn claim_pairing(
             version,
         )?);
         record.public_key_published = false;
+        record.webhook_registered = false;
         record.key_wrap = crate::vault::KEY_WRAP_VAULT.to_owned();
     } else {
         // The relay wrapped this key under the pairing secret, not under this device's token, so the

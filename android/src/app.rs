@@ -716,6 +716,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         crate::bootlog::note("probe: opening the camera scanner");
         crate::scanner::start();
     }
+    // A Telegram webhook that never got registered - bad network, app closed at the wrong moment -
+    // is retried once here, without the person typing the bot token again.
+    crate::relay::register_missing_webhooks(state.clone());
     if crate::probe::open_photo_requested() {
         crate::bootlog::note("probe: opening the photo picker");
         crate::scanner::pick_photo();
