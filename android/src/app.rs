@@ -144,6 +144,14 @@ fn short_error(error: &impl std::fmt::Display) -> String {
     // The one failure a person can act on without reading a log: the account is linked but this
     // device has no provider token for it, so sending cannot work until one is added.
     let no_token = text.contains("no provider token");
+    // The create path already writes a sentence a person can act on; falling through to "see the
+    // log" threw that away, which is what he saw when a bot token was tried as a bootstrap token.
+    if text.contains("bootstrap token was not accepted") {
+        return phrase(
+            "التوكن اللي في خانة التوكن مش توكن تشغيل. لو الحساب موجود بالفعل على الجهاز، اكتب معرّف المزوّد زي ما هو بالظبط وحط توكن البوت.",
+            "The token in the token field is not a bootstrap token. If the account is already on this device, type its provider id exactly as it was created and put the bot token in the token field.",
+        );
+    }
     match (
         refused || unknown_account || slow_down,
         no_token,
@@ -1007,7 +1015,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     let Some(ui) = weak.upgrade() else { return };
                     match result {
                         Ok(()) => refresh_messages(&ui, &shared),
-                        Err(error) => finish(&ui, short_error(&error)),
+                        Err(error) => {
+                            crate::bootlog::note(&format!("account form: the create failed: {error}"));
+                            finish(&ui, short_error(&error));
+                        }
                     }
                 });
             });
@@ -1158,17 +1169,32 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
 
             // Two paths: a new account on the relay, or credentials for one this device already
             // linked by QR.
+            // Case-insensitive: the provider id is a label this app and the relay carry, not a
+            // credential, and a person who types "Telegram-bot" means the same account as
+            // "telegram-bot". The stored spelling wins, so the session keeps the id the relay has.
             let existing = lock(&shared).ok().and_then(|state| {
                 state
                     .sessions
                     .values()
-                    .find(|session| session.record.credentials.external_id == external_id)
-                    .map(|session| session.record.account_id.clone())
+                    .find(|session| {
+                        session.record.credentials.external_id.eq_ignore_ascii_case(&external_id)
+                    })
+                    .map(|session| {
+                        (
+                            session.record.account_id.clone(),
+                            session.record.credentials.external_id.clone(),
+                        )
+                    })
             });
 
-            if let Some(account_id) = existing {
+            if let Some((account_id, stored_external_id)) = existing {
                 let mut credentials = credentials;
+                credentials.external_id = stored_external_id;
                 let channel_for_webhook = credentials.channel.clone();
+                crate::bootlog::note(&format!(
+                    "account form: saving credentials for {} on account {account_id}",
+                    credentials.channel
+                ));
                 credentials.display_name = display_name;
                 let result =
                     relay::attach_credentials(shared.clone(), account_id.clone(), credentials);
@@ -1211,7 +1237,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                             finish(&ui, "Credentials saved on this device.");
                         }
                     }
-                    Err(error) => finish(&ui, short_error(&error)),
+                    Err(error) => {
+                        crate::bootlog::note(&format!("account form: the save failed: {error}"));
+                        finish(&ui, short_error(&error));
+                    }
                 }
                 return;
             }
@@ -1229,6 +1258,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
 
             ui.set_busy(true);
+            crate::bootlog::note(&format!(
+                "account form: no account on this device has the provider id {external_id}, so this is a create"
+            ));
             note(&ui, "Creating the account...");
             let weak = weak.clone();
             let shared = shared.clone();
