@@ -126,7 +126,7 @@ pub async fn send_text(
             let message = Message::outbound(
                 summary.account.clone(),
                 ConversationId::new(summary.peer_id.clone()),
-                summary.account.external_id.clone(),
+                summary.peer_id.clone(),
             )
             .with_provider_id(format!("sample-out-{}", chrono::Utc::now().timestamp_millis()))
             .with_text(text)
@@ -157,10 +157,14 @@ pub async fn send_text(
 
     match outcome {
         Ok(receipt) => {
+            // The third argument is the peer, not the account: it is what the stored row's thread
+            // is keyed on. Passing the account's own external id here filed every sent message in
+            // a thread of its own, so it was stored, reported as sent, and never appeared in the
+            // conversation it was written in.
             let message = Message::outbound(
                 session.account.clone(),
-                ConversationId::new(peer_id),
-                session.account.external_id.clone(),
+                ConversationId::new(peer_id.clone()),
+                peer_id.clone(),
             )
             .with_provider_id(receipt.provider_message_id)
             .with_text(text)
@@ -348,7 +352,7 @@ pub async fn retry_pending(shared: Arc<Mutex<AppState>>) {
             let message = Message::outbound(
                 session.account.clone(),
                 ConversationId::new(row.peer_id.clone()),
-                session.account.external_id.clone(),
+                row.peer_id.clone(),
             )
             .with_provider_id(receipt.provider_message_id)
             .with_status(DeliveryStatus::Sent)
