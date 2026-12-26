@@ -440,7 +440,10 @@ pub fn register_missing_webhooks(shared: Arc<Mutex<AppState>>) {
             .sessions
             .values()
             .filter(|session| session.record.credentials.channel == "telegram")
-            .filter(|session| !session.record.webhook_registered)
+            // Registered every start, not only when this device has no record of it: the relay's
+            // side of a registration can drift - a webhook registered before the relay had a
+            // delivery secret keeps delivering unsigned, and every delivery is then rejected -
+            // and setWebhook is idempotent. One call per launch is cheap next to a silent outage.
             .filter(|session| !session.record.credentials.access_token.trim().is_empty())
             .map(|session| session.record.account_id.clone())
             .collect(),
@@ -450,7 +453,7 @@ pub fn register_missing_webhooks(shared: Arc<Mutex<AppState>>) {
         return;
     }
     crate::bootlog::note(&format!(
-        "webhook: {} telegram account(s) still need a webhook",
+        "webhook: registering {} telegram account(s) at startup",
         pending.len()
     ));
     crate::runtime::spawn(async move {
