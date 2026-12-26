@@ -1794,9 +1794,12 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "hmac",
  "serde_json",
+ "sha2",
  "tokio",
  "unified-channel-telegram",
+ "unified-channel-whatsapp",
  "unified-core",
  "unified-storage",
 ]

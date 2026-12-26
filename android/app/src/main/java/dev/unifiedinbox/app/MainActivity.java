@@ -19,6 +19,14 @@ import com.google.zxing.integration.android.IntentResult;
  * scanner is a different way to obtain the string and nothing more.
  */
 public class MainActivity extends NativeActivity {
+    /**
+     * The keyboard height in pixels, handed to Rust.
+     *
+     * Slint's safe-area insets carry the system bars, not the keyboard, so without this the composer
+     * sat behind the keyboard and the message list kept the height the keyboard was covering.
+     */
+    private static native void nativeImeInset(int px);
+
     static {
         // A death on the Java side must leave a line behind, not just Android's own message. The
         // handler is installed before the library is touched, because loading it is one of the two
@@ -54,6 +62,27 @@ public class MainActivity extends NativeActivity {
      * runs before the library is loaded, so it cannot use anything the library provides, and it
      * must never be able to fail the app: every error here is swallowed and the app carries on.
      */
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // The window is edge to edge, so Android does not resize it for the keyboard: it only
+        // reports the IME inset, and someone has to apply it. This is that report.
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
+            int px;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                px = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+            } else {
+                px = insets.getSystemWindowInsetBottom();
+            }
+            try {
+                nativeImeInset(px);
+            } catch (Throwable failure) {
+                bootLog("keyboard: the IME inset could not be reported: " + failure);
+            }
+            return insets;
+        });
+    }
+
     private static void bootLog(String line) {
         java.io.File file = new java.io.File(
             "/storage/emulated/0/Android/data/dev.unifiedinbox.app/files/boot-log.txt"

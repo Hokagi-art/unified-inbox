@@ -8,6 +8,37 @@
 //! What is left is one startup line, because it is what answered the question: the panel in
 //! pixels, its density, the size in points, and the language the app is actually using.
 
+/// The keyboard height in pixels, as Android reports it.
+///
+/// Slint's `safe-area-insets` carries the system bars; his phone's screenshot showed the keyboard
+/// covering the composer and the list not shrinking, which is what a window that is never told the
+/// keyboard exists looks like. Java reports the IME inset here and the UI polls it.
+static IME_INSET_PX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// Record the keyboard height Android just reported, and say so when it changes.
+pub fn set_ime_inset(px: i32) {
+    let previous = IME_INSET_PX.swap(px.max(0), std::sync::atomic::Ordering::Relaxed);
+    if previous != px.max(0) {
+        crate::bootlog::note(&format!("keyboard: the system reports an IME inset of {px}px"));
+    }
+}
+
+/// The keyboard height in pixels, or 0 when it is closed.
+pub fn ime_inset_px() -> i32 {
+    IME_INSET_PX.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The JNI entry point Java calls from its window-insets listener.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_dev_unifiedinbox_app_MainActivity_nativeImeInset(
+    _env: *mut jni::sys::JNIEnv,
+    _this: jni::sys::jobject,
+    px: jni::sys::jint,
+) {
+    set_ime_inset(px as i32);
+}
+
 /// Keep the activity so the startup line can reach it after `android_main` returns.
 #[cfg(target_os = "android")]
 pub fn remember(app: &slint::android::AndroidApp) {

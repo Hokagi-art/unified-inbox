@@ -786,6 +786,10 @@ export component AppWindow inherits Window {
     // the on-screen line used to: does the Android backend fill them, or does our own JNI reader
     // have to?
     callback report-insets(float, float, float, float);
+    // The keyboard height is read from Android by the Rust side and pushed into the theme here.
+    // Slint's safe-area insets carry the system bars, not the keyboard, so without this the composer
+    // sat behind the keyboard and the list kept the height the keyboard was covering.
+    callback poll-keyboard();
     // A timer rather than init: init runs inside the constructor, before Rust can attach a handler,
     // and a callback with no handler is dropped without a word.
     in-out property <bool> insets-reported: false;
@@ -796,6 +800,13 @@ export component AppWindow inherits Window {
             root.insets-reported = true;
             root.report-insets(root.safe-area-insets.top / 1px, root.safe-area-insets.bottom / 1px, root.safe-area-insets.left / 1px, root.safe-area-insets.right / 1px);
         }
+    }
+    // Cheap and self-correcting: it only writes the theme when the number changed, so a closed
+    // keyboard costs one comparison every 150ms.
+    Timer {
+        interval: 150ms;
+        running: true;
+        triggered => { root.poll-keyboard(); }
     }
 
     VerticalLayout {
@@ -1828,7 +1839,10 @@ export component AppWindow inherits Window {
                         Rectangle {
                             horizontal-stretch: 1;
                             min-width: 120px;
-                            min-height: 44px;
+                            // Two lines of room, because the return key now makes lines: one line
+                            // tall field would hide what he just typed on a second line.
+                            min-height: 56px;
+                            max-height: 120px;
                             border-radius: Theme.radius-sm;
                             background: Theme.surface_variant;
                             border-width: 1px;
@@ -1857,10 +1871,12 @@ export component AppWindow inherits Window {
                                 // Every keystroke is remembered, so a teardown in the middle of
                                 // writing a message does not take the sentence with it.
                                 edited => { root.draft-edited(self.text); }
-                                // Enter on the keyboard sends, the same as the button: a phone
-                                // keyboard's return key is where a thumb already is.
-                                accepted => { root.send(); }
-                                single-line: true;
+                                // Enter is a new line, not a send: he asked for the return key to
+                                // break the line and leave sending to the button. Nothing here
+                                // listens to `accepted`, so the key reaches the field and does what
+                                // a text field does with it.
+                                single-line: false;
+                                wrap: word-wrap;
                                 font-size: Theme.font-body;
                                 font-family: Theme.font-text-family;
                                 color: Theme.on_surface;

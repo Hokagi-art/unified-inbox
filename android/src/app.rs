@@ -840,6 +840,23 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         crate::bootlog::note("probe: opening the camera scanner");
         crate::scanner::start();
     }
+    // The keyboard is an inset Android knows about and Slint does not: the composer sits above it
+    // and the list gets the rest. Polled rather than pushed, because the value arrives on a Java
+    // thread and Slint properties belong to the event loop.
+    {
+        let weak = ui.as_weak();
+        ui.on_poll_keyboard(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let scale = ui.window().scale_factor();
+            let px = crate::keyboard::ime_inset_px();
+            let dp = if scale > 0.0 { px as f32 / scale } else { 0.0 };
+            let theme = ui.global::<crate::Theme>();
+            if (theme.get_keyboard_inset() - dp).abs() > 0.5 {
+                theme.set_keyboard_inset(dp);
+            }
+        });
+    }
+
     // A Telegram webhook that never got registered - bad network, app closed at the wrong moment -
     // is retried once here, without the person typing the bot token again.
     crate::relay::register_missing_webhooks(state.clone());
