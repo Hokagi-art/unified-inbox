@@ -41,9 +41,14 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           # Not silenced: the first run hid an sdkmanager failure behind > /dev/null and then died
           # two steps later saying the NDK was not there, which read like a different problem.
+          # Both names point at the same root: sdkmanager reads ANDROID_SDK_ROOT, the build reads
+          # ANDROID_HOME, and a mismatch installs the NDK somewhere the build never looks.
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           echo "ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
           echo "ndk directory:"; ls "$ANDROID_HOME/ndk" || true
+          test -d "$ANDROID_HOME/ndk/30.0.16248370" || {
+            echo "the pinned NDK is not installed; this runner cannot build the app"; exit 1; }
       - name: Install Rust targets and cargo-ndk
         run: |
           rustup target add aarch64-linux-android wasm32-unknown-unknown
