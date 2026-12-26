@@ -578,7 +578,18 @@ impl AccountsCopy {
 
 /// Start the app: open the state, build the window, wire the callbacks.
 pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
-    let state = Arc::new(Mutex::new(AppState::boot(&data_dir)?));
+    // Every step below says so, and a failure says which step it was. A phone that closes before
+    // the first frame leaves nothing else behind: the Slint backend finishes the activity when this
+    // function returns, so an error here looks exactly like the app being dismissed, and without
+    // these lines there is no way to tell a failed store from a refused Keystore from a window that
+    // could not be created.
+    eprintln!("boot: data directory {}", data_dir.display());
+    eprintln!("boot: opening the store and the vault");
+    let state = Arc::new(Mutex::new(AppState::boot(&data_dir).map_err(|error| {
+        eprintln!("boot: failed opening the store or the vault: {error}");
+        error
+    })?));
+    eprintln!("boot: the store and the vault are open");
     // The review render can open with a query in the field, so the result state is reviewable
     // without a keyboard.
     if let Ok(query) = std::env::var("SEED_QUERY") {
@@ -601,7 +612,12 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // accessibility nodes, so the leg cannot find the control and tap it. In a release build
     // `probe::open_picker_requested` is compiled to a constant `false` and no intent is read.
     let seed_thread = std::env::var("SEED_THREAD").is_ok() || crate::probe::open_picker_requested();
-    let ui = AppWindow::new()?;
+    eprintln!("boot: creating the window");
+    let ui = AppWindow::new().map_err(|error| {
+        eprintln!("boot: failed creating the window: {error}");
+        error
+    })?;
+    eprintln!("boot: the window exists, filling it");
     // Registered before anything else: the window reports its insets from its own init, and a
     // callback with no handler is silently dropped.
     ui.on_report_insets(|top, bottom, left, right| {

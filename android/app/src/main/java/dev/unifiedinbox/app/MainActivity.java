@@ -20,12 +20,47 @@ import com.google.zxing.integration.android.IntentResult;
  */
 public class MainActivity extends NativeActivity {
     static {
+        // A death on the Java side must leave a line behind, not just Android's own message. The
+        // handler is installed before the library is touched, because loading it is one of the two
+        // things that can end the process here.
+        installCrashLog();
         // NativeActivity opens the library itself with dlopen, which does not register it with this
         // class loader. ART resolves a native method only in the libraries its class loader knows,
         // so without this the call throws UnsatisfiedLinkError ("is the library loaded, e.g.
         // System.loadLibrary?"). Loading it here registers the same file a second way; the framework
         // still starts the Rust main through the lib_name meta-data.
-        System.loadLibrary("unified_inbox_app");
+        try {
+            System.loadLibrary("unified_inbox_app");
+            android.util.Log.i("UnifiedInbox", "library: unified_inbox_app loaded");
+        } catch (Throwable failure) {
+            // Rethrown, because an app without its library cannot run: the point of catching is the
+            // line, which names the file and the reason.
+            android.util.Log.e(
+                "UnifiedInbox",
+                "library: unified_inbox_app could not be loaded, so nothing else will run",
+                failure
+            );
+            throw failure;
+        }
+    }
+
+    /**
+     * Log any uncaught exception before the process goes, then let the default handler do its work.
+     *
+     * A Java exception that crosses into JNI can take the process down with nothing in logcat but
+     * the runtime's own line, and a phone that closes before its first frame leaves a person with
+     * nothing to report. This is the one line that says what happened.
+     */
+    private static void installCrashLog() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
+            android.util.Log.e(
+                "UnifiedInbox",
+                "crash: uncaught on " + thread.getName() + ": " + failure,
+                failure
+            );
+            if (previous != null) previous.uncaughtException(thread, failure);
+        });
     }
 
     /**
