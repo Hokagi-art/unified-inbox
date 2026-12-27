@@ -353,8 +353,17 @@ fn sync_now(
                             crate::keyboard::notify_message(&title, &body);
                         }
                     }
-                    // Something arrived, so the open conversation may now hold a photo whose bytes
-                    // are not on the device. Fetch them, then draw again.
+                    // Something arrived. Fetch the photos of the newest conversations before
+                    // anyone opens them, so the picture is on the disk by then rather than
+                    // downloaded while the person waits.
+                    {
+                        let shared = shared.clone();
+                        runtime::spawn(async move {
+                            crate::media::prefetch(shared).await;
+                        });
+                    }
+                    // And the open conversation may now hold a photo whose bytes are not here yet.
+                    // Fetch those, then draw again.
                     if let Some(thread) = lock(&shared)
                         .ok()
                         .and_then(|state| state.selected.as_ref().map(|id| id.as_str().to_owned()))

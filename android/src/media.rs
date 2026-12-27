@@ -74,6 +74,17 @@ pub fn store_path(dir: &Path, provider_id: &str, bytes: &[u8]) -> PathBuf {
 /// Returns how many arrived. A failure is not fatal and is not silent: the label stays, and the
 /// reason goes to the boot log, because a picture that never appears needs a sentence to explain it.
 pub async fn fetch_missing(shared: Arc<Mutex<AppState>>, thread: String) -> usize {
+    fetch_for_thread(shared, thread, PER_PASS, "opening").await
+}
+
+/// Fetch what one conversation needs, up to `limit` files. `why` names the pass in the log, so
+/// "never triggered" and "triggered and found nothing" stay distinguishable.
+async fn fetch_for_thread(
+    shared: Arc<Mutex<AppState>>,
+    thread: String,
+    limit: usize,
+    why: &str,
+) -> usize {
     let (dir, account_id, pending) = {
         let Ok(state) = shared.lock() else { return 0 };
         let dir = state.media_dir.clone();
@@ -112,15 +123,19 @@ pub async fn fetch_missing(shared: Arc<Mutex<AppState>>, thread: String) -> usiz
                 continue;
             }
             pending.push((provider_id, attachment.mime_type.clone()));
-            if pending.len() >= PER_PASS {
+            if pending.len() >= limit {
                 break;
             }
         }
-        crate::bootlog::note(&format!(
-            "media: opening {thread}: {} to fetch, {} already here",
-            pending.len(),
-            media_seen.saturating_sub(pending.len())
-        ));
+        // The open conversation always says what it found; the prefetch only speaks up when a
+        // conversation actually has something waiting, and sums the pass up below.
+        if why == "opening" || !pending.is_empty() {
+            crate::bootlog::note(&format!(
+                "media: {why} {thread}: {} to fetch, {} already here",
+                pending.len(),
+                media_seen.saturating_sub(pending.len())
+            ));
+        }
         (dir, session_id, pending)
     };
     if pending.is_empty() {
@@ -200,6 +215,41 @@ pub async fn fetch_missing(shared: Arc<Mutex<AppState>>, thread: String) -> usiz
         }
     }
     arrived
+}
+
+/// Fetch the photos of the newest conversations, so opening one draws from the disk.
+///
+/// Without this the fetch began when a conversation was opened, which is the moment a person is
+/// waiting: his own words for it were "it appears late". This runs after a sync that stored
+/// something new, takes one file from each of the few newest conversations that have one waiting,
+/// and stops there - the same cap and the same cache as the on-open fetch, so nothing is downloaded
+/// twice and a busy inbox cannot turn into a stampede.
+pub async fn prefetch(shared: Arc<Mutex<AppState>>) -> usize {
+    const PER_PREFETCH: usize = 4;
+    let threads: Vec<String> = {
+        let Ok(state) = shared.lock() else { return 0 };
+        let mut rows: Vec<&unified_core::ThreadSummary> = state
+            .threads
+            .iter()
+            .filter(|row| !row.archived)
+            .collect();
+        rows.sort_by(|a, b| b.last_message_at.cmp(&a.last_message_at));
+        rows.into_iter().take(6).map(|row| row.id.as_str().to_owned()).collect()
+    };
+    let looked = threads.len();
+    let mut fetched = 0;
+    for thread in threads {
+        if fetched >= PER_PREFETCH {
+            break;
+        }
+        fetched += fetch_for_thread(shared.clone(), thread, 1, "prefetch").await;
+    }
+    // Always one line, so "the prefetch never ran" and "it ran and found nothing waiting" read
+    // differently in the log.
+    crate::bootlog::note(&format!(
+        "media: prefetch looked at {looked} conversation(s), fetched {fetched} photo(s) ahead of opening"
+    ));
+    fetched
 }
 
 /// The image at this path, if it is there and readable.
