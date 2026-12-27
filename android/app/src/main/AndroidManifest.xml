@@ -12,6 +12,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A message that arrives while the app is open is worth a line in the shade. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Asked for at the moment of scanning, never at launch. A refusal leaves the pasted-link
          field as it is; nothing in the app requires the camera. -->

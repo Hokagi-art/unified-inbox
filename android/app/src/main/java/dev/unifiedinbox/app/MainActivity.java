@@ -62,9 +62,77 @@ public class MainActivity extends NativeActivity {
      * runs before the library is loaded, so it cannot use anything the library provides, and it
      * must never be able to fail the app: every error here is swallowed and the app carries on.
      */
+    /** The notification channel a message arrives in, created once. */
+    private static final String MESSAGES_CHANNEL = "messages";
+    /** The activity, for the static entry point Rust calls. */
+    private static MainActivity current;
+
+    /**
+     * Post one notification for a message that arrived while the app is running.
+     *
+     * Called from Rust after a sync that stored something new. Every failure is logged and
+     * swallowed: a notification that cannot be shown must never be the reason a message is lost,
+     * and the message is already in the conversation by the time this is called.
+     */
+    static void notifyMessage(String title, String body) {
+        MainActivity activity = current;
+        if (activity == null) {
+            bootLog("notify: no activity to post from");
+            return;
+        }
+        try {
+            android.app.NotificationManager manager =
+                (android.app.NotificationManager) activity.getSystemService(NOTIFICATION_SERVICE);
+            if (manager == null) {
+                bootLog("notify: no notification service");
+                return;
+            }
+            android.app.NotificationChannel channel = new android.app.NotificationChannel(
+                MESSAGES_CHANNEL,
+                "Messages",
+                android.app.NotificationManager.IMPORTANCE_DEFAULT
+            );
+            manager.createNotificationChannel(channel);
+
+            android.content.Intent open = new android.content.Intent(
+                activity,
+                MainActivity.class
+            );
+            open.setFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            android.app.PendingIntent pending = android.app.PendingIntent.getActivity(
+                activity,
+                0,
+                open,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE
+            );
+            android.app.Notification notification = new android.app.Notification.Builder(
+                activity,
+                MESSAGES_CHANNEL
+            )
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .build();
+            manager.notify((int) (System.currentTimeMillis() & 0x7fffffff), notification);
+            bootLog("notify: posted for " + title);
+        } catch (Throwable failure) {
+            bootLog("notify: could not post: " + failure);
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = this;
+        // Android 13 and later will not show a notification until the person allows it, and the ask
+        // has to come from the activity. A refusal is not fatal: the message is still in the app.
+        if (android.os.Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 1);
+        }
         // The window is edge to edge, so Android does not resize it for the keyboard: it only
         // reports the IME inset, and someone has to apply it. This is that report.
         getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {

@@ -76,8 +76,12 @@ target-sdk-version = 35
 # default profile, with symbols still in the library. Set it here, where it actually applies.
 [profile.release]
 strip = "symbols"
-lto = "thin"
-codegen-units = 1
+# No LTO, on purpose. Every build so far is a debug-signed APK for one phone, and a thin-LTO relink
+# cost two minutes on an idle machine and fifteen under load - the difference between shipping a fix
+# inside one run and losing the run. LTO belongs to the profile that produces a store artifact; when
+# there is one, it gets its own profile rather than taxing every build before it.
+lto = false
+codegen-units = 16
 
 # The Android backend, patched. Upstream 1.19.1 is the newest published version and its
 # get_safe_area can throw, which aborts this app: an uncaught Java exception crossing into JNI

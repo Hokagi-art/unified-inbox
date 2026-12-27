@@ -316,6 +316,24 @@ fn sync_now(
                             &format!("{} new events.", report.applied),
                         ),
                     );
+                    // A message that arrived while the app is running is worth a line in the
+                    // shade: the conversation's name and what it says, from the row the inbox is
+                    // already drawing.
+                    if let Ok(state) = lock(&shared) {
+                        let newest = state
+                            .threads
+                            .iter()
+                            .filter(|thread| thread.unread > 0)
+                            .max_by_key(|thread| thread.last_message_at);
+                        if let Some(thread) = newest {
+                            let title = thread
+                                .peer_name
+                                .clone()
+                                .unwrap_or_else(|| thread.peer_id.clone());
+                            let body = thread.last_text.clone().unwrap_or_default();
+                            crate::keyboard::notify_message(&title, &body);
+                        }
+                    }
                     // Something arrived, so the open conversation may now hold a photo whose bytes
                     // are not on the device. Fetch them, then draw again.
                     if let Some(thread) = lock(&shared)
@@ -1112,6 +1130,24 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
             refresh_messages(&ui, &shared);
             refresh(&ui, &shared);
+            // A conversation with a photo whose bytes are not here yet fetches them when it is
+            // opened, not only when something new arrives: the photos already in the inbox are the
+            // ones a person is most likely to look at first.
+            {
+                let weak = weak.clone();
+                let shared = shared.clone();
+                let thread = thread.as_str().to_owned();
+                runtime::spawn(async move {
+                    if crate::media::fetch_missing(shared.clone(), thread).await == 0 {
+                        return;
+                    }
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() {
+                            refresh_messages(&ui, &shared);
+                        }
+                    });
+                });
+            }
             go(&ui, &shared, SCREEN_THREAD);
         });
     }

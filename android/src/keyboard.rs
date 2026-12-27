@@ -127,6 +127,47 @@ pub fn read_ime_inset_px() -> Option<i32> {
     None
 }
 
+/// Post a notification for a message that arrived while the app is running.
+///
+/// The words are the conversation's name and the message itself; everything Android needs is on the
+/// Java side. A failure here is logged by Java and never reaches the caller: the message is already
+/// stored, and a notification is a courtesy rather than a delivery.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub fn notify_message(title: &str, body: &str) {
+    let Some(app) = ACTIVITY.get().cloned() else {
+        return;
+    };
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }) else {
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else {
+        return;
+    };
+    let Ok(title) = env.new_string(title) else {
+        return;
+    };
+    let Ok(body) = env.new_string(body) else {
+        return;
+    };
+    let _ = env.call_static_method(
+        "dev/unifiedinbox/app/MainActivity",
+        "notifyMessage",
+        "(Ljava/lang/String;Ljava/lang/String;)V",
+        &[
+            jni::objects::JValue::Object(&title),
+            jni::objects::JValue::Object(&body),
+        ],
+    );
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+}
+
+/// No Android, nothing to notify.
+#[cfg(not(target_os = "android"))]
+pub fn notify_message(_title: &str, _body: &str) {}
+
 /// The JNI entry point Java calls from its window-insets listener.
 #[cfg(target_os = "android")]
 #[no_mangle]
