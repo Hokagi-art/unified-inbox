@@ -66,6 +66,10 @@ pub struct User {
     pub is_bot: bool,
     /// First name.
     pub first_name: Option<String>,
+    /// Last name, when the person has one. Telegram sends it and it was being dropped, which left
+    /// every thread titled with half a name.
+    #[serde(default)]
+    pub last_name: Option<String>,
     /// Username without the `@`.
     pub username: Option<String>,
 }
@@ -84,6 +88,9 @@ pub struct Chat {
     pub username: Option<String>,
     /// First name, for private chats.
     pub first_name: Option<String>,
+    /// Last name, for private chats.
+    #[serde(default)]
+    pub last_name: Option<String>,
 }
 
 /// One size of a photo.
@@ -229,6 +236,41 @@ fn message_is_for_bot(message: &Message, bot_user_id: i64) -> bool {
         .unwrap_or(true)
 }
 
+/// A person's name as one line: first and last when both are there, then the username with its
+/// `@`, which is how Telegram itself writes it.
+fn person_name(first: Option<&str>, last: Option<&str>, username: Option<&str>) -> Option<String> {
+    let joined = match (first.map(str::trim), last.map(str::trim)) {
+        (Some(first), Some(last)) if !first.is_empty() && !last.is_empty() => {
+            Some(format!("{first} {last}"))
+        }
+        (Some(first), _) if !first.is_empty() => Some(first.to_owned()),
+        (_, Some(last)) if !last.is_empty() => Some(last.to_owned()),
+        _ => None,
+    };
+    joined.or_else(|| {
+        username
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(|name| format!("@{name}"))
+    })
+}
+
+/// The name of a chat: its title for a group or a channel, otherwise the person in it.
+fn chat_name(chat: &Chat) -> Option<String> {
+    chat.title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            person_name(
+                chat.first_name.as_deref(),
+                chat.last_name.as_deref(),
+                chat.username.as_deref(),
+            )
+        })
+}
+
 fn to_domain(message: &Message, binding: &AccountBinding) -> Result<DomainMessage> {
     let at = DateTime::from_timestamp(message.date, 0).unwrap_or_else(Utc::now);
     let peer_id = message.chat.id.to_string();
@@ -240,18 +282,16 @@ fn to_domain(message: &Message, binding: &AccountBinding) -> Result<DomainMessag
         .at(at)
         .with_raw(raw);
 
-    if let Some(name) = message
-        .chat
-        .title
-        .clone()
-        .or_else(|| message.chat.first_name.clone())
-        .or_else(|| {
-            message
-                .from
-                .as_ref()
-                .and_then(|from| from.first_name.clone())
-        })
-    {
+    // A thread is titled with a person's name, not with their number. Telegram gives a first name,
+    // a last name, a username and a title in different combinations: a private chat has names, a
+    // public one has a username, a group has a title. Whatever is there is better than the chat id,
+    // and the id stays as the last resort because it is the only thing left that is true.
+    if let Some(name) = chat_name(&message.chat).or_else(|| {
+        message
+            .from
+            .as_ref()
+            .and_then(|from| person_name(from.first_name.as_deref(), from.last_name.as_deref(), from.username.as_deref()))
+    }) {
         built = built.with_peer_name(name);
     }
 
@@ -347,6 +387,69 @@ mod tests {
                 assert_eq!(message.provider_id, "101");
                 assert_eq!(message.text.as_deref(), Some("hi from telegram"));
                 assert_eq!(message.peer_name.as_deref(), Some("Ahmed"));
+            }
+            other => panic!("expected a message, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_thread_is_named_with_the_whole_name_the_payload_carries() {
+        let raw = r#"[{
+          "update_id": 11,
+          "message": {
+            "message_id": 201,
+            "from": { "id": 555000111, "is_bot": false, "first_name": "Ahmed", "last_name": "Mosaad", "username": "ahmedm" },
+            "chat": { "id": 555000111, "type": "private", "first_name": "Ahmed", "last_name": "Mosaad", "username": "ahmedm" },
+            "date": 1766400000,
+            "text": "hello"
+          }
+        }]"#;
+        let events = events(&updates(raw), &[binding()]).unwrap();
+        match &events[0] {
+            WebhookEvent::Message(message) => {
+                assert_eq!(message.peer_name.as_deref(), Some("Ahmed Mosaad"))
+            }
+            other => panic!("expected a message, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_chat_with_no_name_falls_back_to_the_username_and_never_to_nothing() {
+        let raw = r#"[{
+          "update_id": 12,
+          "message": {
+            "message_id": 202,
+            "from": { "id": 555000222, "is_bot": false, "username": "quietperson" },
+            "chat": { "id": 555000222, "type": "private", "username": "quietperson" },
+            "date": 1766400000,
+            "text": "no name here"
+          }
+        }]"#;
+        let events = events(&updates(raw), &[binding()]).unwrap();
+        match &events[0] {
+            WebhookEvent::Message(message) => {
+                assert_eq!(message.peer_name.as_deref(), Some("@quietperson"))
+            }
+            other => panic!("expected a message, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_group_is_named_by_its_title() {
+        let raw = r#"[{
+          "update_id": 13,
+          "message": {
+            "message_id": 203,
+            "from": { "id": 555000333, "is_bot": false, "first_name": "Sara" },
+            "chat": { "id": -1001234567890, "type": "supergroup", "title": "Team" },
+            "date": 1766400000,
+            "text": "in the group"
+          }
+        }]"#;
+        let events = events(&updates(raw), &[binding()]).unwrap();
+        match &events[0] {
+            WebhookEvent::Message(message) => {
+                assert_eq!(message.peer_name.as_deref(), Some("Team"))
             }
             other => panic!("expected a message, got {other:?}"),
         }
