@@ -15,6 +15,7 @@ pub mod bootlog;
 pub mod format;
 #[allow(unsafe_code)]
 pub mod keyboard;
+pub mod media;
 /// The Android Keystore bridge. Android only: the desktop build has no Keystore.
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]

@@ -18,7 +18,7 @@ use unified_core::{
 
 use crate::state::{AppError, AppState, Session};
 
-fn transport() -> Arc<dyn HttpTransport> {
+pub(crate) fn transport() -> Arc<dyn HttpTransport> {
     Arc::new(ReqwestTransport::new())
 }
 

@@ -49,6 +49,8 @@ pub struct Session {
 
 /// The app state: the local database, the vault and the derived view data.
 pub struct AppState {
+    /// Where fetched media lives, next to the database that describes it.
+    pub media_dir: std::path::PathBuf,
     /// The device database.
     ///
     /// Kept inside the state lock rather than behind an `Arc`: a SQLite connection is `Send` but
@@ -99,6 +101,7 @@ impl AppState {
     /// Open the database and vault, and register every linked account with the store.
     pub fn boot(data_dir: impl AsRef<Path>) -> Result<Self, AppError> {
         let data_dir = data_dir.as_ref().to_path_buf();
+        let media_dir = data_dir.join("media");
         let store = Store::open(data_dir.join("inbox.sqlite"))?;
         let mut vault = Vault::open(&data_dir)?;
         // Before the sessions are read: a first run has to find the sample accounts in the vault.
@@ -164,6 +167,7 @@ impl AppState {
             query: String::new(),
             system_dark: false,
             data_dir,
+            media_dir,
         };
         state.reload()?;
         Ok(state)
@@ -965,9 +969,33 @@ impl AppState {
         match self.store.thread_messages(thread, 300) {
             Ok(messages) => messages
                 .into_iter()
-                .map(|message| MessageRow {
+                .map(|message| {
+                    // A fetched photo is drawn from the disk on every view; a message whose bytes
+                    // are not here yet keeps its label, which is what the screen showed before
+                    // there was any media path at all.
+                    let image = message
+                        .attachments
+                        .first()
+                        .filter(|attachment| {
+                            attachment.kind == unified_core::domain::AttachmentKind::Image
+                        })
+                        .and_then(|attachment| attachment.provider_id.as_deref())
+                        .and_then(|provider_id| {
+                            let path = crate::media::cache_path(
+                                &self.media_dir,
+                                provider_id,
+                                message
+                                    .attachments
+                                    .first()
+                                    .and_then(|attachment| attachment.mime_type.as_deref()),
+                            );
+                            crate::media::load(&path)
+                        })
+                        .unwrap_or_default();
+                    MessageRow {
                     id: message.id.as_str().into(),
                     text: message.text.clone().unwrap_or_default().into(),
+                    image,
                     kind_label: Self::media_label(&message).into(),
                     reactions: Self::reaction_line(&message.raw).into(),
                     provider_id: message.provider_id.clone().into(),
@@ -979,6 +1007,7 @@ impl AppState {
                         .map(|status| format!("{status:?}").to_lowercase())
                         .unwrap_or_default()
                         .into(),
+                    }
                 })
                 .collect(),
             Err(error) => {

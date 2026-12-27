@@ -316,6 +316,26 @@ fn sync_now(
                             &format!("{} new events.", report.applied),
                         ),
                     );
+                    // Something arrived, so the open conversation may now hold a photo whose bytes
+                    // are not on the device. Fetch them, then draw again.
+                    if let Some(thread) = lock(&shared)
+                        .ok()
+                        .and_then(|state| state.selected.as_ref().map(|id| id.as_str().to_owned()))
+                    {
+                        let weak = ui.as_weak();
+                        let shared = shared.clone();
+                        runtime::spawn(async move {
+                            let arrived = crate::media::fetch_missing(shared.clone(), thread).await;
+                            if arrived == 0 {
+                                return;
+                            }
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(ui) = weak.upgrade() {
+                                    refresh_messages(&ui, &shared);
+                                }
+                            });
+                        });
+                    }
                 }
                 Err(error) => {
                     ui.set_inbox_state(2);
