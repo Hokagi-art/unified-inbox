@@ -63,6 +63,7 @@ pub async fn fetch_missing(shared: Arc<Mutex<AppState>>, thread: String) -> usiz
             .find(|row| row.id.as_str() == thread)
             .map(|row| row.account.account_id.as_str().to_owned())
         else {
+            crate::bootlog::note(&format!("media: no thread {thread} to fetch for"));
             return 0;
         };
         let Ok(messages) = state
@@ -72,10 +73,11 @@ pub async fn fetch_missing(shared: Arc<Mutex<AppState>>, thread: String) -> usiz
             return 0;
         };
         let mut pending: Vec<(String, Option<String>)> = Vec::new();
+        let mut media_seen = 0usize;
         for message in messages {
-            if message.kind != unified_core::MessageKind::Media {
-                continue;
-            }
+            // No check on MessageKind: a photo with a caption is kind Text, because the caption is
+            // words, and gating on Media skipped exactly the photos most likely to exist. The
+            // attachment is the fact that matters.
             let Some(attachment) = message.attachments.first() else {
                 continue;
             };
@@ -85,6 +87,7 @@ pub async fn fetch_missing(shared: Arc<Mutex<AppState>>, thread: String) -> usiz
             let Some(provider_id) = attachment.provider_id.clone() else {
                 continue;
             };
+            media_seen += 1;
             if cache_path(&dir, &provider_id, attachment.mime_type.as_deref()).exists() {
                 continue;
             }
@@ -93,6 +96,11 @@ pub async fn fetch_missing(shared: Arc<Mutex<AppState>>, thread: String) -> usiz
                 break;
             }
         }
+        crate::bootlog::note(&format!(
+            "media: opening {thread}: {} to fetch, {} already here",
+            pending.len(),
+            media_seen.saturating_sub(pending.len())
+        ));
         (dir, session_id, pending)
     };
     if pending.is_empty() {
