@@ -201,6 +201,9 @@ async fn fetch_for_thread(
         match std::fs::write(&path, &bytes) {
             Ok(()) => {
                 arrived += 1;
+                if let Ok(mut state) = shared.lock() {
+                    state.media_landed = state.media_landed.saturating_add(1);
+                }
                 crate::bootlog::note(&format!(
                     "media: {} bytes in {}ms -> {}",
                     bytes.len(),

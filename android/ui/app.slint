@@ -795,6 +795,8 @@ export component AppWindow inherits Window {
     // Slint's safe-area insets carry the system bars, not the keyboard, so without this the composer
     // sat behind the keyboard and the list kept the height the keyboard was covering.
     callback poll-keyboard();
+    // Fired by the timer above: rebuild the open conversation when a photo has landed on disk.
+    callback poll-media();
     // A timer rather than init: init runs inside the constructor, before Rust can attach a handler,
     // and a callback with no handler is dropped without a word.
     in-out property <bool> insets-reported: false;
@@ -812,6 +814,14 @@ export component AppWindow inherits Window {
         interval: 150ms;
         running: true;
         triggered => { root.poll-keyboard(); }
+    }
+    // A photo is downloaded on a background thread and only becomes a picture when the UI thread
+    // rebuilds the list. This timer is that rebuild, asked for by the UI thread itself: it costs a
+    // number comparison every 300ms and does nothing at all until a photo has landed.
+    Timer {
+        interval: 300ms;
+        running: true;
+        triggered => { root.poll-media(); }
     }
 
     VerticalLayout {

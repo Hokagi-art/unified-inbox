@@ -931,6 +931,37 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    {
+        // The UI thread's own check for photos that landed on the disk, driven by the timer in the
+        // interface. Nothing here touches the network and nothing runs until a photo has arrived:
+        // the only cost per tick is comparing one number.
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        let seen = std::rc::Rc::new(std::cell::Cell::new(0u64));
+        ui.on_poll_media(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let (landed, open_thread) = match lock(&shared) {
+                Ok(state) => (
+                    state.media_landed,
+                    state.selected.as_ref().map(|id| id.as_str().to_owned()),
+                ),
+                Err(_) => return,
+            };
+            if landed == seen.get() {
+                return;
+            }
+            let fresh = landed.saturating_sub(seen.get());
+            seen.set(landed);
+            let Some(thread) = open_thread else { return };
+            refresh_messages(&ui, &shared);
+            // Proof that the list was rebuilt, separate from proof that the bytes arrived: the
+            // download says "bytes -> path", this says the screen was redrawn after it.
+            crate::bootlog::note(&format!(
+                "media: repaint after {fresh} photo(s) landed, conversation {thread}"
+            ));
+        });
+    }
+
     // A Telegram webhook that never got registered - bad network, app closed at the wrong moment -
     // is retried once here, without the person typing the bot token again.
     crate::relay::register_missing_webhooks(state.clone());

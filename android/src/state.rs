@@ -81,6 +81,13 @@ pub struct AppState {
     pub system_dark: bool,
     /// Where the database and vault live.
     pub data_dir: PathBuf,
+    /// Counts the photos that have landed on the disk since the app started.
+    ///
+    /// A photo is downloaded on a background thread, and Slint draws only what the UI thread tells
+    /// it to draw: without a number for the UI thread to notice, a file that arrives while a
+    /// conversation is open stays invisible until something else rebuilds the list. He described
+    /// exactly that - he had to press تحديث before the picture appeared.
+    pub media_landed: u64,
 }
 
 impl std::fmt::Debug for AppState {
@@ -168,6 +175,7 @@ impl AppState {
             system_dark: false,
             data_dir,
             media_dir,
+            media_landed: 0,
         };
         state.reload()?;
         Ok(state)
