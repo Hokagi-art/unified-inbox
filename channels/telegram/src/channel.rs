@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use chrono::Utc;
 
 use unified_core::channel::{
-    Channel, ChannelCapabilities, OutboundBody, ReactionReceipt, ReactionRequest, SendReceipt,
-    SendRequest, WebhookOutcome, WebhookRequest,
+    Channel, ChannelCapabilities, MediaLocation, OutboundBody, ReactionReceipt, ReactionRequest,
+    SendReceipt, SendRequest, WebhookOutcome, WebhookRequest,
 };
 use unified_core::domain::{AccountRef, ChannelId, DeliveryStatus};
 use unified_core::transport::HttpTransport;
@@ -152,6 +152,40 @@ impl Channel for TelegramBotChannel {
         })
     }
 
+    /// Turn a Telegram file id into a downloadable URL.
+    ///
+    /// Telegram keeps the bytes behind a second call: the message names a file id, `getFile` answers
+    /// with a path, and that path is only good for this bot. Both halves are here, so the caller
+    /// gets one URL and one credential.
+    async fn locate_media(
+        &self,
+        account: &AccountRef,
+        provider_id: &str,
+    ) -> Result<MediaLocation> {
+        let binding = self
+            .binding_for_account(account)
+            .ok_or_else(|| Error::Auth(format!("no credentials for {account}")))?;
+        let response = self
+            .transport
+            .post_json(
+                &binding.config.get_file_url(),
+                None,
+                &serde_json::json!({ "file_id": provider_id }),
+            )
+            .await?;
+        let file_path = response
+            .get("result")
+            .and_then(|result| result.get("file_path"))
+            .and_then(|path| path.as_str())
+            .filter(|path| !path.is_empty())
+            .ok_or_else(|| Error::InvalidPayload("getFile returned no file_path".to_owned()))?;
+        Ok(MediaLocation {
+            url: binding.config.file_url(file_path),
+            // The bot token is part of the URL Telegram serves files from, so no header is needed.
+            bearer: None,
+        })
+    }
+
     async fn send(&self, request: SendRequest) -> Result<SendReceipt> {
         let binding = self
             .binding_for_account(&request.account)
@@ -275,6 +309,50 @@ mod tests {
             "text": "hi from telegram"
           }
         }"#
+    }
+
+    #[test]
+    fn a_photo_file_id_becomes_a_url_the_bot_can_download() {
+        // getFile is the second half of a Telegram photo: the message carries a file id, and the
+        // bytes are behind the path this call answers with.
+        let transport = Arc::new(FakeTransport::new(json!({
+            "ok": true,
+            "result": { "file_id": "AgACAgQAAx", "file_path": "photos/file_7.jpg" }
+        })));
+        let channel = channel(transport.clone());
+
+        let location = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async { channel.locate_media(&account(), "AgACAgQAAx").await })
+            .expect("getFile answers with a path");
+
+        assert_eq!(
+            location.url,
+            "https://api.telegram.org/file/bot123:abc/photos/file_7.jpg"
+        );
+        assert_eq!(location.bearer, None, "the token is part of the URL");
+        let posts = transport.posts.lock().unwrap();
+        assert_eq!(posts.len(), 1);
+        assert!(posts[0].0.ends_with("/getFile"), "the call is getFile");
+        assert_eq!(posts[0].2["file_id"], json!("AgACAgQAAx"));
+    }
+
+    #[test]
+    fn a_file_id_telegram_refuses_is_an_error_not_an_empty_picture() {
+        let transport = Arc::new(FakeTransport::new(json!({ "ok": true, "result": {} })));
+        let channel = channel(transport);
+        let error = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async { channel.locate_media(&account(), "gone").await })
+            .expect_err("no path is a failure");
+        assert!(
+            error.to_string().contains("file_path"),
+            "the error names what was missing: {error}"
+        );
     }
 
     #[test]

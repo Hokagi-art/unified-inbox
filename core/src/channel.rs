@@ -251,6 +251,15 @@ pub struct ReactionReceipt {
     pub sent_at: DateTime<Utc>,
 }
 
+/// Where a provider keeps the bytes of one attachment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MediaLocation {
+    /// The URL the bytes are served from.
+    pub url: String,
+    /// A bearer token, when the URL needs one rather than carrying it.
+    pub bearer: Option<String>,
+}
+
 #[async_trait]
 pub trait Channel: Send + Sync + fmt::Debug {
     /// Which channel this adapter speaks for.
@@ -281,6 +290,19 @@ pub trait Channel: Send + Sync + fmt::Debug {
     }
 
     /// Mark a message as read, where the provider supports it.
+    /// Where an attachment's bytes can be fetched from, and with what credential.
+    ///
+    /// A provider that serves media as a file rather than inline names a file id in the message and
+    /// needs a second call to turn it into a URL. The default refuses: a channel that cannot fetch
+    /// media says so instead of returning an empty picture.
+    async fn locate_media(
+        &self,
+        _account: &AccountRef,
+        _provider_id: &str,
+    ) -> Result<MediaLocation> {
+        Err(Error::Auth("this channel cannot fetch media".to_owned()))
+    }
+
     async fn mark_read(&self, account: &AccountRef, provider_message_id: &str) -> Result<()> {
         let _ = (account, provider_message_id);
         Err(Error::Unsupported(format!(
