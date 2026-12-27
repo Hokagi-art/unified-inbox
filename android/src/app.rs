@@ -306,6 +306,25 @@ fn sync_now(
                     );
                 }
                 Ok(report) => {
+                    // A message that arrives in the conversation being read is read: the person is
+                    // looking at it, so leaving it unread would grow a badge over a thread they are
+                    // already inside.
+                    if let Ok(mut state) = lock(&shared) {
+                        let reading = state
+                            .selected
+                            .clone()
+                            .and_then(|id| {
+                                state
+                                    .threads
+                                    .iter()
+                                    .find(|row| row.id == id)
+                                    .map(|row| row.unread > 0)
+                            })
+                            .unwrap_or(false);
+                        if reading {
+                            let _ = state.mark_selected_read();
+                        }
+                    }
                     refresh(&ui, &shared);
                     refresh_messages(&ui, &shared);
                     ui.set_inbox_state(0);

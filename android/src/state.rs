@@ -382,7 +382,14 @@ impl AppState {
                     .clone()
                     .unwrap_or_else(|| thread.peer_id.clone());
                 let unread = thread.unread.min(i32::MAX as u32) as i32;
-                let preview = format::preview(thread.last_text.as_deref());
+                // The store writes a neutral "[media]" for a message with no words; the inbox says
+                // it in the app's language instead of showing an English placeholder in an Arabic
+                // list.
+                let last_text = match thread.last_text.as_deref() {
+                    Some("[media]") => Some(if self.rtl { "مرفق" } else { "Attachment" }),
+                    other => other,
+                };
+                let preview = format::preview(last_text);
                 ThreadRow {
                     id: thread.id.as_str().into(),
                     title: title.clone().into(),
