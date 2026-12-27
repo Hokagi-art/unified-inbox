@@ -112,7 +112,7 @@ fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppEr
 
 /// The interface language, for the places that have no state at hand: an error sentence has to be
 /// in the language the person is reading.
-static APP_RTL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+pub(crate) static APP_RTL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// Turn an error into one short sentence for the person, and put the whole thing in the log.
 ///
@@ -848,7 +848,15 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         ui.on_poll_keyboard(move || {
             let Some(ui) = weak.upgrade() else { return };
             let scale = ui.window().scale_factor();
-            let px = crate::keyboard::ime_inset_px();
+            // Asked of Android on every tick: a listener that never fires cannot be missed this way,
+            // and the boot log carries a line whenever the number changes.
+            let px = match crate::keyboard::read_ime_inset_px() {
+                Some(px) => {
+                    crate::keyboard::set_ime_inset(px);
+                    px
+                }
+                None => crate::keyboard::ime_inset_px(),
+            };
             let dp = if scale > 0.0 { px as f32 / scale } else { 0.0 };
             let theme = ui.global::<crate::Theme>();
             if (theme.get_keyboard_inset() - dp).abs() > 0.5 {

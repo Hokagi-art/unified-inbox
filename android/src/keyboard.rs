@@ -17,15 +17,114 @@ static IME_INSET_PX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32
 
 /// Record the keyboard height Android just reported, and say so when it changes.
 pub fn set_ime_inset(px: i32) {
-    let previous = IME_INSET_PX.swap(px.max(0), std::sync::atomic::Ordering::Relaxed);
-    if previous != px.max(0) {
+    let px = px.max(0);
+    let previous = IME_INSET_PX.swap(px, std::sync::atomic::Ordering::Relaxed);
+    if previous != px {
         crate::bootlog::note(&format!("keyboard: the system reports an IME inset of {px}px"));
+    }
+    // Every non-zero reading that differs from the last logged one is worth a line: a keyboard that
+    // opens and closes without a single line is what made the first attempt unfalsifiable.
+    if px > 0 {
+        static LAST_LOGGED: std::sync::atomic::AtomicI32 =
+            std::sync::atomic::AtomicI32::new(-1);
+        if LAST_LOGGED.swap(px, std::sync::atomic::Ordering::Relaxed) != px {
+            crate::bootlog::note(&format!(
+                "keyboard: the keyboard is up, {px}px of it"
+            ));
+        }
     }
 }
 
 /// The keyboard height in pixels, or 0 when it is closed.
 pub fn ime_inset_px() -> i32 {
     IME_INSET_PX.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Ask Android for the keyboard height directly.
+///
+/// The Java listener this replaced was never called on his phone - no line, ever - because a
+/// NativeActivity's decor view does not hand insets to a listener installed after the first
+/// dispatch. Reading the value on the UI's own tick has no such dependency: it asks the window what
+/// its current insets are, every time, and cannot be missed because a callback did not fire.
+///
+/// `None` means the question could not be asked at all (no activity, or the call failed), which is
+/// different from a keyboard that is closed: that answers `Some(0)`.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub fn read_ime_inset_px() -> Option<i32> {
+    let app = ACTIVITY.get().cloned()?;
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    // SAFETY: the activity outlives this call; it is owned by the Android runtime.
+    let activity =
+        unsafe { jni::objects::JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+
+    let bottom = |env: &mut jni::JNIEnv, insets: &jni::objects::JObject| -> Option<i32> {
+        // API 30 and later: the ime() inset is the keyboard, and nothing else is.
+        let ime = env
+            .call_static_method("android/view/WindowInsets$Type", "ime", "()I", &[])
+            .ok()
+            .and_then(|value| value.i().ok());
+        if let Some(ime) = ime {
+            if let Ok(insets_of) = env.call_method(
+                insets,
+                "getInsets",
+                "(I)Landroid/graphics/Insets;",
+                &[jni::objects::JValue::Int(ime)],
+            ) {
+                if let Ok(insets_of) = insets_of.l() {
+                    if let Ok(value) = env.get_field(&insets_of, "bottom", "I") {
+                        if let Ok(value) = value.i() {
+                            return Some(value);
+                        }
+                    }
+                }
+            }
+        }
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        // Before API 30 the keyboard is part of the system window inset.
+        env.get_field(insets, "systemWindowInsetBottom", "I")
+            .ok()
+            .and_then(|value| value.i().ok())
+    };
+
+    let window = env
+        .call_method(&activity, "getWindow", "()Landroid/view/Window;", &[])
+        .ok()?
+        .l()
+        .ok()?;
+    let decor = env
+        .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])
+        .ok()?
+        .l()
+        .ok()?;
+    let insets = env
+        .call_method(
+            &decor,
+            "getRootWindowInsets",
+            "()Landroid/view/WindowInsets;",
+            &[],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    if insets.is_null() {
+        return None;
+    }
+    let px = bottom(&mut env, &insets);
+    // A pending exception would abort the process on the next JNI call; nothing here is worth that.
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    px
+}
+
+/// No Android, no keyboard to ask about.
+#[cfg(not(target_os = "android"))]
+pub fn read_ime_inset_px() -> Option<i32> {
+    None
 }
 
 /// The JNI entry point Java calls from its window-insets listener.

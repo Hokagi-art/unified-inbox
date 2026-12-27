@@ -54,6 +54,9 @@ export struct FolderPill {
 export struct MessageRow {
     id: string,
     text: string,
+    /// What the message carries when it carries no words of its own: "صورة", "Photo", "ملف" and so
+    /// on. Empty for a plain text message, which needs no label to say what it is.
+    kind-label: string,
     time: string,
     outbound: bool,
     failed: bool,
@@ -1635,7 +1638,21 @@ export component AppWindow inherits Window {
                                     padding-bottom: Theme.space-sm;
                                     spacing: Theme.space-xs;
 
-                                    Text {
+                                    // A photo or a file with no caption used to draw an empty bubble:
+                                    // the row carried only text, and a picture has none. The label
+                                    // says what arrived until the bytes themselves are shown.
+                                    if row.kind-label != "" : Text {
+                                        text: row.kind-label;
+                                        accessible-role: text;
+                                        accessible-label: row.kind-label;
+                                        color: row.failed
+                                            ? Theme.on_error
+                                            : (row.outbound ? Theme.on_primary_container : Theme.on_surface);
+                                        font-weight: 600;
+                                        wrap: word-wrap;
+                                        horizontal-alignment: row.outbound ? right : left;
+                                    }
+                                    if row.text != "" : Text {
                                         text: row.text;
                                         accessible-role: text;
                                         accessible-label: row.text;

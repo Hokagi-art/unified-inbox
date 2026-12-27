@@ -968,6 +968,7 @@ impl AppState {
                 .map(|message| MessageRow {
                     id: message.id.as_str().into(),
                     text: message.text.clone().unwrap_or_default().into(),
+                    kind_label: Self::media_label(&message).into(),
                     reactions: Self::reaction_line(&message.raw).into(),
                     provider_id: message.provider_id.clone().into(),
                     time: format::message_time(message.sent_at).into(),
@@ -985,6 +986,32 @@ impl AppState {
                 Vec::new()
             }
         }
+    }
+
+    /// What a message carries, in the language the app is showing, for the messages that carry no
+    /// words of their own. A caption is words, so a photo with a caption is not labelled: the
+    /// caption is what the person wrote and the label would only push it down the bubble.
+    fn media_label(message: &unified_core::Message) -> String {
+        if message.text.as_deref().map(str::trim).is_some_and(|text| !text.is_empty()) {
+            return String::new();
+        }
+        use unified_core::domain::AttachmentKind;
+        let kind = message.attachments.first().map(|attachment| attachment.kind);
+        let rtl = crate::app::APP_RTL.load(std::sync::atomic::Ordering::Relaxed);
+        let (ar, en) = match kind {
+            Some(AttachmentKind::Image) => ("صورة", "Photo"),
+            Some(AttachmentKind::Video) => ("فيديو", "Video"),
+            Some(AttachmentKind::Audio) => ("تسجيل صوتي", "Audio"),
+            Some(AttachmentKind::Voice) => ("رسالة صوتية", "Voice message"),
+            Some(AttachmentKind::Sticker) => ("ملصق", "Sticker"),
+            Some(AttachmentKind::Document) => ("ملف", "File"),
+            Some(AttachmentKind::Location) => ("موقع", "Location"),
+            Some(AttachmentKind::Contact) => ("جهة اتصال", "Contact"),
+            Some(AttachmentKind::Unknown) => ("مرفق", "Attachment"),
+            None if message.kind == unified_core::MessageKind::Media => ("مرفق", "Attachment"),
+            None => return String::new(),
+        };
+        if rtl { ar.to_owned() } else { en.to_owned() }
     }
 
     /// The reactions on one message, counted and in the order they first appeared.
