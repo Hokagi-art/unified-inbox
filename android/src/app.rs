@@ -393,6 +393,36 @@ fn sync_now(
     });
 }
 
+/// Rebuild the open conversation from the disk, and say so in the log.
+///
+/// This exists because the screen can be behind the disk: a photo can be sitting in the cache while
+/// the list was drawn before it was drawable. Every rebuild writes a line, so "the list was rebuilt
+/// and still showed the label" and "the list was never rebuilt" stay distinguishable in his log.
+fn redraw_after_opening(
+    weak: &slint::Weak<AppWindow>,
+    shared: &Arc<Mutex<AppState>>,
+    thread: &str,
+    arrived: usize,
+    delay_ms: Option<u64>,
+) {
+    let weak = weak.clone();
+    let shared = shared.clone();
+    let thread = thread.to_owned();
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        refresh_messages(&ui, &shared);
+        let drawn = slint::Model::row_count(&ui.get_messages());
+        match delay_ms {
+            None => crate::bootlog::note(&format!(
+                "media: redraw {thread} after opening ({arrived} fetched), {drawn} row(s) on screen"
+            )),
+            Some(ms) => crate::bootlog::note(&format!(
+                "media: late redraw {thread} {ms}ms after opening, {drawn} row(s) on screen"
+            )),
+        }
+    });
+}
+
 /// The account the pairing and devices screens act on: the open thread's account, else the first
 /// linked one.
 fn chosen_account(state: &AppState) -> Option<String> {
@@ -937,28 +967,36 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         // the only cost per tick is comparing one number.
         let weak = ui.as_weak();
         let shared = state.clone();
-        let seen = std::rc::Rc::new(std::cell::Cell::new(0u64));
+        let seen = std::rc::Rc::new(std::cell::Cell::new((0u64, 0u64)));
+        let seen_landed = std::rc::Rc::new(std::cell::Cell::new(0u64));
         ui.on_poll_media(move || {
             let Some(ui) = weak.upgrade() else { return };
-            let (landed, open_thread) = match lock(&shared) {
+            // Two things can leave the screen behind: a photo that landed while it was open, and a
+            // screen that was drawn before the photo could be drawn. The first moves the counter;
+            // the second only moves the cache. Watching both means the poll covers a stale view and
+            // not only a fresh arrival.
+            let (landed, cached, open_thread) = match lock(&shared) {
                 Ok(state) => (
                     state.media_landed,
+                    crate::media::cached_count(&state.media_dir),
                     state.selected.as_ref().map(|id| id.as_str().to_owned()),
                 ),
                 Err(_) => return,
             };
-            if landed == seen.get() {
+            let signature = (landed, cached as u64);
+            if signature == seen.get() {
                 return;
             }
-            let fresh = landed.saturating_sub(seen.get());
-            seen.set(landed);
+            seen.set(signature);
             let Some(thread) = open_thread else { return };
             refresh_messages(&ui, &shared);
             // Proof that the list was rebuilt, separate from proof that the bytes arrived: the
             // download says "bytes -> path", this says the screen was redrawn after it.
             crate::bootlog::note(&format!(
-                "media: repaint after {fresh} photo(s) landed, conversation {thread}"
+                "media: repaint after {} photo(s) landed, {cached} in the cache, conversation {thread}",
+                landed.saturating_sub(seen_landed.get())
             ));
+            seen_landed.set(landed);
         });
     }
 
@@ -1197,14 +1235,18 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 let shared = shared.clone();
                 let thread = thread.as_str().to_owned();
                 runtime::spawn(async move {
-                    if crate::media::fetch_missing(shared.clone(), thread).await == 0 {
-                        return;
+                    let arrived = crate::media::fetch_missing(shared.clone(), thread.clone()).await;
+                    // Redraw even when this pass fetched nothing. His log said "0 to fetch, 3
+                    // already here" and the bubbles still showed the attachment label: the bytes
+                    // were on the disk while the screen had been drawn before they could be drawn.
+                    // So the open path redraws once when the pass is done, and twice more shortly
+                    // after, which is when a picture Slint has not finished decoding turns into
+                    // pixels.
+                    redraw_after_opening(&weak, &shared, &thread, arrived, None);
+                    for delay in [250u64, 900] {
+                        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                        redraw_after_opening(&weak, &shared, &thread, arrived, Some(delay));
                     }
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(ui) = weak.upgrade() {
-                            refresh_messages(&ui, &shared);
-                        }
-                    });
                 });
             }
             go(&ui, &shared, SCREEN_THREAD);

@@ -56,6 +56,12 @@ export struct MessageRow {
     text: string,
     /// The fetched picture, when there is one. Empty means the label stands in for it.
     image: image,
+    /// Whether a picture is on the disk for this message. The view cannot ask that of the image
+    /// handle: a handle whose bytes Slint has not decoded yet reports no width, and the old
+    /// `if row.image.width > 0` then drew the label instead of the picture and never looked again,
+    /// because the condition is only re-evaluated when the row itself changes. This is the fact the
+    /// screen actually needs, and it is known before any decoding happens.
+    has-image: bool,
     /// What the message carries when it carries no words of its own: "صورة", "Photo", "ملف" and so
     /// on. Empty for a plain text message, which needs no label to say what it is.
     kind-label: string,
@@ -1655,16 +1661,26 @@ export component AppWindow inherits Window {
                                     // A fixed width, because a width taken from the layout makes
                                     // the bubble size itself from the picture and the picture from
                                     // the bubble, which Slint refuses as a binding loop.
-                                    if row.image.width > 0 : Image {
+                                    // The element exists whenever a picture is on disk, even before
+                                    // Slint has decoded it, so the decode has somewhere to land and
+                                    // the screen repaints itself when the pixels are ready. The
+                                    // height falls back to a square until the real size is known,
+                                    // and follows the picture once it is.
+                                    if row.has-image : Image {
                                         source: row.image;
                                         width: 200px;
-                                        height: 200px * row.image.height / max(1, row.image.width);
+                                        height: row.image.width > 0
+                                            ? 200px * row.image.height / max(1, row.image.width)
+                                            : 150px;
                                         image-fit: contain;
                                     }
                                     // A photo or a file with no caption used to draw an empty bubble:
                                     // the row carried only text, and a picture has none. The label
                                     // says what arrived until the bytes themselves are shown.
-                                    if row.kind-label != "" : Text {
+                                    // The label stands in only while there is no picture to show:
+                                    // either nothing is on the disk, or the bytes are there but
+                                    // Slint has not produced pixels yet.
+                                    if row.kind-label != "" && (!row.has-image || row.image.width == 0) : Text {
                                         text: row.kind-label;
                                         accessible-role: text;
                                         accessible-label: row.kind-label;

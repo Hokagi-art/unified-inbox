@@ -281,6 +281,27 @@ pub fn load(path: &Path) -> Option<slint::Image> {
             }
         }
     }
-    slint::Image::load_from_path(&path).ok()
+    match slint::Image::load_from_path(&path) {
+        Ok(image) => Some(image),
+        Err(error) => {
+            // The bytes are on the disk and Slint will not turn them into pixels. That is a
+            // different fault from "the file is not here", and without this line the two look the
+            // same on the screen: an attachment label.
+            crate::bootlog::note(&format!(
+                "media: {} is on disk but will not load: {error}",
+                path.display()
+            ));
+            None
+        }
+    }
+}
+
+/// How many files the media cache holds. Read once per interface tick: a directory listing of a
+/// few dozen entries, and the cheapest way for the UI thread to notice that the disk changed
+/// underneath a screen that was already drawn.
+pub fn cached_count(dir: &Path) -> usize {
+    std::fs::read_dir(dir)
+        .map(|entries| entries.flatten().count())
+        .unwrap_or(0)
 }
 

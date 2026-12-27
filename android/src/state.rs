@@ -988,7 +988,7 @@ impl AppState {
                     // A fetched photo is drawn from the disk on every view; a message whose bytes
                     // are not here yet keeps its label, which is what the screen showed before
                     // there was any media path at all.
-                    let image = message
+                    let on_disk = message
                         .attachments
                         .first()
                         .filter(|attachment| {
@@ -997,13 +997,17 @@ impl AppState {
                         .and_then(|attachment| attachment.provider_id.as_deref())
                         .and_then(|provider_id| {
                             crate::media::cached_file(&self.media_dir, provider_id)
-                                .and_then(|path| crate::media::load(&path))
-                        })
+                        });
+                    let has_image = on_disk.is_some();
+                    let image = on_disk
+                        .as_deref()
+                        .and_then(crate::media::load)
                         .unwrap_or_default();
                     MessageRow {
                     id: message.id.as_str().into(),
                     text: message.text.clone().unwrap_or_default().into(),
                     image,
+                    has_image,
                     kind_label: Self::media_label(&message).into(),
                     reactions: Self::reaction_line(&message.raw).into(),
                     provider_id: message.provider_id.clone().into(),
