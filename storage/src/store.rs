@@ -2419,7 +2419,15 @@ impl Store {
                                  used_rows, generated_at, expires_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
              ON CONFLICT (id) DO UPDATE SET
-                 status = excluded.status,
+                 -- A draft this device already acted on is never made pending again by a pull.
+                 -- The relay has no route to record an approval, so every sync hands back the
+                 -- draft it still believes is waiting; without this the card came back after the
+                 -- reply had gone and the same answer could be sent twice.
+                 status = CASE
+                     WHEN drafts.status IN ('approved', 'sent', 'rejected', 'dismissed')
+                         THEN drafts.status
+                     ELSE excluded.status
+                 END,
                  body = excluded.body,
                  expires_at = excluded.expires_at",
             rusqlite::params![
@@ -2559,5 +2567,20 @@ mod draft_tests {
         store.save_draft(&draft("d-1", 7)).unwrap();
         store.set_draft_status("d-1", "rejected").unwrap();
         assert!(store.pending_draft("thread-1").unwrap().is_none());
+    }
+
+    #[test]
+    fn a_draft_this_device_already_sent_is_not_made_pending_again_by_a_pull() {
+        let store = store();
+        store.save_draft(&draft("d-1", 7)).unwrap();
+        store.set_draft_status("d-1", "sent").unwrap();
+
+        // The next sync pulls the same draft, still pending on the relay, and saves it again.
+        store.save_draft(&draft("d-1", 7)).unwrap();
+
+        assert!(
+            store.pending_draft("thread-1").unwrap().is_none(),
+            "a sent draft must not come back as pending"
+        );
     }
 }
