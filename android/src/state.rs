@@ -988,15 +988,8 @@ impl AppState {
                         })
                         .and_then(|attachment| attachment.provider_id.as_deref())
                         .and_then(|provider_id| {
-                            let path = crate::media::cache_path(
-                                &self.media_dir,
-                                provider_id,
-                                message
-                                    .attachments
-                                    .first()
-                                    .and_then(|attachment| attachment.mime_type.as_deref()),
-                            );
-                            crate::media::load(&path)
+                            crate::media::cached_file(&self.media_dir, provider_id)
+                                .and_then(|path| crate::media::load(&path))
                         })
                         .unwrap_or_default();
                     MessageRow {
