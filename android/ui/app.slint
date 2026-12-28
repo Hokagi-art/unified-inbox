@@ -791,6 +791,9 @@ export component AppWindow inherits Window {
     callback select-theme(string);
     callback set-mode(int);
     callback refresh();
+    // Read receipts are the one setting whose change other people can see, so the screen says what
+    // turning it on does rather than leaving it to be discovered.
+    callback set-read-receipts(bool);
     callback clear-sample();
     callback load-sample();
     // The safe-area insets, read once at startup and written to the log. They answer the question
@@ -806,6 +809,8 @@ export component AppWindow inherits Window {
     // A timer rather than init: init runs inside the constructor, before Rust can attach a handler,
     // and a callback with no handler is dropped without a word.
     in-out property <bool> insets-reported: false;
+    // Filled from the store before the first frame, and written back when he taps.
+    in-out property <bool> read-receipts: false;
     Timer {
         interval: 400ms;
         running: !root.insets-reported;
@@ -2352,6 +2357,58 @@ export component AppWindow inherits Window {
 
                                 TouchArea {
                                     clicked => { root.select-theme(preset.id); }
+                                }
+                            }
+
+                            Text {
+                                text: "Privacy";
+                                color: Theme.on_surface;
+                                font-size: Theme.font-title;
+                                font-weight: 600;
+                            }
+
+                            Rectangle {
+                                min-height: 72px;
+                                background: Theme.surface;
+                                border-radius: Theme.radius-md;
+                                border-width: 1px;
+                                border-color: Theme.outline;
+
+                                HorizontalLayout {
+                                    padding-left: Theme.space-md;
+                                    padding-right: Theme.space-md;
+                                    spacing: Theme.space-sm;
+                                    alignment: center;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text {
+                                            text: "Read receipts";
+                                            color: Theme.on_surface;
+                                            font-weight: 600;
+                                        }
+                                        Text {
+                                            text: root.read-receipts
+                                                ? "Opening a conversation tells the other side it was read."
+                                                : "Conversations open without telling the other side.";
+                                            color: Theme.on_surface_variant;
+                                            font-size: Theme.font-label;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: Theme.space-xs;
+                                        TokenButton {
+                                            label: "On";
+                                            filled: root.read-receipts;
+                                            clicked => { root.set-read-receipts(true); }
+                                        }
+                                        TokenButton {
+                                            label: "Off";
+                                            filled: !root.read-receipts;
+                                            clicked => { root.set-read-receipts(false); }
+                                        }
+                                    }
                                 }
                             }
 

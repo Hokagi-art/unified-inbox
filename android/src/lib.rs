@@ -23,6 +23,7 @@ pub mod keystore;
 pub mod outbound;
 pub mod probe;
 pub mod qr;
+pub mod receipts;
 pub mod relay;
 #[allow(unsafe_code)]
 pub mod scanner;

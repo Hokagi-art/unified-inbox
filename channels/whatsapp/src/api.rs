@@ -96,6 +96,19 @@ pub fn text_payload(to: &str, text: &str) -> Value {
     })
 }
 
+/// Request body for a read receipt.
+///
+/// The Cloud API marks read with a `status` of `read` and the id of the message that was read, on
+/// the same `/messages` endpoint a send uses. Never calling it leaves the sender on delivered, which
+/// is what the app did until now: it claimed the capability and sent nothing.
+pub fn read_payload(message_id: &str) -> Value {
+    json!({
+        "messaging_product": "whatsapp",
+        "status": "read",
+        "message_id": message_id,
+    })
+}
+
 /// Request body for one media message.
 ///
 /// The attachment is sent by media id when the app has one (the usual case after an upload)

@@ -215,6 +215,27 @@ impl Channel for WhatsAppChannel {
             status: DeliveryStatus::Sent,
         })
     }
+
+    /// Mark one inbound message read on WhatsApp.
+    ///
+    /// `provider_message_id` is the id the webhook carried for the message, not the sender: the
+    /// Cloud API marks a message read, unlike Messenger and Instagram, which mark a conversation
+    /// seen by recipient. A failure here is not worth interrupting a person for - the message is
+    /// already on their screen - so the caller logs it and carries on.
+    async fn mark_read(&self, account: &AccountRef, provider_message_id: &str) -> Result<()> {
+        let binding = self
+            .binding_for_account(account)
+            .ok_or_else(|| Error::Auth(format!("no credentials for {account}")))?;
+
+        self.transport
+            .post_json(
+                &binding.config.messages_url(),
+                Some(&binding.config.access_token),
+                &api::read_payload(provider_message_id),
+            )
+            .await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -281,6 +302,22 @@ mod tests {
         WebhookRequest::new("POST", "/v1/webhooks/whatsapp")
             .with_header("x-hub-signature-256", format!("sha256={signature}"))
             .with_body(body.as_bytes().to_vec())
+    }
+
+    #[tokio::test]
+    async fn mark_read_posts_the_documented_body() {
+        let transport = Arc::new(FakeTransport::new(json!({ "success": true })));
+        channel(transport.clone())
+            .mark_read(&account(), "wamid.ABC123")
+            .await
+            .expect("the read call should succeed");
+        let posts = transport.posts.lock().unwrap();
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].0, "https://graph.facebook.com/v21.0/123456123456/messages");
+        assert_eq!(posts[0].2["messaging_product"], "whatsapp");
+        assert_eq!(posts[0].2["status"], "read");
+        assert_eq!(posts[0].2["message_id"], "wamid.ABC123");
+        assert!(posts[0].2.get("to").is_none());
     }
 
     #[test]

@@ -182,6 +182,7 @@ pub fn apply_settings(ui: &AppWindow, settings: &unified_storage::UiSettings) {
     // The platform badge is the person's to turn off; when it is off the row shows two letters
     // instead, never both.
     ui.set_platform_badge(settings.platform_badge);
+    ui.set_read_receipts(settings.read_receipts);
     match settings.theme.as_str() {
         "light" => theme.set_dark(false),
         "dark" => theme.set_dark(true),

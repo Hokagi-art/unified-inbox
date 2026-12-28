@@ -1208,6 +1208,37 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         Err(error) => note(&ui, short_error(&error)),
     }
 
+    {
+        let weak = ui.as_weak();
+        let shared = state.clone();
+        ui.on_set_read_receipts(move |on| {
+            let Some(ui) = weak.upgrade() else { return };
+            let saved = match lock(&shared) {
+                Ok(state) => match state.store.ui_settings() {
+                    Ok(mut settings) => {
+                        settings.read_receipts = on;
+                        state
+                            .store
+                            .save_ui_settings(&settings)
+                            .map_err(|error| AppError::Other(error.to_string()))
+                    }
+                    Err(error) => Err(AppError::Other(error.to_string())),
+                },
+                Err(error) => Err(error),
+            };
+            match saved {
+                Ok(()) => {
+                    ui.set_read_receipts(on);
+                    crate::bootlog::note(&format!(
+                        "receipt: read receipts are now {}",
+                        if on { "on" } else { "off" }
+                    ));
+                }
+                Err(error) => note(&ui, short_error(&error)),
+            }
+        });
+    }
+
     // --- navigation -----------------------------------------------------------------------
 
     {
@@ -1227,6 +1258,15 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
             refresh_messages(&ui, &shared);
             refresh(&ui, &shared);
+            // He has read this conversation. Whether the other side hears about it is the setting's
+            // call, resolved in the store, and the log says which way it went.
+            {
+                let shared = shared.clone();
+                let thread = thread.as_str().to_owned();
+                runtime::spawn(async move {
+                    crate::receipts::report_read(shared, thread).await;
+                });
+            }
             // A conversation with a photo whose bytes are not here yet fetches them when it is
             // opened, not only when something new arrives: the photos already in the inbox are the
             // ones a person is most likely to look at first.

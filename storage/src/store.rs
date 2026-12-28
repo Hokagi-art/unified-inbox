@@ -1561,8 +1561,15 @@ pub struct UiSettings {
     pub time_format: String,
     /// `gregorian`, `hijri`, or `both`.
     pub calendar: String,
-    /// Send read receipts by default. On: suppressing them is a social decision, so it is opt-in.
-    /// A conversation can override this either way; see `Store::thread_read_receipts`.
+    /// Send read receipts. A conversation can override this either way, and so can a platform; see
+    /// `Store::read_receipts_for_thread`, which resolves the three levels in that order.
+    ///
+    /// Off until the person turns it on. The design note for this setting had it on, on the
+    /// reasoning that suppressing a receipt is the social decision and so should be the opt-in.
+    /// The app, however, has never sent one - there was no code for it - so shipping this build with
+    /// it on would start telling his contacts "read" the first time he opened a conversation, a
+    /// change in how he appears to other people that he never asked for. The switch is on the
+    /// settings screen and one tap away; the default waits for him.
     pub read_receipts: bool,
 }
 
@@ -1579,7 +1586,7 @@ impl Default for UiSettings {
             platform_badge: true,
             time_format: "12".to_owned(),
             calendar: "gregorian".to_owned(),
-            read_receipts: true,
+            read_receipts: false,
         }
     }
 }

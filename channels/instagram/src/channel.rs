@@ -75,7 +75,10 @@ impl Channel for InstagramChannel {
             supports_webhooks: true,
             supports_outbound: true,
             supports_media: true,
-            supports_read_receipts: true,
+            // Instagram DMs take `sender_action: mark_seen`, the same call Messenger makes, but
+            // this adapter does not make it yet. Claiming the capability while `mark_read` answers
+            // `Unsupported` was a lie the app could only discover at the moment it tried to use it.
+            supports_read_receipts: false,
             supports_reactions: true,
             reaction_emoji: api::REACTIONS,
             max_accounts: None,
