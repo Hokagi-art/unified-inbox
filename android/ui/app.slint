@@ -1671,13 +1671,24 @@ export component AppWindow inherits Window {
                                     // the screen repaints itself when the pixels are ready. The
                                     // height falls back to a square until the real size is known,
                                     // and follows the picture once it is.
-                                    if row.has-image : Image {
-                                        source: row.image;
+                                    // The picture sits in a box this file sizes, and the picture
+                                    // fills the box. Before, the picture was the layout's child
+                                    // with a preferred height and the layout could hand it none,
+                                    // which draws nothing at all while the bubble still lays out
+                                    // around it. A box with a fixed width and a height worked out
+                                    // here cannot be squeezed to nothing.
+                                    if row.has-image : Rectangle {
                                         width: 200px;
                                         height: row.image.width > 0
                                             ? 200px * row.image.height / max(1, row.image.width)
-                                            : 150px;
-                                        image-fit: contain;
+                                            : 200px;
+                                        clip: true;
+                                        Image {
+                                            source: row.image;
+                                            width: parent.width;
+                                            height: parent.height;
+                                            image-fit: contain;
+                                        }
                                     }
                                     // A photo or a file with no caption used to draw an empty bubble:
                                     // the row carried only text, and a picture has none. The label
@@ -1685,7 +1696,10 @@ export component AppWindow inherits Window {
                                     // The label stands in only while there is no picture to show:
                                     // either nothing is on the disk, or the bytes are there but
                                     // Slint has not produced pixels yet.
-                                    if row.kind-label != "" && (!row.has-image || row.image.width == 0) : Text {
+                                    // The label is for a message with no picture on the disk. It no
+                                    // longer stands in for a picture that is there but has not been
+                                    // drawn: that hid the fault behind a plausible label.
+                                    if row.kind-label != "" && !row.has-image : Text {
                                         text: row.kind-label;
                                         accessible-role: text;
                                         accessible-label: row.kind-label;

@@ -733,8 +733,16 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     // Without it, "the row knew and the screen did not draw it" and "the row never knew" look the
     // same from a screenshot.
     let with_picture = messages.iter().filter(|row| row.has_image).count();
+    // Two counts, because they answer two different questions: whether the row found a file, and
+    // whether that file became pixels. A row that says "picture" but carries no pixels means the
+    // decode produced nothing; a row with pixels that still draws nothing means the drawing is at
+    // fault, and no amount of fetching will fix it.
+    let with_pixels = messages
+        .iter()
+        .filter(|row| row.image.size().width > 0)
+        .count();
     crate::bootlog::note(&format!(
-        "media: rows rebuilt: {} row(s), {with_picture} with a picture",
+        "media: rows rebuilt: {} row(s), {with_picture} with a picture, {with_pixels} with pixels",
         messages.len()
     ));
     ui.set_messages(ModelRc::new(VecModel::from(messages)));
