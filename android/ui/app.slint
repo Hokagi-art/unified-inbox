@@ -811,6 +811,8 @@ export component AppWindow inherits Window {
     in-out property <bool> insets-reported: false;
     // Filled from the store before the first frame, and written back when he taps.
     in-out property <bool> read-receipts: false;
+    // A square the app draws from its own pixels. See the diagnostics card in Settings.
+    in-out property <image> image-test;
     Timer {
         interval: 400ms;
         running: !root.insets-reported;
@@ -2371,6 +2373,44 @@ export component AppWindow inherits Window {
 
                                 TouchArea {
                                     clicked => { root.select-theme(preset.id); }
+                                }
+                            }
+
+                            Text {
+                                text: "Diagnostics";
+                                color: Theme.on_surface;
+                                font-size: Theme.font-title;
+                                font-weight: 600;
+                            }
+
+                            Rectangle {
+                                min-height: 72px;
+                                background: Theme.surface;
+                                border-radius: Theme.radius-md;
+                                border-width: 1px;
+                                border-color: Theme.outline;
+
+                                HorizontalLayout {
+                                    padding-left: Theme.space-md;
+                                    padding-right: Theme.space-md;
+                                    spacing: Theme.space-sm;
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 48px;
+                                        height: 48px;
+                                        Image {
+                                            source: root.image-test;
+                                            width: parent.width;
+                                            height: parent.height;
+                                        }
+                                    }
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: "This square is drawn from pixels the app makes itself, not from a file. If it is empty, no picture the app builds can be drawn on this phone.";
+                                        color: Theme.on_surface_variant;
+                                        font-size: Theme.font-label;
+                                        wrap: word-wrap;
+                                    }
                                 }
                             }
 

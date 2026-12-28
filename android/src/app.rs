@@ -377,6 +377,7 @@ fn sync_now(
                             }
                             let _ = slint::invoke_from_event_loop(move || {
                                 if let Some(ui) = weak.upgrade() {
+                                    refresh(&ui, &shared);
                                     refresh_messages(&ui, &shared);
                                 }
                             });
@@ -410,6 +411,11 @@ fn redraw_after_opening(
     let thread = thread.to_owned();
     let _ = slint::invoke_from_event_loop(move || {
         let Some(ui) = weak.upgrade() else { return };
+        // The refresh path is the one that puts the picture on the screen, so the redraw does what
+        // it does rather than a subset of it: the inbox model, the header, the theme and the
+        // messages all go through the same push. Rebuilding only the messages was not enough, and
+        // his log is what proved it - the rebuilds ran and the picture still waited for his tap.
+        refresh(&ui, &shared);
         refresh_messages(&ui, &shared);
         let drawn = slint::Model::row_count(&ui.get_messages());
         match delay_ms {
@@ -1005,6 +1011,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
             seen.set(signature);
             let Some(thread) = open_thread else { return };
+            refresh(&ui, &shared);
             refresh_messages(&ui, &shared);
             // Proof that the list was rebuilt, separate from proof that the bytes arrived: the
             // download says "bytes -> path", this says the screen was redrawn after it.
@@ -1217,6 +1224,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             ui.set_screen(screen);
         }
     }
+    ui.set_image_test(crate::media::test_square(96));
+
     // The design settings live in the store's meta table; they are applied before the first frame.
     match lock(&state).map(|state| state.store.ui_settings()) {
         Ok(Ok(settings)) => theme_layer::apply_settings(&ui, &settings),

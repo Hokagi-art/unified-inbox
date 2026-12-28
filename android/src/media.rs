@@ -313,8 +313,25 @@ pub fn load(path: &Path) -> Option<slint::Image> {
             return None;
         }
     };
+    // A phone photo can be four thousand pixels wide, and a texture that large is the sort of thing
+    // a renderer refuses without saying so. The bubble draws at 200 points, so the picture is
+    // scaled down here, once, to something a texture can hold - and the log says what came in and
+    // what is handed over, because "it did not draw" needs a number next to it.
+    let (source_width, source_height) = (decoded.width(), decoded.height());
+    let decoded = if source_width.max(source_height) > MAX_PICTURE_SIDE {
+        let scale = MAX_PICTURE_SIDE as f32 / source_width.max(source_height) as f32;
+        let width = ((source_width as f32 * scale).round() as u32).max(1);
+        let height = ((source_height as f32 * scale).round() as u32).max(1);
+        decoded.resize_exact(width, height, image::imageops::FilterType::Triangle)
+    } else {
+        decoded
+    };
     let rgba = decoded.to_rgba8();
     let (width, height) = rgba.dimensions();
+    crate::bootlog::note(&format!(
+        "media: picture {}: {source_width}x{source_height} -> {width}x{height}",
+        path.file_name().and_then(|name| name.to_str()).unwrap_or("?")
+    ));
     let image = slint::Image::from_rgba8(
         slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
             rgba.as_raw(),
@@ -362,6 +379,34 @@ fn remember_image(path: &Path, image: &slint::Image) {
         }
         cache.insert(key, image.clone());
     });
+}
+
+/// The longest side a picture is handed to the renderer at. The bubble is 200 points wide, so this
+/// is several times what a screen can show, and small enough that no device's texture limit is near.
+const MAX_PICTURE_SIDE: u32 = 1280;
+
+/// A square built from pixels here, with no file involved, for the diagnostics card.
+///
+/// If this draws and a photo does not, the fault is in the photo's pixels or their size. If this is
+/// blank too, this device does not draw the pictures the app makes itself, and every photo fault
+/// follows from that. Four colours in a checker, so a wrong channel order is visible as well.
+pub fn test_square(side: u32) -> slint::Image {
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(side, side);
+    let pixels = buffer.make_mut_bytes();
+    let cell = (side / 4).max(1);
+    for y in 0..side {
+        for x in 0..side {
+            let dark = ((x / cell) + (y / cell)) % 2 == 0;
+            let colour: [u8; 4] = if dark {
+                [26, 115, 232, 255]
+            } else {
+                [234, 67, 53, 255]
+            };
+            let at = ((y * side + x) * 4) as usize;
+            pixels[at..at + 4].copy_from_slice(&colour);
+        }
+    }
+    slint::Image::from_rgba8(buffer)
 }
 
 /// How many files the media cache holds. Read once per interface tick: a directory listing of a
