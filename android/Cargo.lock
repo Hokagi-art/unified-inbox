@@ -6087,6 +6087,7 @@ dependencies = [
  "bootlog-sink",
  "chrono",
  "i-slint-backend-android-activity",
+ "image",
  "jni 0.21.1",
  "qrcode",
  "rand 0.8.8",

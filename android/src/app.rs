@@ -729,6 +729,14 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
             return;
         }
     };
+    // One line per rebuild: how many rows carry a picture and how many are still waiting on bytes.
+    // Without it, "the row knew and the screen did not draw it" and "the row never knew" look the
+    // same from a screenshot.
+    let with_picture = messages.iter().filter(|row| row.has_image).count();
+    crate::bootlog::note(&format!(
+        "media: rows rebuilt: {} row(s), {with_picture} with a picture",
+        messages.len()
+    ));
     ui.set_messages(ModelRc::new(VecModel::from(messages)));
     // The picker offers what the channel can send and nothing else, so a channel that cannot
     // react draws no control at all rather than one that fails.

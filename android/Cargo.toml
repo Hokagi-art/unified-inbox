@@ -28,6 +28,11 @@ unified-channel-tiktok = { path = "../channels/tiktok" }
 unified-channel-telegram = { path = "../channels/telegram" }
 
 async-trait = "0.1"
+# The photo is decoded here and handed to the interface as pixels. Slint can load an image from a
+# path, but that path goes through its own cache and returns a handle whose size is not known until
+# it has decoded; a bubble that asks such a handle for its width on the frame it is built gets zero
+# and draws the label instead. Pixels have a size the moment they exist.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 qrcode = "0.14"
 serde = { version = "1", features = ["derive"] }

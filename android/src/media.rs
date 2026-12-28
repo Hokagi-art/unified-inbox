@@ -281,19 +281,87 @@ pub fn load(path: &Path) -> Option<slint::Image> {
             }
         }
     }
-    match slint::Image::load_from_path(&path) {
-        Ok(image) => Some(image),
+    // Decoded here, into pixels, rather than handed over as a path.
+    //
+    // `Image::load_from_path` returns a handle that has not decoded yet, and its width is zero until
+    // it has. The bubble asked that width to decide whether to draw a picture, on the frame it was
+    // built, and got zero - so it drew the label and never looked again. A pixel buffer has its size
+    // the moment it exists, which removes the question entirely.
+    // Decoding is not free: a full-size photo takes tens of milliseconds, and the list is rebuilt
+    // every time something lands. A picture that has not changed on the disk is reused from here,
+    // keyed by the file's length and modification time so a re-downloaded photo is not served stale.
+    if let Some(cached) = cached_image(&path) {
+        return Some(cached);
+    }
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
         Err(error) => {
-            // The bytes are on the disk and Slint will not turn them into pixels. That is a
-            // different fault from "the file is not here", and without this line the two look the
-            // same on the screen: an attachment label.
             crate::bootlog::note(&format!(
-                "media: {} is on disk but will not load: {error}",
+                "media: {} is on disk but cannot be read: {error}",
                 path.display()
             ));
-            None
+            return None;
         }
-    }
+    };
+    let decoded = match image::load_from_memory(&bytes) {
+        Ok(decoded) => decoded,
+        Err(error) => {
+            crate::bootlog::note(&format!(
+                "media: {} is on disk but will not decode: {error}",
+                path.display()
+            ));
+            return None;
+        }
+    };
+    let rgba = decoded.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let image = slint::Image::from_rgba8(
+        slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+            rgba.as_raw(),
+            width,
+            height,
+        ),
+    );
+    remember_image(&path, &image);
+    Some(image)
+}
+
+/// A decoded picture, keyed by the file it came from and that file's size and modification time.
+type ImageKey = (std::path::PathBuf, u64, u64);
+
+// A thread-local, not a static: `slint::Image` is not `Send`, and every rebuild of the list happens
+// on the interface thread, which is the only place this cache is read.
+thread_local! {
+    static IMAGE_CACHE: std::cell::RefCell<std::collections::HashMap<ImageKey, slint::Image>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn image_key(path: &Path) -> Option<ImageKey> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| since.as_secs())
+        .unwrap_or(0);
+    Some((path.to_path_buf(), meta.len(), modified))
+}
+
+fn cached_image(path: &Path) -> Option<slint::Image> {
+    let key = image_key(path)?;
+    IMAGE_CACHE.with(|cache| cache.borrow().get(&key).cloned())
+}
+
+fn remember_image(path: &Path, image: &slint::Image) {
+    let Some(key) = image_key(path) else { return };
+    IMAGE_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        // Bounded: a long-lived app should not hold every photo it has ever drawn.
+        if cache.len() >= 64 {
+            cache.clear();
+        }
+        cache.insert(key, image.clone());
+    });
 }
 
 /// How many files the media cache holds. Read once per interface tick: a directory listing of a
