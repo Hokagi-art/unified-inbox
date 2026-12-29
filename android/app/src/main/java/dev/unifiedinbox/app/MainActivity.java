@@ -215,6 +215,13 @@ public class MainActivity extends NativeActivity {
     /** One line about the photo route, into the boot log where a person can send it. */
     private static native void nativeLogLine(String message);
 
+    /**
+     * The activity is visible again. Rust repaints what changed while it was away: the sync keeps
+     * running with the app stopped, so a message and its photo can arrive unseen, and Android draws
+     * nothing at all while the activity is stopped.
+     */
+    private static native void nativeResumed();
+
     /** The name the Downloads copy appears under, so a person can find it by name. */
     private static final String BOOT_LOG_NAME = "zajel-boot-log.txt";
 
@@ -498,12 +505,14 @@ public class MainActivity extends NativeActivity {
     protected void onStart() {
         super.onStart();
         nativeLogLine("life: onStart");
+        nativeResumed();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         nativeLogLine("life: onResume");
+        nativeResumed();
     }
 
     @Override

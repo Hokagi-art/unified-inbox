@@ -288,6 +288,16 @@ pub extern "system" fn Java_dev_unifiedinbox_app_MainActivity_nativeLogLine(
     crate::bootlog::note(&value);
 }
 
+/// The activity came back to the foreground. Repaint what changed while it was away.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_dev_unifiedinbox_app_MainActivity_nativeResumed(
+    _env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+) {
+    crate::app::repaint_after_resume();
+}
+
 /// A picture that produced no code, in words Java chose.
 #[cfg(target_os = "android")]
 #[no_mangle]

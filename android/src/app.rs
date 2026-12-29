@@ -104,6 +104,52 @@ fn go(ui: &AppWindow, shared: &Arc<Mutex<AppState>>, screen: i32) {
     ui.set_screen(screen);
 }
 
+/// The window that is on screen, and the state behind it, for code that arrives from Java.
+///
+/// The lifecycle callbacks in the activity are JNI calls with no arguments and no context, and the
+/// thing they need - the window - is created in Rust. A `Mutex` rather than a `OnceLock`, for the
+/// same reason the back handler uses one: the window is rebuilt after a teardown, and a weak handle
+/// kept from the first start points at a component that no longer exists.
+#[cfg(target_os = "android")]
+pub(crate) static LIVE_UI: std::sync::Mutex<Option<slint::Weak<AppWindow>>> =
+    std::sync::Mutex::new(None);
+#[cfg(target_os = "android")]
+pub(crate) static LIVE_STATE: std::sync::Mutex<Option<Arc<Mutex<AppState>>>> =
+    std::sync::Mutex::new(None);
+
+/// Repaint everything that changed while the app was not visible.
+///
+/// This is the case his log named: the sync timer keeps pulling with the app stopped, a photo
+/// arrives, the conversation's model is rebuilt in the background, and Android draws nothing while
+/// the activity is stopped. On the way back there was no repaint at all, so the window showed what
+/// it had drawn last - a row without its picture - until something else forced a frame, which in
+/// practice was his tap on تحديث. Worse, the surface and the GPU context are created fresh on
+/// resume, so any picture uploaded to the old context is gone and the elements have to be built
+/// again to upload it to the new one. Both are done here, and the line says which.
+#[cfg(target_os = "android")]
+pub(crate) fn repaint_after_resume() {
+    let ui = LIVE_UI.lock().ok().and_then(|slot| slot.clone());
+    let shared = LIVE_STATE.lock().ok().and_then(|slot| slot.clone());
+    let (Some(weak), Some(shared)) = (ui, shared) else {
+        crate::bootlog::note("resume: no window to repaint yet");
+        return;
+    };
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(ui) = weak.upgrade() else {
+            crate::bootlog::note("resume: the window was gone by the time the repaint ran");
+            return;
+        };
+        refresh(&ui, &shared);
+        refresh_messages(&ui, &shared);
+        recreate_thread_screen(&ui);
+        let rows = slint::Model::row_count(&ui.get_messages());
+        crate::bootlog::note(&format!(
+            "resume: repainted, {rows} row(s) on the conversation, screen {}",
+            ui.get_screen()
+        ));
+    });
+}
+
 fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppError> {
     shared
         .lock()
@@ -1150,6 +1196,12 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             std::sync::Mutex::new(None);
         if let Ok(mut slot) = BACK_UI.lock() {
             *slot = Some(ui.as_weak());
+        }
+        if let Ok(mut slot) = LIVE_UI.lock() {
+            *slot = Some(ui.as_weak());
+        }
+        if let Ok(mut slot) = LIVE_STATE.lock() {
+            *slot = Some(state.clone());
         }
         if let Ok(mut slot) = BACK_STATE.lock() {
             *slot = Some(state.clone());
