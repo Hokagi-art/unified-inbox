@@ -833,17 +833,6 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         "media: rows rebuilt: {} row(s), {with_picture} with a picture, {with_pixels} with pixels",
         messages.len()
     ));
-    // What the diagnostic pair looks like, once per rebuild: the two sizes, so a screenshot and a
-    // log line can be read against each other.
-    if let Some(row) = messages.iter().find(|row| row.has_image) {
-        crate::bootlog::note(&format!(
-            "media: picture test: A {}x{} from the row, B {}x{} decoded fresh",
-            row.image.size().width,
-            row.image.size().height,
-            row.image2.size().width,
-            row.image2.size().height
-        ));
-    }
     // A message that just arrived is at the bottom, and the bottom is where the view has to be. The
     // scroll binding is replaced the moment a person scrolls by hand, and after that it never
     // followed anything again - so a new message, with its picture, stayed below the fold until the
@@ -1418,7 +1407,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     // after, which is when a picture Slint has not finished decoding turns into
                     // pixels.
                     redraw_after_opening(&weak, &shared, &thread, arrived, None);
-                    for delay in [250u64, 900] {
+                    for delay in [250u64] {
                         tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
                         redraw_after_opening(&weak, &shared, &thread, arrived, Some(delay));
                     }
