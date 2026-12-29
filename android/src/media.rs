@@ -385,6 +385,26 @@ fn image_from(pixels: &PicturePixels) -> slint::Image {
     ))
 }
 
+/// Decode a picture from its file without touching the cache, for the diagnostic pair.
+pub fn load_fresh(path: &Path) -> Option<slint::Image> {
+    let bytes = std::fs::read(path).ok()?;
+    let decoded = image::load_from_memory(&bytes).ok()?;
+    let (source_width, source_height) = (decoded.width(), decoded.height());
+    let decoded = if source_width.max(source_height) > MAX_PICTURE_SIDE {
+        let scale = MAX_PICTURE_SIDE as f32 / source_width.max(source_height) as f32;
+        let width = ((source_width as f32 * scale).round() as u32).max(1);
+        let height = ((source_height as f32 * scale).round() as u32).max(1);
+        decoded.resize_exact(width, height, image::imageops::FilterType::Triangle)
+    } else {
+        decoded
+    };
+    let rgba = decoded.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(slint::Image::from_rgba8(
+        slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(rgba.as_raw(), width, height),
+    ))
+}
+
 /// A square built from pixels here, with no file involved, for the diagnostics card.
 ///
 /// If this draws and a photo does not, the fault is in the photo's pixels or their size. If this is

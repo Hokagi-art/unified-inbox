@@ -827,6 +827,17 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         "media: rows rebuilt: {} row(s), {with_picture} with a picture, {with_pixels} with pixels",
         messages.len()
     ));
+    // What the diagnostic pair looks like, once per rebuild: the two sizes, so a screenshot and a
+    // log line can be read against each other.
+    if let Some(row) = messages.iter().find(|row| row.has_image) {
+        crate::bootlog::note(&format!(
+            "media: picture test: A {}x{} from the row, B {}x{} decoded fresh",
+            row.image.size().width,
+            row.image.size().height,
+            row.image2.size().width,
+            row.image2.size().height
+        ));
+    }
     ui.set_messages(ModelRc::new(VecModel::from(messages)));
     // The picker offers what the channel can send and nothing else, so a channel that cannot
     // react draws no control at all rather than one that fails.

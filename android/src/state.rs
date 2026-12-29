@@ -1003,11 +1003,19 @@ impl AppState {
                         .as_deref()
                         .and_then(crate::media::load)
                         .unwrap_or_default();
+                    // The same bytes, decoded a second time without the cache, for the diagnostic.
+                    let image2 = on_disk
+                        .as_deref()
+                        .and_then(crate::media::load_fresh)
+                        .unwrap_or_default();
+                    let has_image2 = image2.size().width > 0;
                     MessageRow {
                     id: message.id.as_str().into(),
                     text: message.text.clone().unwrap_or_default().into(),
                     image,
                     has_image,
+                    image2,
+                    has_image2,
                     kind_label: Self::media_label(&message).into(),
                     reactions: Self::reaction_line(&message.raw).into(),
                     provider_id: message.provider_id.clone().into(),
