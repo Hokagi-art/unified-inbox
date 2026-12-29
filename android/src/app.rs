@@ -141,7 +141,7 @@ pub(crate) fn repaint_after_resume() {
         };
         refresh(&ui, &shared);
         refresh_messages(&ui, &shared);
-        recreate_thread_screen(&ui);
+        ui.window().request_redraw();
         let rows = slint::Model::row_count(&ui.get_messages());
         crate::bootlog::note(&format!(
             "resume: repainted, {rows} row(s) on the conversation, screen {}",
@@ -425,7 +425,6 @@ fn sync_now(
                                 if let Some(ui) = weak.upgrade() {
                                     refresh(&ui, &shared);
                                     refresh_messages(&ui, &shared);
-                                    recreate_thread_screen(&ui);
                                 }
                             });
                         });
@@ -438,34 +437,6 @@ fn sync_now(
                 }
             }
         });
-    });
-}
-
-/// Rebuild the open conversation the way leaving it and coming back does.
-///
-/// A refresh in his hand is a trip back to the inbox and into the conversation again, and that trip
-/// is what puts a photo on the screen - not the pull itself, which is why routing the automatic
-/// redraw through the same functions changed nothing. Leaving the screen destroys the conversation's
-/// elements; coming back builds new ones, and a new element asks the renderer for the picture
-/// again. So the automatic path does the same two steps, in one turn of the event loop, which is
-/// before any frame is drawn: nothing is visible of the trip itself.
-fn recreate_thread_screen(ui: &AppWindow) {
-    if ui.get_screen() != 1 {
-        ui.window().request_redraw();
-        return;
-    }
-    // Two writes in the same turn of the event loop are not a trip: Slint reads a condition when it
-    // draws, so setting the screen to the inbox and straight back leaves the conversation's elements
-    // exactly where they were, which is why the earlier version of this changed nothing. The way
-    // back is therefore scheduled as its own turn, after a frame: the conversation really is taken
-    // down and built again, which is what gives its pictures a texture in the current context.
-    let weak = ui.as_weak();
-    ui.set_screen(0);
-    slint::Timer::single_shot(std::time::Duration::from_millis(16), move || {
-        if let Some(ui) = weak.upgrade() {
-            ui.set_screen(1);
-            ui.window().request_redraw();
-        }
     });
 }
 
@@ -490,9 +461,7 @@ fn redraw_after_opening(
         // it does rather than a subset of it: the inbox model, the header, the theme and the
         // messages all go through the same push. Rebuilding only the messages was not enough, and
         // his log is what proved it - the rebuilds ran and the picture still waited for his tap.
-        refresh(&ui, &shared);
         refresh_messages(&ui, &shared);
-        recreate_thread_screen(&ui);
         let drawn = slint::Model::row_count(&ui.get_messages());
         match delay_ms {
             None => crate::bootlog::note(&format!(
@@ -789,10 +758,15 @@ fn probe_open_reaction(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
 fn probe_open_reaction(_ui: &AppWindow, _shared: &Arc<Mutex<AppState>>) {}
 
 fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
-    // How many rows the screen was last given, so a rebuild can tell "the same list again" from "a
-    // message arrived".
+    // What the screen was last given, so a rebuild can tell "the same conversation again" from "a
+    // message arrived". Every automatic path calls this - the poll, the sync, the fetch pass, the
+    // resume - and before this it drew whether or not anything had changed, which on a phone is a
+    // full relayout of the conversation each time and, with the screen bounce that used to follow
+    // it, the pulsing he saw.
     thread_local! {
         static LAST_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        static LAST_DRAWN: std::cell::RefCell<Option<(usize, String, usize, usize)>> =
+            const { std::cell::RefCell::new(None) };
     }
     let last_row_count = &LAST_ROWS;
     let (messages, emoji) = match lock(shared) {
@@ -833,6 +807,24 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         "media: rows rebuilt: {} row(s), {with_picture} with a picture, {with_pixels} with pixels",
         messages.len()
     ));
+    // The identity of what is on screen: how many rows, which one is last, how many carry a
+    // picture, and how many reactions the picker offers. If all four are the same as last time,
+    // there is nothing to draw and this returns without touching the window.
+    let signature = (
+        messages.len(),
+        messages
+            .last()
+            .map(|row| row.id.to_string())
+            .unwrap_or_default(),
+        messages.iter().filter(|row| row.has_image).count(),
+        emoji.len(),
+    );
+    let changed = LAST_DRAWN.with(|slot| slot.borrow().as_ref() != Some(&signature));
+    if !changed {
+        return;
+    }
+    LAST_DRAWN.with(|slot| *slot.borrow_mut() = Some(signature));
+
     // A message that just arrived is at the bottom, and the bottom is where the view has to be. The
     // scroll binding is replaced the moment a person scrolls by hand, and after that it never
     // followed anything again - so a new message, with its picture, stayed below the fold until the
@@ -1105,7 +1097,6 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let Some(thread) = open_thread else { return };
             refresh(&ui, &shared);
             refresh_messages(&ui, &shared);
-            recreate_thread_screen(&ui);
             // Proof that the list was rebuilt, separate from proof that the bytes arrived: the
             // download says "bytes -> path", this says the screen was redrawn after it.
             crate::bootlog::note(&format!(
@@ -1406,11 +1397,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     // So the open path redraws once when the pass is done, and twice more shortly
                     // after, which is when a picture Slint has not finished decoding turns into
                     // pixels.
+                    // One redraw, when the pass is done. It draws only if the rows changed, so a
+                    // pass that fetched nothing costs a database read and no relayout.
                     redraw_after_opening(&weak, &shared, &thread, arrived, None);
-                    for delay in [250u64] {
-                        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
-                        redraw_after_opening(&weak, &shared, &thread, arrived, Some(delay));
-                    }
                 });
             }
             go(&ui, &shared, SCREEN_THREAD);
