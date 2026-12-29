@@ -1679,12 +1679,19 @@ export component AppWindow inherits Window {
                                     // which draws nothing at all while the bubble still lays out
                                     // around it. A box with a fixed width and a height worked out
                                     // here cannot be squeezed to nothing.
+                                    // A fixed size, with nothing in it read from the picture.
+                                    //
+                                    // The height used to come from the picture's own shape, so the
+                                    // row's height depended on a value that only became true after
+                                    // the row had been laid out. A layout that has already placed a
+                                    // row does not necessarily place it again when that value
+                                    // changes, which is exactly what he saw: the row was there, its
+                                    // picture was there, and the space for the picture stayed at
+                                    // nothing until the row was built a second time by leaving the
+                                    // conversation and coming back. A constant cannot go stale.
                                     if row.has-image : Rectangle {
                                         width: 200px;
-                                        height: row.image.width > 0
-                                            ? 200px * row.image.height / max(1, row.image.width)
-                                            : 200px;
-                                        clip: true;
+                                        height: 200px;
                                         Image {
                                             source: row.image;
                                             width: parent.width;

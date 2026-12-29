@@ -379,6 +379,7 @@ fn sync_now(
                                 if let Some(ui) = weak.upgrade() {
                                     refresh(&ui, &shared);
                                     refresh_messages(&ui, &shared);
+                                    recreate_thread_screen(&ui);
                                 }
                             });
                         });
@@ -392,6 +393,25 @@ fn sync_now(
             }
         });
     });
+}
+
+/// Rebuild the open conversation the way leaving it and coming back does.
+///
+/// A refresh in his hand is a trip back to the inbox and into the conversation again, and that trip
+/// is what puts a photo on the screen - not the pull itself, which is why routing the automatic
+/// redraw through the same functions changed nothing. Leaving the screen destroys the conversation's
+/// elements; coming back builds new ones, and a new element asks the renderer for the picture
+/// again. So the automatic path does the same two steps, in one turn of the event loop, which is
+/// before any frame is drawn: nothing is visible of the trip itself.
+fn recreate_thread_screen(ui: &AppWindow) {
+    if ui.get_screen() != 1 {
+        return;
+    }
+    ui.set_screen(0);
+    ui.set_screen(1);
+    // Ask for the frame as well. Setting properties marks the window dirty in Slint, but the ask is
+    // free and it is the one call that says "draw now" without any doubt about it.
+    ui.window().request_redraw();
 }
 
 /// Rebuild the open conversation from the disk, and say so in the log.
@@ -417,6 +437,7 @@ fn redraw_after_opening(
         // his log is what proved it - the rebuilds ran and the picture still waited for his tap.
         refresh(&ui, &shared);
         refresh_messages(&ui, &shared);
+        recreate_thread_screen(&ui);
         let drawn = slint::Model::row_count(&ui.get_messages());
         match delay_ms {
             None => crate::bootlog::note(&format!(
@@ -1013,6 +1034,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let Some(thread) = open_thread else { return };
             refresh(&ui, &shared);
             refresh_messages(&ui, &shared);
+            recreate_thread_screen(&ui);
             // Proof that the list was rebuilt, separate from proof that the bytes arrived: the
             // download says "bytes -> path", this says the screen was redrawn after it.
             crate::bootlog::note(&format!(
