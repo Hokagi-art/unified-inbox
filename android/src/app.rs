@@ -381,6 +381,27 @@ fn sync_now(
                             &format!("{} new events.", report.applied),
                         ),
                     );
+                    // His own idea, and it is the right one after eight builds: the refresh button is
+                    // the only thing that has ever made a new message appear, so the app presses it.
+                    // Not a function that looks like it - the button's own handler, invoked the way a
+                    // tap invokes it, on the event loop, with the tap's whole path behind it.
+                    //
+                    // One press per arrival: a press starts a sync, and that sync's completion must
+                    // not press again, so it is only pressed when the sync that just finished was not
+                    // itself a press.
+                    if source != "auto" {
+                        let applied = report.applied;
+                        let weak = ui.as_weak();
+                        let shared = shared.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            let Some(ui) = weak.upgrade() else { return };
+                            crate::bootlog::note(&format!(
+                                "auto: pressing refresh after {applied} new event(s), on thread {:?}",
+                                std::thread::current().name().unwrap_or("unnamed")
+                            ));
+                            ui.invoke_refresh();
+                        });
+                    }
                     // A message that arrived while the app is running is worth a line in the
                     // shade: the conversation's name and what it says, from the row the inbox is
                     // already drawing.
