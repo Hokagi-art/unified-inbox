@@ -288,10 +288,12 @@ pub fn load(path: &Path) -> Option<slint::Image> {
     // built, and got zero - so it drew the label and never looked again. A pixel buffer has its size
     // the moment it exists, which removes the question entirely.
     // Decoding is not free: a full-size photo takes tens of milliseconds, and the list is rebuilt
-    // every time something lands. A picture that has not changed on the disk is reused from here,
-    // keyed by the file's length and modification time so a re-downloaded photo is not served stale.
-    if let Some(cached) = cached_image(&path) {
-        return Some(cached);
+    // every time something lands. The pixels of a file that has not changed are reused, keyed by the
+    // file's length and modification time so a re-downloaded photo is not served stale - but a new
+    // image is made from them every time, so the renderer never inherits a texture from a dead
+    // context.
+    if let Some(pixels) = picture_key(&path).and_then(|key| PICTURES.with(|map| map.borrow().get(&key).cloned())) {
+        return Some(image_from(&pixels));
     }
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
@@ -332,28 +334,34 @@ pub fn load(path: &Path) -> Option<slint::Image> {
         "media: picture {}: {source_width}x{source_height} -> {width}x{height}",
         path.file_name().and_then(|name| name.to_str()).unwrap_or("?")
     ));
-    let image = slint::Image::from_rgba8(
-        slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-            rgba.as_raw(),
-            width,
-            height,
-        ),
-    );
-    remember_image(&path, &image);
-    Some(image)
+    let pixels: PicturePixels = (rgba.as_raw().clone(), width, height);
+    if let Some(key) = picture_key(&path) {
+        PICTURES.with(|map| {
+            let mut map = map.borrow_mut();
+            // Bounded: a long-lived app should not hold every photo it has ever drawn.
+            if map.len() >= 48 {
+                map.clear();
+            }
+            map.insert(key, pixels.clone());
+        });
+    }
+    Some(image_from(&pixels))
 }
 
-/// A decoded picture, keyed by the file it came from and that file's size and modification time.
-type ImageKey = (std::path::PathBuf, u64, u64);
+/// The longest side a picture is handed to the renderer at. The bubble is 200 points wide, so this
+/// is several times what a screen can show, and small enough that no device's texture limit is near.
+const MAX_PICTURE_SIDE: u32 = 1280;
 
-// A thread-local, not a static: `slint::Image` is not `Send`, and every rebuild of the list happens
-// on the interface thread, which is the only place this cache is read.
+/// The pixels of one decoded picture: the expensive part, kept so a rebuild does not decode again.
+type PictureKey = (std::path::PathBuf, u64, u64);
+type PicturePixels = (Vec<u8>, u32, u32);
+
 thread_local! {
-    static IMAGE_CACHE: std::cell::RefCell<std::collections::HashMap<ImageKey, slint::Image>> =
+    static PICTURES: std::cell::RefCell<std::collections::HashMap<PictureKey, PicturePixels>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-fn image_key(path: &Path) -> Option<ImageKey> {
+fn picture_key(path: &Path) -> Option<PictureKey> {
     let meta = std::fs::metadata(path).ok()?;
     let modified = meta
         .modified()
@@ -364,26 +372,18 @@ fn image_key(path: &Path) -> Option<ImageKey> {
     Some((path.to_path_buf(), meta.len(), modified))
 }
 
-fn cached_image(path: &Path) -> Option<slint::Image> {
-    let key = image_key(path)?;
-    IMAGE_CACHE.with(|cache| cache.borrow().get(&key).cloned())
+/// A picture ready to hand to the interface, built fresh on every call.
+///
+/// The pixels are cached; the image is not. A `slint::Image` carries a handle the renderer keys its
+/// texture on, and the same handle handed back after the surface and the GPU context have been
+/// rebuilt points at a texture that no longer exists. A new image for the same pixels costs a copy
+/// and gives the renderer something new to upload.
+fn image_from(pixels: &PicturePixels) -> slint::Image {
+    let (rgba, width, height) = pixels;
+    slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+        rgba, *width, *height,
+    ))
 }
-
-fn remember_image(path: &Path, image: &slint::Image) {
-    let Some(key) = image_key(path) else { return };
-    IMAGE_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        // Bounded: a long-lived app should not hold every photo it has ever drawn.
-        if cache.len() >= 64 {
-            cache.clear();
-        }
-        cache.insert(key, image.clone());
-    });
-}
-
-/// The longest side a picture is handed to the renderer at. The bubble is 200 points wide, so this
-/// is several times what a screen can show, and small enough that no device's texture limit is near.
-const MAX_PICTURE_SIDE: u32 = 1280;
 
 /// A square built from pixels here, with no file involved, for the diagnostics card.
 ///

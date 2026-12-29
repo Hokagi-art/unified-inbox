@@ -451,13 +451,22 @@ fn sync_now(
 /// before any frame is drawn: nothing is visible of the trip itself.
 fn recreate_thread_screen(ui: &AppWindow) {
     if ui.get_screen() != 1 {
+        ui.window().request_redraw();
         return;
     }
+    // Two writes in the same turn of the event loop are not a trip: Slint reads a condition when it
+    // draws, so setting the screen to the inbox and straight back leaves the conversation's elements
+    // exactly where they were, which is why the earlier version of this changed nothing. The way
+    // back is therefore scheduled as its own turn, after a frame: the conversation really is taken
+    // down and built again, which is what gives its pictures a texture in the current context.
+    let weak = ui.as_weak();
     ui.set_screen(0);
-    ui.set_screen(1);
-    // Ask for the frame as well. Setting properties marks the window dirty in Slint, but the ask is
-    // free and it is the one call that says "draw now" without any doubt about it.
-    ui.window().request_redraw();
+    slint::Timer::single_shot(std::time::Duration::from_millis(16), move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_screen(1);
+            ui.window().request_redraw();
+        }
+    });
 }
 
 /// Rebuild the open conversation from the disk, and say so in the log.
