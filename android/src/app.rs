@@ -789,6 +789,12 @@ fn probe_open_reaction(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
 fn probe_open_reaction(_ui: &AppWindow, _shared: &Arc<Mutex<AppState>>) {}
 
 fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
+    // How many rows the screen was last given, so a rebuild can tell "the same list again" from "a
+    // message arrived".
+    thread_local! {
+        static LAST_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+    let last_row_count = &LAST_ROWS;
     let (messages, emoji) = match lock(shared) {
         Ok(state) => {
             let channel = state
@@ -837,6 +843,16 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
             row.image2.size().width,
             row.image2.size().height
         ));
+    }
+    // A message that just arrived is at the bottom, and the bottom is where the view has to be. The
+    // scroll binding is replaced the moment a person scrolls by hand, and after that it never
+    // followed anything again - so a new message, with its picture, stayed below the fold until the
+    // screen was entered again. Bumping this re-asserts the binding, and only when the list grew, so
+    // a rebuild that changes nothing does not pull the view away from where he is reading.
+    let grew = messages.len() > last_row_count.get();
+    last_row_count.set(messages.len());
+    if grew {
+        ui.set_scroll_epoch(ui.get_scroll_epoch().wrapping_add(1));
     }
     ui.set_messages(ModelRc::new(VecModel::from(messages)));
     // The picker offers what the channel can send and nothing else, so a channel that cannot
