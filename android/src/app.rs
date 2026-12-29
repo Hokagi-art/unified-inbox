@@ -875,9 +875,10 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         ("set", messages.len())
     };
     crate::bootlog::note(&format!(
-        "media: model {action} {added} row(s), {shown} -> {}, on thread {:?}",
+        "media: model {action} {added} row(s), {shown} -> {}, on thread {:?} id {:?}",
         messages.len(),
-        std::thread::current().name().unwrap_or("unnamed")
+        std::thread::current().name().unwrap_or("unnamed"),
+        std::thread::current().id()
     ));
     // The picker offers what the channel can send and nothing else, so a channel that cannot
     // react draws no control at all rather than one that fails.
@@ -1118,8 +1119,19 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         let shared = state.clone();
         let seen = std::rc::Rc::new(std::cell::Cell::new((0u64, 0u64)));
         let seen_landed = std::rc::Rc::new(std::cell::Cell::new(0u64));
+        let announced = std::rc::Rc::new(std::cell::Cell::new(false));
         ui.on_poll_media(move || {
             let Some(ui) = weak.upgrade() else { return };
+            if !announced.get() {
+                announced.set(true);
+                // A timer callback is dispatched by the event loop itself, so this is the interface
+                // thread by definition. Every other line can be compared to this id.
+                crate::bootlog::note(&format!(
+                    "ui: timer tick on {:?} id {:?}",
+                    std::thread::current().name().unwrap_or("unnamed"),
+                    std::thread::current().id()
+                ));
+            }
             // Two things can leave the screen behind: a photo that landed while it was open, and a
             // screen that was drawn before the photo could be drawn. The first moves the counter;
             // the second only moves the cache. Watching both means the poll covers a stale view and
@@ -1358,6 +1370,14 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     ui.set_image_test(crate::media::test_square(96));
+    // The interface thread names itself once, with its id: the event loop runs callbacks on a thread
+    // whose name is not "main" on this backend, and comparing names proved nothing. Comparing ids
+    // does.
+    crate::bootlog::note(&format!(
+        "ui: interface thread is {:?} id {:?}",
+        std::thread::current().name().unwrap_or("unnamed"),
+        std::thread::current().id()
+    ));
 
     // The design settings live in the store's meta table; they are applied before the first frame.
     match lock(&state).map(|state| state.store.ui_settings()) {
@@ -1433,7 +1453,22 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 let shared = shared.clone();
                 let thread = thread.as_str().to_owned();
                 runtime::spawn(async move {
-                    let arrived = crate::media::fetch_missing(shared.clone(), thread.clone()).await;
+                    // Each file that lands redraws the conversation at once.
+                    let notify_weak = weak.clone();
+                    let notify_shared = shared.clone();
+                    let on_landed: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+                        let weak = notify_weak.clone();
+                        let shared = notify_shared.clone();
+                        let _ = weak.upgrade_in_event_loop(move |ui| {
+                            refresh_messages(&ui, &shared);
+                        });
+                    });
+                    let arrived = crate::media::fetch_missing_notifying(
+                        shared.clone(),
+                        thread.clone(),
+                        on_landed,
+                    )
+                    .await;
                     // Redraw even when this pass fetched nothing. His log said "0 to fetch, 3
                     // already here" and the bubbles still showed the attachment label: the bytes
                     // were on the disk while the screen had been drawn before they could be drawn.

@@ -74,7 +74,20 @@ pub fn store_path(dir: &Path, provider_id: &str, bytes: &[u8]) -> PathBuf {
 /// Returns how many arrived. A failure is not fatal and is not silent: the label stays, and the
 /// reason goes to the boot log, because a picture that never appears needs a sentence to explain it.
 pub async fn fetch_missing(shared: Arc<Mutex<AppState>>, thread: String) -> usize {
-    fetch_for_thread(shared, thread, PER_PASS, "opening").await
+    fetch_for_thread(shared, thread, PER_PASS, "opening", None).await
+}
+
+/// The same pass, with something to run the moment one file lands.
+///
+/// This is the answer to "it appears, but slowly": the pass used to fetch up to three files one
+/// after another and only then tell the screen, so the first picture waited for the last download.
+/// With a hook, each file is drawn as it arrives, and the rest keep downloading behind it.
+pub async fn fetch_missing_notifying(
+    shared: Arc<Mutex<AppState>>,
+    thread: String,
+    on_landed: Arc<dyn Fn() + Send + Sync>,
+) -> usize {
+    fetch_for_thread(shared, thread, PER_PASS, "opening", Some(on_landed)).await
 }
 
 /// Fetch what one conversation needs, up to `limit` files. `why` names the pass in the log, so
@@ -84,6 +97,7 @@ async fn fetch_for_thread(
     thread: String,
     limit: usize,
     why: &str,
+    on_landed: Option<Arc<dyn Fn() + Send + Sync>>,
 ) -> usize {
     let (dir, account_id, pending) = {
         let Ok(state) = shared.lock() else { return 0 };
@@ -210,6 +224,10 @@ async fn fetch_for_thread(
                     started.elapsed().as_millis(),
                     path.display()
                 ));
+                // One picture is on the disk: let the screen draw it now, not after the rest.
+                if let Some(hook) = &on_landed {
+                    hook();
+                }
             }
             Err(error) => crate::bootlog::note(&format!(
                 "media: could not write {}: {error}",
@@ -245,7 +263,7 @@ pub async fn prefetch(shared: Arc<Mutex<AppState>>) -> usize {
         if fetched >= PER_PREFETCH {
             break;
         }
-        fetched += fetch_for_thread(shared.clone(), thread, 1, "prefetch").await;
+        fetched += fetch_for_thread(shared.clone(), thread, 1, "prefetch", None).await;
     }
     // Always one line, so "the prefetch never ran" and "it ran and found nothing waiting" read
     // differently in the log.
