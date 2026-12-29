@@ -19,7 +19,7 @@ use unified_core::ThreadId;
 use crate::state::{AppError, AppState};
 use crate::vault::Credentials;
 use crate::{outbound, qr, relay, runtime, theme as theme_layer};
-use crate::{AppWindow, ChannelOption, DeviceRow};
+use crate::{AppWindow, ChannelOption, DeviceRow, MessageRow};
 
 /// The screens, matching the `screen` property in `ui/app.slint`.
 const SCREEN_INBOX: i32 = 0;
@@ -134,11 +134,7 @@ pub(crate) fn repaint_after_resume() {
         crate::bootlog::note("resume: no window to repaint yet");
         return;
     };
-    let _ = slint::invoke_from_event_loop(move || {
-        let Some(ui) = weak.upgrade() else {
-            crate::bootlog::note("resume: the window was gone by the time the repaint ran");
-            return;
-        };
+    let _ = weak.upgrade_in_event_loop(move |ui| {
         refresh(&ui, &shared);
         refresh_messages(&ui, &shared);
         ui.window().request_redraw();
@@ -306,9 +302,8 @@ fn sync_now(
                 crate::bootlog::note(&format!("sync[{source}]: {failure}"));
             }
         }
-        let _ = slint::invoke_from_event_loop(move || {
+        let _ = weak.upgrade_in_event_loop(move |ui| {
             IN_FLIGHT.store(false, Ordering::SeqCst);
-            let Some(ui) = weak.upgrade() else { return };
             match result {
                 Ok(report) if !report.failures.is_empty() => {
                     refresh(&ui, &shared);
@@ -381,27 +376,6 @@ fn sync_now(
                             &format!("{} new events.", report.applied),
                         ),
                     );
-                    // His own idea, and it is the right one after eight builds: the refresh button is
-                    // the only thing that has ever made a new message appear, so the app presses it.
-                    // Not a function that looks like it - the button's own handler, invoked the way a
-                    // tap invokes it, on the event loop, with the tap's whole path behind it.
-                    //
-                    // One press per arrival: a press starts a sync, and that sync's completion must
-                    // not press again, so it is only pressed when the sync that just finished was not
-                    // itself a press.
-                    if source != "auto" {
-                        let applied = report.applied;
-                        let weak = ui.as_weak();
-                        let shared = shared.clone();
-                        let _ = slint::invoke_from_event_loop(move || {
-                            let Some(ui) = weak.upgrade() else { return };
-                            crate::bootlog::note(&format!(
-                                "auto: pressing refresh after {applied} new event(s), on thread {:?}",
-                                std::thread::current().name().unwrap_or("unnamed")
-                            ));
-                            ui.invoke_refresh();
-                        });
-                    }
                     // A message that arrived while the app is running is worth a line in the
                     // shade: the conversation's name and what it says, from the row the inbox is
                     // already drawing.
@@ -476,8 +450,7 @@ fn redraw_after_opening(
     let weak = weak.clone();
     let shared = shared.clone();
     let thread = thread.to_owned();
-    let _ = slint::invoke_from_event_loop(move || {
-        let Some(ui) = weak.upgrade() else { return };
+    let _ = weak.upgrade_in_event_loop(move |ui| {
         // The refresh path is the one that puts the picture on the screen, so the redraw does what
         // it does rather than a subset of it: the inbox model, the header, the theme and the
         // messages all go through the same push. Rebuilding only the messages was not enough, and
@@ -759,6 +732,28 @@ fn refresh(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     }
 }
 
+/// The conversation's model: created once, kept, and updated through the model API.
+///
+/// Every rebuild used to make a *new* `VecModel` and overwrite the window's `messages` property with
+/// it. A property write is not a model notification - no row was ever pushed, no row's data was ever
+/// set - so nothing told the view that the conversation had changed, and the only thing that ever
+/// refreshed it was the whole screen being built again. That is what his refresh button does, and
+/// why nothing else worked. The rows now live in one model for the life of the app and are pushed
+/// into it, which is the notification the view listens for.
+fn messages_model(ui: &AppWindow) -> std::rc::Rc<slint::VecModel<MessageRow>> {
+    thread_local! {
+        static MODEL: std::cell::RefCell<Option<std::rc::Rc<slint::VecModel<MessageRow>>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    let model = MODEL
+        .with(|slot| slot.borrow().clone())
+        .unwrap_or_else(|| std::rc::Rc::new(slint::VecModel::<MessageRow>::default()));
+    MODEL.with(|slot| *slot.borrow_mut() = Some(model.clone()));
+    // Re-attached on every call: a window that was torn down comes back with an empty property.
+    ui.set_messages(slint::ModelRc::from(model.clone()));
+    model
+}
+
 /// Push the messages of the open thread.
 /// Open the picker for the last message in the open thread, for the emulator leg's screenshot.
 #[cfg(debug_assertions)]
@@ -856,7 +851,34 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     if grew {
         ui.set_scroll_epoch(ui.get_scroll_epoch().wrapping_add(1));
     }
-    ui.set_messages(ModelRc::new(VecModel::from(messages)));
+    // Feed the model, do not replace it. When the rows already on the glass are the beginning of the
+    // new list, only the new ones are pushed, which notifies the view about those rows alone;
+    // otherwise the whole list is set. Either way the view hears about rows rather than a property.
+    let model = messages_model(ui);
+    let shown = slint::Model::row_count(&model);
+    let same_prefix = shown <= messages.len()
+        && (0..shown).all(|index| {
+            slint::Model::row_data(&model, index)
+                .map(|row| row.id == messages[index].id)
+                .unwrap_or(false)
+        });
+    let (action, added) = if shown > 0 && same_prefix {
+        let added = messages.len() - shown;
+        if added > 0 {
+            for row in &messages[shown..] {
+                model.push(row.clone());
+            }
+        }
+        ("pushed", added)
+    } else {
+        model.set_vec(messages.clone());
+        ("set", messages.len())
+    };
+    crate::bootlog::note(&format!(
+        "media: model {action} {added} row(s), {shown} -> {}, on thread {:?}",
+        messages.len(),
+        std::thread::current().name().unwrap_or("unnamed")
+    ));
     // The picker offers what the channel can send and nothing else, so a channel that cannot
     // react draws no control at all rather than one that fails.
     ui.set_react_emoji(ModelRc::new(VecModel::from(emoji)));
