@@ -166,7 +166,7 @@ async fn run(shared: Arc<Mutex<AppState>>) {
             Ok(mut socket) => {
                 set_connected(true);
                 note("socket: connected; the pull timer stops asking and the socket decides when to pull");
-                let ended = serve(&mut socket).await;
+                let ended = serve(&mut socket, &shared).await;
                 set_connected(false);
                 match ended {
                     Ok(()) => note("socket: closed by the relay"),
@@ -187,10 +187,10 @@ async fn run(shared: Arc<Mutex<AppState>>) {
 }
 
 /// Read from one open socket until it ends, pulling whenever the relay says something arrived.
-async fn serve(socket: &mut ws::Socket) -> Result<(), String> {
+async fn serve(socket: &mut ws::Socket, shared: &Arc<Mutex<AppState>>) -> Result<(), String> {
     loop {
         match socket.read(IDLE_BEFORE_PING).await? {
-            ws::Read::Text(text) => handle(&text),
+            ws::Read::Text(text) => handle(&text, shared).await,
             ws::Read::Pong => {}
             ws::Read::Idle => {
                 note("socket: two minutes of silence, asking the relay to prove the path");
@@ -198,7 +198,7 @@ async fn serve(socket: &mut ws::Socket) -> Result<(), String> {
                 match socket.read(PONG_WAIT).await? {
                     ws::Read::Idle => return Err("no answer to a ping within 20s".to_owned()),
                     ws::Read::Pong => {}
-                    ws::Read::Text(text) => handle(&text),
+                    ws::Read::Text(text) => handle(&text, shared).await,
                 }
             }
         }
@@ -206,7 +206,7 @@ async fn serve(socket: &mut ws::Socket) -> Result<(), String> {
 }
 
 /// Act on one line from the relay.
-fn handle(text: &str) {
+async fn handle(text: &str, shared: &Arc<Mutex<AppState>>) {
     let line = text.trim();
     if line == "pong" {
         return;
@@ -229,9 +229,46 @@ fn handle(text: &str) {
                 .get("sequence")
                 .and_then(|sequence| sequence.as_i64())
                 .unwrap_or(-1);
-            note(&format!(
-                "socket: the relay says {channel}#{sequence} arrived, pulling now"
-            ));
+            let started = std::time::Instant::now();
+            // The event itself, when the relay sent it. A relay that sends only the number - an
+            // older one - falls through to the pull below, which is what this app did before.
+            match serde_json::from_value::<crate::relay::SocketEvent>(value.clone()) {
+                Ok(event) => {
+                    let account = match target(shared) {
+                        Some(target) => target.account_id,
+                        None => {
+                            note("socket: an event arrived with no paired account, ignored");
+                            return;
+                        }
+                    };
+                    match crate::relay::apply_socket_event(shared.clone(), &account, event).await {
+                        Ok(true) => {
+                            note(&format!(
+                                "socket: {channel}#{sequence} stored from the socket in {}ms, without a pull",
+                                started.elapsed().as_millis()
+                            ));
+                            crate::app::refresh_on_ui("socket", Some(started));
+                        }
+                        Ok(false) => {
+                            note(&format!(
+                                "socket: {channel}#{sequence} changed nothing here; the pull below reconciles it"
+                            ));
+                        }
+                        Err(error) => {
+                            note(&format!(
+                                "socket: {channel}#{sequence} could not be applied ({error}); the pull below reconciles it"
+                            ));
+                        }
+                    }
+                }
+                Err(error) => {
+                    note(&format!(
+                        "socket: {channel}#{sequence} came without a usable envelope ({error}); pulling instead"
+                    ));
+                }
+            }
+            // The pull still runs, and it is what reconciles anything this device could not open.
+            // It no longer decides when the row appears.
             crate::app::sync_from_socket("socket");
         }
         other => note(&format!(

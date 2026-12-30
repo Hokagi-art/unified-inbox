@@ -343,6 +343,82 @@ pub fn is_sample(record: &crate::vault::SessionRecord) -> bool {
     record.relay_url.trim_end_matches('/') == SAMPLE_RELAY
 }
 
+/// One event the relay's socket delivered whole, so the app can show it without a pull.
+///
+/// The envelope is the same sealed blob `/v1/accounts/:id/messages` would have returned for that
+/// sequence, produced by the same sealing call that wrote it to the relay's store. The socket is a
+/// faster way to receive it, not a different kind of thing.
+#[derive(Debug, serde::Deserialize)]
+pub struct SocketEvent {
+    pub seq: u64,
+    pub key_version: u32,
+    pub received_at: chrono::DateTime<chrono::Utc>,
+    pub envelope: unified_relay_client::StoredEnvelope,
+}
+
+/// Apply one event the socket delivered, with no pull and no cursor movement.
+///
+/// The cursor is deliberately untouched: it is the pull's, and only the pull's. If this event cannot
+/// be opened - a key rotation this device has not caught up with, a format it does not know - the
+/// pull finds the same sequence and handles it the way it handles every other one. Advancing the
+/// cursor here would turn a single unopenable envelope into a permanent hole, because the pull
+/// starts after the cursor.
+///
+/// Returns whether anything in the store changed. The event is applied through the same
+/// `apply_event` a pull uses, so a message, a status and a reaction all take the same path they
+/// always did.
+pub async fn apply_socket_event(
+    shared: Arc<Mutex<AppState>>,
+    account_id: &str,
+    event: SocketEvent,
+) -> Result<bool, AppError> {
+    let (keyring, pair) = {
+        let state = lock(&shared)?;
+        let session = state
+            .sessions
+            .get(account_id)
+            .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
+        (session.keyring.clone(), session.pair.clone())
+    };
+    let seq = event.seq;
+    let stored = unified_relay_client::StoredMessage {
+        seq: event.seq,
+        received_at: event.received_at,
+        key_version: event.key_version,
+        envelope: event.envelope,
+    };
+    let opened = match stored.open(&keyring, pair.as_ref()) {
+        Ok(opened) => opened,
+        Err(error) => {
+            // One line, one attempt, no retry: the pull is what resolves this.
+            crate::bootlog::note(&format!(
+                "socket: could not open {account_id}#{seq}, leaving it to the pull: {error}"
+            ));
+            return Ok(false);
+        }
+    };
+    let is_reaction = matches!(&opened, unified_core::WebhookEvent::Reaction(_));
+    let mut state = lock(&shared)?;
+    if let unified_core::WebhookEvent::Message(message) = &opened {
+        let _ = state
+            .store
+            .record_relay_seq(account_id, seq, message.id.as_str());
+    }
+    let changed = state.apply_event(&opened)?;
+    if changed {
+        state.reload()?;
+    }
+    drop(state);
+    if is_reaction && !changed {
+        // A reaction can arrive before the message it reacts to. Nothing to do here: the pull
+        // applies in sequence order and will file it. Said out loud so the ordering is visible.
+        crate::bootlog::note(&format!(
+            "socket: a reaction on {account_id}#{seq} arrived before its message; the next pull files it"
+        ));
+    }
+    Ok(changed)
+}
+
 /// The callback a pass uses to show an account's rows before the rest of the pass has finished.
 pub type SyncNotifier = Option<Box<dyn FnMut(&str, SyncOutcome) + Send>>;
 

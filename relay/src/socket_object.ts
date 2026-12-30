@@ -88,12 +88,20 @@ export class DeviceSocket implements DurableObject {
  * reached must not fail the webhook that carried the message, because the message is already
  * stored and the app will find it on its next pull.
  */
-export async function notifyAccount(env: Env, accountId: string, channel: string, sequence: number): Promise<void> {
+export async function notifyAccount(
+  env: Env,
+  accountId: string,
+  channel: string,
+  sequence: number,
+  /** The sealed event, when the caller has it in hand. Never required: without it the nudge is the
+   * three fields it always was and the device pulls, which is what an older build does. */
+  event?: { key_version: number; received_at: string; envelope: unknown },
+): Promise<void> {
   try {
     const id = env.DEVICE_SOCKET.idFromName(accountId);
     await env.DEVICE_SOCKET.get(id).fetch('https://socket/notify', {
       method: 'POST',
-      body: JSON.stringify({ type: 'event', channel, sequence }),
+      body: JSON.stringify({ type: 'event', channel, sequence, ...(event ?? {}) }),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -301,7 +301,7 @@ pub(crate) fn sync_from_socket(source: &'static str) {
 /// The interface itself is only touched inside `upgrade_in_event_loop`, so this is safe to call from
 /// the sync task. It is what puts a message on the glass the moment its own account has been pulled,
 /// instead of after every other account has finished.
-pub(crate) fn refresh_on_ui(source: &'static str) {
+pub(crate) fn refresh_on_ui(source: &'static str, since: Option<std::time::Instant>) {
     #[cfg(not(target_os = "android"))]
     {
         let _ = source;
@@ -317,7 +317,15 @@ pub(crate) fn refresh_on_ui(source: &'static str) {
     let _ = weak.upgrade_in_event_loop(move |ui| {
         refresh(&ui, &shared);
         refresh_messages(&ui, &shared);
-        crate::bootlog::note(&format!("sync[{source}]: redrawn before the pass finished"));
+        match since {
+            // Measured here, not where the event was stored: this is the line the person actually
+            // sees, so it is the one worth timing.
+            Some(started) => crate::bootlog::note(&format!(
+                "socket: row on screen {}ms after the nudge",
+                started.elapsed().as_millis()
+            )),
+            None => crate::bootlog::note(&format!("sync[{source}]: redrawn before the pass finished")),
+        }
     });
 }
 
@@ -365,7 +373,7 @@ pub(crate) fn sync_now(
                 "sync: {account} applied {} event(s), showing them before the pass finishes",
                 outcome.applied
             ));
-            refresh_on_ui("first");
+            refresh_on_ui("first", None);
         }));
         let result = relay::sync_all_notifying(shared_task, after).await;
         // Cleared here, not in the closure below. The closure only runs while a window exists, and

@@ -11,7 +11,7 @@ import { messageTtlHours, type Env } from './env.js';
 import { buildEvent, dedupeKey, type ChannelName, type ParsedEvent } from './events.js';
 import { activeAccountKey } from './keys.js';
 import { notifyAccount } from './socket_object.js';
-import { sealMessageForStore } from './message_envelope.js';
+import { envelopeForClient, sealMessageForStore } from './message_envelope.js';
 import { accountPublicKey, sealFormatFor } from './sealing.js';
 import { appendMessage, findAccountByExternalId, listAccountsByChannel, type AccountRow } from './store.js';
 
@@ -99,7 +99,16 @@ export async function ingestParsed(
         // A stored event is worth a nudge to that account's open socket. It carries the channel and
         // the sequence, never the message: the app still pulls and decrypts through the same route
         // it always has, so a socket that misbehaves can only make it ask sooner or later.
-        await notifyAccount(env, account.id, account.channel, seq);
+        // The nudge carries the sealed event itself, not only its number. The envelope is already
+        // in hand here - it was just written - so this costs no extra read, and a device that
+        // understands it can decrypt and show the message without a second round trip. A device
+        // that does not understand it reads the three fields it always did and pulls, exactly as
+        // before, which is why the old shape stays.
+        await notifyAccount(env, account.id, account.channel, seq, {
+          key_version: account.key_version,
+          received_at: receivedAt.toISOString(),
+          envelope: envelopeForClient(sealed.envelope),
+        });
       } else {
         result.duplicates += 1;
       }
