@@ -329,6 +329,56 @@ pub(crate) fn refresh_on_ui(source: &'static str, since: Option<std::time::Insta
     });
 }
 
+/// Start the media fetch for the conversation on screen, from whatever thread delivered the row.
+///
+/// A row that arrives over the socket is drawn within a frame, and its picture used to wait for the
+/// next time the conversation was opened: his log has the row at 1798670943 and the first media
+/// line at 1798670976, after he had left the app and come back. The fetch starts here instead, with
+/// the row, and each file redraws the conversation as it lands.
+pub(crate) fn fetch_media_for_open_thread(why: &'static str) {
+    let shared = match LIVE_STATE.lock().ok().and_then(|slot| slot.clone()) {
+        Some(shared) => shared,
+        None => return,
+    };
+    let thread = match lock(&shared) {
+        Ok(state) => state.selected.as_ref().map(|id| id.as_str().to_owned()),
+        Err(_) => None,
+    };
+    let Some(thread) = thread else { return };
+    let weak = match LIVE_UI.lock().ok().and_then(|slot| slot.clone()) {
+        Some(weak) => weak,
+        None => return,
+    };
+    runtime::spawn(async move {
+        let weak_for_hook = weak.clone();
+        let shared_for_hook = shared.clone();
+        let on_landed = std::sync::Arc::new(move || {
+            let weak = weak_for_hook.clone();
+            let shared = shared_for_hook.clone();
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                refresh_messages(&ui, &shared);
+                ui.window().request_redraw();
+            });
+        });
+        let arrived = crate::media::fetch_missing_notifying(
+            shared.clone(),
+            thread.clone(),
+            why,
+            on_landed,
+        )
+        .await;
+        if arrived > 0 {
+            crate::bootlog::note(&format!(
+                "media: {arrived} photo(s) landed from the {why} fetch in {thread}"
+            ));
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                refresh_messages(&ui, &shared);
+                ui.window().request_redraw();
+            });
+        }
+    });
+}
+
 /// Show a message and clear the busy flag: the end of an operation.
 fn finish(ui: &AppWindow, message: impl Into<String>) {
     note(ui, message);
@@ -1706,6 +1756,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     let arrived = crate::media::fetch_missing_notifying(
                         shared.clone(),
                         thread.clone(),
+                        "opening",
                         on_landed,
                     )
                     .await;

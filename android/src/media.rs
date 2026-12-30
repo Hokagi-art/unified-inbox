@@ -85,9 +85,10 @@ pub async fn fetch_missing(shared: Arc<Mutex<AppState>>, thread: String) -> usiz
 pub async fn fetch_missing_notifying(
     shared: Arc<Mutex<AppState>>,
     thread: String,
+    why: &'static str,
     on_landed: Arc<dyn Fn() + Send + Sync>,
 ) -> usize {
-    fetch_for_thread(shared, thread, PER_PASS, "opening", Some(on_landed)).await
+    fetch_for_thread(shared, thread, PER_PASS, why, Some(on_landed)).await
 }
 
 /// Fetch what one conversation needs, up to `limit` files. `why` names the pass in the log, so

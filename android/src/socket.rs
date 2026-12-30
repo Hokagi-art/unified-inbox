@@ -318,6 +318,9 @@ async fn handle(text: &str, shared: &Arc<Mutex<AppState>>, account_id: &str) {
                             started.elapsed().as_millis()
                         ));
                         crate::app::refresh_on_ui("socket", Some(started));
+                        // The row is on the glass; its picture starts now rather than at the next
+                        // time he opens the conversation.
+                        crate::app::fetch_media_for_open_thread("socket");
                     }
                     Ok(false) => note(&format!(
                         "socket: {label} {channel}#{sequence} changed nothing here; the pull below reconciles it"
