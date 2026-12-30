@@ -999,9 +999,13 @@ impl AppState {
                             crate::media::cached_file(&self.media_dir, provider_id)
                         });
                     let has_image = on_disk.is_some();
+                    // The small copy, not the original: the original is four thousand pixels of
+                    // phone camera and decoding it for a 200-point bubble is what made every rebuild
+                    // take seconds. If the small copy is not made yet the box draws empty, and the
+                    // pass that makes it redraws once when it lands.
                     let image = on_disk
                         .as_deref()
-                        .and_then(crate::media::load)
+                        .and_then(crate::media::thumb)
                         .unwrap_or_default();
                     MessageRow {
                     id: message.id.as_str().into(),

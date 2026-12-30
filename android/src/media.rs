@@ -99,7 +99,7 @@ async fn fetch_for_thread(
     why: &str,
     on_landed: Option<Arc<dyn Fn() + Send + Sync>>,
 ) -> usize {
-    let (dir, account_id, pending) = {
+    let (dir, account_id, pending, needs_thumb) = {
         let Ok(state) = shared.lock() else { return 0 };
         let dir = state.media_dir.clone();
         let Some(session_id) = state
@@ -118,6 +118,7 @@ async fn fetch_for_thread(
             return 0;
         };
         let mut pending: Vec<(String, Option<String>)> = Vec::new();
+        let mut needs_thumb: Vec<PathBuf> = Vec::new();
         let mut media_seen = 0usize;
         for message in messages {
             // No check on MessageKind: a photo with a caption is kind Text, because the caption is
@@ -133,7 +134,10 @@ async fn fetch_for_thread(
                 continue;
             };
             media_seen += 1;
-            if cached_file(&dir, &provider_id).is_some() {
+            if let Some(existing) = cached_file(&dir, &provider_id) {
+                if !thumb_path(&existing).exists() {
+                    needs_thumb.push(existing);
+                }
                 continue;
             }
             pending.push((provider_id, attachment.mime_type.clone()));
@@ -150,8 +154,19 @@ async fn fetch_for_thread(
                 media_seen.saturating_sub(pending.len())
             ));
         }
-        (dir, session_id, pending)
+        (dir, session_id, pending, needs_thumb)
     };
+    // Pictures that were already on the phone before this build have no small copy yet. They are
+    // made here, a few per pass, off the interface thread, and each one redraws as it is ready - so
+    // an old conversation fills in picture by picture instead of stalling.
+    for existing in needs_thumb.into_iter().take(6) {
+        let original = existing.clone();
+        let _ = tokio::task::spawn_blocking(move || ensure_thumb(&original)).await;
+        if let Some(hook) = &on_landed {
+            hook();
+        }
+    }
+
     if pending.is_empty() {
         return 0;
     }
@@ -224,7 +239,10 @@ async fn fetch_for_thread(
                     started.elapsed().as_millis(),
                     path.display()
                 ));
-                // One picture is on the disk: let the screen draw it now, not after the rest.
+                // One picture is on the disk: make its small copy off this thread, then let the
+                // screen draw it - not after the rest of the downloads.
+                let original = path.clone();
+                let _ = tokio::task::spawn_blocking(move || ensure_thumb(&original)).await;
                 if let Some(hook) = &on_landed {
                     hook();
                 }
@@ -401,6 +419,112 @@ fn image_from(pixels: &PicturePixels) -> slint::Image {
     slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
         rgba, *width, *height,
     ))
+}
+
+/// How large a bubble's copy of a picture is. A bubble is 200 points wide on the widest phone, so
+/// this is three times what can be shown and a fraction of the cost of the original.
+const THUMB_SIDE: u32 = 600;
+
+/// Where a picture's small copy lives: next to it, named for it.
+pub fn thumb_path(original: &Path) -> PathBuf {
+    let stem = original
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("picture");
+    original.with_file_name(format!("{stem}.thumb.jpg"))
+}
+
+/// Make the small copy of one picture, once, and say what it cost.
+///
+/// This is the whole of the thumbnail pipeline: a phone photo of four thousand pixels is decoded
+/// here, on a blocking thread, into six hundred, and written beside the original. The conversation
+/// never decodes the original again; it draws this. Called the moment a file lands and again for the
+/// files that were already on the phone before this existed.
+pub fn ensure_thumb(original: &Path) -> Option<PathBuf> {
+    let thumb = thumb_path(original);
+    if thumb.exists() {
+        return Some(thumb);
+    }
+    let started = std::time::Instant::now();
+    let bytes = std::fs::read(original).ok()?;
+    let decoded = image::load_from_memory(&bytes).ok()?;
+    let (width, height) = (decoded.width(), decoded.height());
+    let scale = THUMB_SIDE as f32 / width.max(height) as f32;
+    let (small_width, small_height) = if scale < 1.0 {
+        (
+            ((width as f32 * scale).round() as u32).max(1),
+            ((height as f32 * scale).round() as u32).max(1),
+        )
+    } else {
+        (width, height)
+    };
+    let small = if scale < 1.0 {
+        decoded.resize_exact(small_width, small_height, image::imageops::FilterType::Triangle)
+    } else {
+        decoded
+    };
+    let mut out = Vec::new();
+    if small
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Jpeg)
+        .is_err()
+    {
+        return None;
+    }
+    if std::fs::write(&thumb, &out).is_err() {
+        return None;
+    }
+    crate::bootlog::note(&format!(
+        "media: thumb {}: {width}x{height} -> {small_width}x{small_height} in {}ms",
+        original
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("?"),
+        started.elapsed().as_millis()
+    ));
+    Some(thumb)
+}
+
+thread_local! {
+    /// The small copies, as images. Cached as images rather than as pixels because a bubble's copy
+    /// never changes and a clone is a refcount, so a rebuild costs nothing per picture.
+    static THUMBS: std::cell::RefCell<
+        std::collections::HashMap<(PathBuf, u64, u64), slint::Image>,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The small copy of a picture, ready to draw, or nothing when it has not been made yet.
+pub fn thumb(original: &Path) -> Option<slint::Image> {
+    let thumb = thumb_path(original);
+    let meta = std::fs::metadata(&thumb).ok()?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| since.as_secs())
+        .unwrap_or(0);
+    let key = (thumb.clone(), meta.len(), modified);
+    if let Some(image) = THUMBS.with(|cache| cache.borrow().get(&key).cloned()) {
+        return Some(image);
+    }
+    let bytes = std::fs::read(&thumb).ok()?;
+    let decoded = image::load_from_memory(&bytes).ok()?;
+    let rgba = decoded.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let image = slint::Image::from_rgba8(
+        slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+            rgba.as_raw(),
+            width,
+            height,
+        ),
+    );
+    THUMBS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 64 {
+            cache.clear();
+        }
+        cache.insert(key, image.clone());
+    });
+    Some(image)
 }
 
 /// A square built from pixels here, with no file involved, for the diagnostics card.
