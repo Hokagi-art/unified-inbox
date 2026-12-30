@@ -1645,7 +1645,13 @@ export component AppWindow inherits Window {
                             root.thread-end-y = self.visible-height - self.content-height;
                             // Followed here, not at the push: this is the first moment the end
                             // offset describes the list as it now is, with the new row measured.
-                            if (root.follow-end) {
+                            // Two reasons to follow, and both are needed. `follow-end` is a row
+                            // that was just added while he was at the newest message. `at-end` is
+                            // every other growth of the list while he is at the end: a picture that
+                            // decodes and makes a row taller, and the first layout of a window that
+                            // Android rebuilt, which starts at the top of the same list and would
+                            // otherwise show old messages with the new one off the bottom.
+                            if (root.follow-end || root.at-end) {
                                 root.follow-end = false;
                                 root.thread-scroll-y = root.thread-end-y;
                                 root.at-end = true;
@@ -1654,7 +1660,7 @@ export component AppWindow inherits Window {
                         }
                         changed visible-height => {
                             root.thread-end-y = self.visible-height - self.content-height;
-                            if (root.follow-end) {
+                            if (root.follow-end || root.at-end) {
                                 root.follow-end = false;
                                 root.thread-scroll-y = root.thread-end-y;
                                 root.at-end = true;

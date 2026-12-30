@@ -115,6 +115,10 @@ pub async fn sync_account(
 
     let mut applied = 0usize;
     let mut skipped = 0usize;
+    // The newest message this pull landed, with the time its own provider gave it. Written to the
+    // log once the page is stored, so every message carries its own end-to-end figure and nobody has
+    // to estimate how long delivery takes.
+    let mut newest: Option<(String, chrono::DateTime<chrono::Utc>)> = None;
     let pulled = response.messages.len();
     if !response.messages.is_empty() {
         let mut state = lock(&shared)?;
@@ -135,6 +139,11 @@ pub async fn sync_account(
                     }
                     if state.apply_event(&event)? {
                         applied += 1;
+                        if let unified_core::WebhookEvent::Message(message) = &event {
+                            if newest.as_ref().is_none_or(|(_, at)| message.sent_at > *at) {
+                                newest = Some((message.id.to_string(), message.sent_at));
+                            }
+                        }
                     }
                 }
                 Err(error) => {
@@ -154,6 +163,16 @@ pub async fn sync_account(
             .store
             .store_cursor(&response.cursor(account.clone()))?;
         state.reload()?;
+    }
+
+    if let Some((id, sent_at)) = newest {
+        let now = chrono::Utc::now();
+        let seconds = (now - sent_at).num_milliseconds() as f64 / 1000.0;
+        crate::bootlog::note(&format!(
+            "sync: newest message {id} was sent at {}, read here at {} - {seconds:.1}s end to end, from the provider to this device",
+            sent_at.to_rfc3339(),
+            now.to_rfc3339()
+        ));
     }
 
     // One line per account per pull, whatever it found. A build that never pulled and a build that
@@ -324,8 +343,24 @@ pub fn is_sample(record: &crate::vault::SessionRecord) -> bool {
     record.relay_url.trim_end_matches('/') == SAMPLE_RELAY
 }
 
+/// The callback a pass uses to show an account's rows before the rest of the pass has finished.
+pub type SyncNotifier = Option<Box<dyn FnMut(&str, SyncOutcome) + Send>>;
+
 /// Sync every linked account once.
 pub async fn sync_all(shared: Arc<Mutex<AppState>>) -> Result<SyncReport, AppError> {
+    sync_all_notifying(shared, None).await
+}
+
+/// Sync every linked account once, calling `after` as soon as an account has stored something.
+///
+/// Accounts are pulled one after another, and the whole pass used to finish before anything reached
+/// the screen: his log shows the account the socket named was done one second after the nudge, and
+/// the row still waited three more seconds for a second account that had nothing to say. The
+/// callback is how the row gets on the glass while the rest of the pass finishes quietly.
+pub async fn sync_all_notifying(
+    shared: Arc<Mutex<AppState>>,
+    mut after: SyncNotifier,
+) -> Result<SyncReport, AppError> {
     let accounts: Vec<(String, String)> = {
         let state = lock(&shared)?;
         let mut pairs: Vec<(String, String)> = state
@@ -345,6 +380,11 @@ pub async fn sync_all(shared: Arc<Mutex<AppState>>) -> Result<SyncReport, AppErr
                 report.pulled += outcome.pulled;
                 report.applied += outcome.applied;
                 report.skipped += outcome.skipped;
+                if outcome.applied > 0 {
+                    if let Some(after) = after.as_mut() {
+                        after(&account, outcome);
+                    }
+                }
             }
             // A failed account is a fact the screen has to state. Swallowing it here is how an
             // unreachable relay came out as "Up to date." with nothing to explain the empty list.

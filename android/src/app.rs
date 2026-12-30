@@ -135,6 +135,11 @@ pub(crate) fn repaint_after_resume() {
         return;
     };
     let _ = weak.upgrade_in_event_loop(move |ui| {
+        // A window Android rebuilt starts its list at the top, whatever the conversation is. If he
+        // was at the newest message before, he is put back there as the new layout measures itself.
+        if ui.get_at_end() {
+            ui.set_follow_end(true);
+        }
         refresh(&ui, &shared);
         refresh_messages(&ui, &shared);
         ui.window().request_redraw();
@@ -291,6 +296,31 @@ pub(crate) fn sync_from_socket(source: &'static str) {
     sync_now(weak, shared, source, false);
 }
 
+/// Redraw what the store now holds, from whichever thread the sync is running on.
+///
+/// The interface itself is only touched inside `upgrade_in_event_loop`, so this is safe to call from
+/// the sync task. It is what puts a message on the glass the moment its own account has been pulled,
+/// instead of after every other account has finished.
+pub(crate) fn refresh_on_ui(source: &'static str) {
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = source;
+        return;
+    }
+    #[cfg(target_os = "android")]
+    let ui = LIVE_UI.lock().ok().and_then(|slot| slot.clone());
+    #[cfg(target_os = "android")]
+    let shared = LIVE_STATE.lock().ok().and_then(|slot| slot.clone());
+    let (Some(weak), Some(shared)) = (ui, shared) else {
+        return;
+    };
+    let _ = weak.upgrade_in_event_loop(move |ui| {
+        refresh(&ui, &shared);
+        refresh_messages(&ui, &shared);
+        crate::bootlog::note(&format!("sync[{source}]: redrawn before the pass finished"));
+    });
+}
+
 /// Show a message and clear the busy flag: the end of an operation.
 fn finish(ui: &AppWindow, message: impl Into<String>) {
     note(ui, message);
@@ -328,7 +358,16 @@ pub(crate) fn sync_now(
     }
     let shared_task = shared.clone();
     runtime::spawn(async move {
-        let result = relay::sync_all(shared_task).await;
+        // As soon as an account with something new has been pulled, its rows go to the screen. The
+        // rest of the pass carries on; the pass's own result still refreshes at the end.
+        let after: relay::SyncNotifier = Some(Box::new(|account: &str, outcome: relay::SyncOutcome| {
+            crate::bootlog::note(&format!(
+                "sync: {account} applied {} event(s), showing them before the pass finishes",
+                outcome.applied
+            ));
+            refresh_on_ui("first");
+        }));
+        let result = relay::sync_all_notifying(shared_task, after).await;
         // Cleared here, not in the closure below. The closure only runs while a window exists, and
         // a pull started from the socket can finish after the activity was destroyed - which used to
         // leave the in-flight flag set for the life of the process and stop every later pull.
@@ -1602,6 +1641,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Err(error) => finish(&ui, short_error(&error)),
             }
+            // Opening a conversation shows its newest message, which is the end of the list.
+            ui.set_follow_end(true);
             refresh_messages(&ui, &shared);
             refresh(&ui, &shared);
             // The same two numbers again, at the moment the conversation is built. Read against the

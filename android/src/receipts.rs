@@ -94,6 +94,13 @@ pub async fn report_read(shared: Arc<Mutex<AppState>>, thread: String) -> usize 
         }
     };
 
+    // A channel that says it cannot report a receipt is not asked at all, and nothing is written to
+    // the log for it. Before this, every conversation open ran the loop below against Telegram -
+    // five calls that could not succeed, one line saying so, and another saying none were reported.
+    if !adapter.capabilities().supports_read_receipts {
+        return 0;
+    }
+
     let mut sent = 0;
     for provider_id in &ids {
         match adapter.mark_read(&account, provider_id).await {
