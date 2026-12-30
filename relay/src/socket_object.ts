@@ -107,10 +107,11 @@ export async function notifyAccount(
     const id = env.DEVICE_SOCKET.idFromName(accountId);
     await env.DEVICE_SOCKET.get(id).fetch('https://socket/notify', {
       method: 'POST',
-      // `seq` and `sequence` are both sent on purpose: the field has been called `sequence` on this
-      // wire since the first nudge, and an app build that reads `seq` is in his hands. Sending both
-      // costs eight bytes and means neither side has to be rebuilt to agree.
-      body: JSON.stringify({ type: 'event', channel, sequence, seq: sequence, ...(event ?? {}) }),
+      // One name, and it is the one this wire has always used. Sending `seq` as well looked like
+      // free compatibility and was not: a reader whose field carries an alias for the other name
+      // sees the same field twice and rejects the whole event with `duplicate field seq`. The app
+      // accepts either name, so one name is all this has to send.
+      body: JSON.stringify({ type: 'event', channel, sequence, ...(event ?? {}) }),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
