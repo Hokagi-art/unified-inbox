@@ -811,11 +811,16 @@ export component AppWindow inherits Window {
     in-out property <bool> insets-reported: false;
     // Filled from the store before the first frame, and written back when he taps.
     in-out property <bool> read-receipts: false;
-    // Bumped when the conversation gains a message. The list's scroll position is a binding that a
-    // person's own scroll replaces, and once replaced it never follows new messages again: the newest
-    // message, and its picture, sat below the fold until something re-entered the screen. Reading
-    // this number in the binding makes a bump re-assert "show the newest message".
-    in-out property <int> scroll-epoch: 0;
+    // The conversation's position, shared two ways with the list itself: a person's scroll writes it,
+    // and the app can write it too. A one-way binding could not do this - a drag replaces it for
+    // good, which is why the newest message, with its photo, waited one screen below until the
+    // conversation was left and entered again.
+    in-out property <length> thread-scroll-y: 0;
+    // Where the end of the conversation is, kept current as rows are added and as the view resizes.
+    in-out property <length> thread-end-y: 0;
+    // Whether he is at the newest message, so a message that arrives while he is reading further up
+    // does not pull him away from it.
+    in-out property <bool> at-end: true;
     // A square the app draws from its own pixels. See the diagnostics card in Settings.
     in-out property <image> image-test;
     Timer {
@@ -1619,12 +1624,30 @@ export component AppWindow inherits Window {
                         // composer on the bottom edge instead of floating under the last message.
                         vertical-stretch: 1;
                         width: parent.width;
-                        // A conversation opens on its newest message, not on its oldest. The offset
-                        // is 0 at the top and (visible - content) at the end, so the end is the
-                        // smaller of the two. Scrolling by hand replaces this binding, which is what
-                        // lets a person read back without the view pulling itself down again.
-                        content-y: Math.min(0px, self.visible-height - self.content-height)
-                            + root.scroll-epoch * 0px;
+                        // Shared with the app, both ways. The offset is 0 at the top and
+                        // (visible - content) at the end, so the end is the smaller of the two.
+                        content-y <=> root.thread-scroll-y;
+                        // The end, kept current - and followed while he is at the end. This is what
+                        // opens a conversation on its newest message: the first time the list has a
+                        // height and a content height, "at the end" is true and the position moves
+                        // there once. It only writes when the end has actually moved, so nothing
+                        // pulses.
+                        changed content-height => {
+                            root.thread-end-y = self.visible-height - self.content-height;
+                            if (root.at-end) {
+                                root.thread-scroll-y = root.thread-end-y;
+                            }
+                        }
+                        changed visible-height => {
+                            root.thread-end-y = self.visible-height - self.content-height;
+                            if (root.at-end) {
+                                root.thread-scroll-y = root.thread-end-y;
+                            }
+                        }
+                        changed content-y => {
+                            root.at-end = self.content-y
+                                >= (self.visible-height - self.content-height) - 8px;
+                        }
                         VerticalLayout {
                             width: parent.width;
                             // Stacked from the top: a layout left to distribute the space spread

@@ -858,8 +858,10 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     // a rebuild that changes nothing does not pull the view away from where he is reading.
     let grew = messages.len() > last_row_count.get();
     last_row_count.set(messages.len());
-    if grew {
-        ui.set_scroll_epoch(ui.get_scroll_epoch().wrapping_add(1));
+    if grew && ui.get_at_end() {
+        // A message was added, and he was at the newest message already: go to the new one. If he
+        // has scrolled up to read, nothing moves under him.
+        ui.set_thread_scroll_y(ui.get_thread_end_y());
     }
     // Feed the model, do not replace it. When the rows already on the glass are the beginning of the
     // new list, only the new ones are pushed, which notifies the view about those rows alone;
