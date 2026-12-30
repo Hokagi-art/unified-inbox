@@ -821,6 +821,15 @@ export component AppWindow inherits Window {
     // Whether he is at the newest message, so a message that arrives while he is reading further up
     // does not pull him away from it.
     in-out property <bool> at-end: true;
+    // Set by the app when a row was added and he was at the newest message. The follow itself has to
+    // happen after the list has measured the new row: writing the end offset at the moment of the
+    // push uses the height the list had before the row existed, so the ScrollView clamps the write
+    // back to the old end and it lands exactly where the list already was. This flag carries the
+    // decision across that gap, and the handler below clears it once it has followed.
+    in-out property <bool> follow-end: false;
+    // Proof for the log that the follow ran, and with which numbers. The interface cannot write a
+    // log line itself, so it reports the two lengths and the app writes them down.
+    callback note-follow(length, length);
     // A square the app draws from its own pixels. See the diagnostics card in Settings.
     in-out property <image> image-test;
     Timer {
@@ -1634,14 +1643,22 @@ export component AppWindow inherits Window {
                         // pulses.
                         changed content-height => {
                             root.thread-end-y = self.visible-height - self.content-height;
-                            if (root.at-end) {
+                            // Followed here, not at the push: this is the first moment the end
+                            // offset describes the list as it now is, with the new row measured.
+                            if (root.follow-end) {
+                                root.follow-end = false;
                                 root.thread-scroll-y = root.thread-end-y;
+                                root.at-end = true;
+                                root.note-follow(root.thread-end-y, self.content-height);
                             }
                         }
                         changed visible-height => {
                             root.thread-end-y = self.visible-height - self.content-height;
-                            if (root.at-end) {
+                            if (root.follow-end) {
+                                root.follow-end = false;
                                 root.thread-scroll-y = root.thread-end-y;
+                                root.at-end = true;
+                                root.note-follow(root.thread-end-y, self.content-height);
                             }
                         }
                         changed content-y => {

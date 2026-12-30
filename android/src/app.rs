@@ -906,11 +906,36 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     // screen was entered again. Bumping this re-asserts the binding, and only when the list grew, so
     // a rebuild that changes nothing does not pull the view away from where he is reading.
     let grew = messages.len() > last_row_count.get();
+    let was = last_row_count.get();
     last_row_count.set(messages.len());
+    // The decision is made here, before the model is fed, and carried out by the interface once the
+    // list has measured the new row. Writing the offset here instead was the bug: `thread-end-y` is
+    // still the end of the list as it was a moment ago, so the ScrollView clamped the write back to
+    // where the list already was and nothing moved. Only a list that grew, and only while he is at
+    // the newest message, asks to follow.
     if grew && ui.get_at_end() {
-        // A message was added, and he was at the newest message already: go to the new one. If he
-        // has scrolled up to read, nothing moves under him.
-        ui.set_thread_scroll_y(ui.get_thread_end_y());
+        ui.set_follow_end(true);
+        crate::bootlog::note(&format!(
+            "ui: following the end after {was} -> {} row(s)",
+            messages.len()
+        ));
+        // Insurance for the case where the content height does not change at all - a row pushed
+        // before it has been measured - which would leave the flag set and the list short of the
+        // end. One frame later, if it is still set, follow anyway and say that it was late.
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(48), move || {
+            if let Some(ui) = weak.upgrade() {
+                if ui.get_follow_end() {
+                    ui.set_follow_end(false);
+                    let end = ui.get_thread_end_y();
+                    ui.set_thread_scroll_y(end);
+                    ui.set_at_end(true);
+                    crate::bootlog::note(&format!(
+                        "ui: followed the end late, to {end} (the content height never changed)"
+                    ));
+                }
+            }
+        });
     }
     // Feed the model, do not replace it. When the rows already on the glass are the beginning of the
     // new list, only the new ones are pushed, which notifies the view about those rows alone;
@@ -959,9 +984,25 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     DRAWN_ROWS.with(|slot| {
         *slot.borrow_mut() = messages.iter().map(shape).collect();
     });
+    // Which model, and how many rows each of the two has. "The row is not in the list" and "the row
+    // is in a list the window is not showing" look identical on a screenshot and are two different
+    // bugs, so the log carries the identity of both the model the push landed on and the one the
+    // window's property holds right now, with each one's row count and the window's last row.
+    let window = ui.get_messages();
+    let push_ptr = &*model as *const slint::VecModel<MessageRow> as usize;
+    let window_ptr = window
+        .as_any()
+        .downcast_ref::<slint::VecModel<MessageRow>>()
+        .map(|held| held as *const slint::VecModel<MessageRow> as usize)
+        .unwrap_or(0);
+    let window_rows = slint::Model::row_count(&window);
+    let window_last = slint::Model::row_data(&window, window_rows.saturating_sub(1))
+        .map(|row| row.id.to_string())
+        .unwrap_or_default();
     crate::bootlog::note(&format!(
-        "media: model {action} {added} row(s), {shown} -> {}, on thread {:?} id {:?}",
+        "media: model {action} {added} row(s), {shown} -> {}, push model {push_ptr:#x} ({} rows), window model {window_ptr:#x} ({window_rows} rows, last {window_last}), on thread {:?} id {:?}",
         messages.len(),
+        slint::Model::row_count(&model),
         std::thread::current().name().unwrap_or("unnamed"),
         std::thread::current().id()
     ));
@@ -1130,6 +1171,11 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     crate::bootlog::note("boot: the window exists, filling it");
     // Registered before anything else: the window reports its insets from its own init, and a
     // callback with no handler is silently dropped.
+    ui.on_note_follow(|end, content_height| {
+        crate::bootlog::note(&format!(
+            "ui: followed the end to {end}, content height {content_height}"
+        ));
+    });
     ui.on_report_insets(|top, bottom, left, right| {
         crate::keyboard::log_safe_area(top, bottom, left, right);
     });
@@ -1558,6 +1604,26 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
             refresh_messages(&ui, &shared);
             refresh(&ui, &shared);
+            // The same two numbers again, at the moment the conversation is built. Read against the
+            // push line, they answer one question: is the window showing the list the push lands on?
+            {
+                let window = ui.get_messages();
+                let rows = slint::Model::row_count(&window);
+                let window_ptr = window
+                    .as_any()
+                    .downcast_ref::<slint::VecModel<MessageRow>>()
+                    .map(|held| held as *const slint::VecModel<MessageRow> as usize)
+                    .unwrap_or(0);
+                let first = slint::Model::row_data(&window, 0)
+                    .map(|row| row.id.to_string())
+                    .unwrap_or_default();
+                let last = slint::Model::row_data(&window, rows.saturating_sub(1))
+                    .map(|row| row.id.to_string())
+                    .unwrap_or_default();
+                crate::bootlog::note(&format!(
+                    "ui: conversation built for {thread}, window model {window_ptr:#x} with {rows} row(s), first {first}, last {last}"
+                ));
+            }
             // He has read this conversation. Whether the other side hears about it is the setting's
             // call, resolved in the store, and the log says which way it went.
             {
