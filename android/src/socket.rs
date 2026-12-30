@@ -34,9 +34,12 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 
 /// How long the socket waits in silence before it asks the relay to prove the path is alive.
 ///
-/// Cloudflare closes an idle connection well before this, and a phone's network drops a NAT mapping
-/// without telling anyone, so silence is not evidence that the connection works.
-const IDLE_BEFORE_PING: Duration = Duration::from_secs(120);
+/// Forty-five seconds, not two minutes: his log showed every probe after two minutes of silence
+/// failing with `Software caused connection abort`, because by then the connection had already been
+/// closed underneath the app and the write went into a dead socket. A probe inside the window keeps
+/// the connection alive and, when it fails, fails early enough to reconnect before a message needs
+/// it. The relay answers the probe at its edge, so this costs nothing on either side.
+const IDLE_BEFORE_PING: Duration = Duration::from_secs(45);
 
 /// How long the relay has to answer that ping before the connection is called dead.
 const PONG_WAIT: Duration = Duration::from_secs(20);
@@ -193,7 +196,7 @@ async fn serve(socket: &mut ws::Socket, shared: &Arc<Mutex<AppState>>) -> Result
             ws::Read::Text(text) => handle(&text, shared).await,
             ws::Read::Pong => {}
             ws::Read::Idle => {
-                note("socket: two minutes of silence, asking the relay to prove the path");
+                note("socket: 45 seconds of silence, asking the relay to prove the path");
                 socket.ping().await?;
                 match socket.read(PONG_WAIT).await? {
                     ws::Read::Idle => return Err("no answer to a ping within 20s".to_owned()),

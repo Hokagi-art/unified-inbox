@@ -350,6 +350,9 @@ pub fn is_sample(record: &crate::vault::SessionRecord) -> bool {
 /// faster way to receive it, not a different kind of thing.
 #[derive(Debug, serde::Deserialize)]
 pub struct SocketEvent {
+    /// The relay's sequence for this event. It calls the field `sequence` on the wire and `seq` in
+    /// the pull's response, so both are accepted rather than betting on one.
+    #[serde(alias = "sequence")]
     pub seq: u64,
     pub key_version: u32,
     pub received_at: chrono::DateTime<chrono::Utc>,

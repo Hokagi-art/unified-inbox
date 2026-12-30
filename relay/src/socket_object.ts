@@ -25,6 +25,12 @@ export class DeviceSocket implements DurableObject {
     if (upgrade === 'websocket') {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
+      // The probe is answered at the edge, without waking this object: a hibernating socket still
+      // has to be able to prove it is alive, and waking the object every minute to say "pong"
+      // would cost exactly the duration hibernation is here to avoid.
+      this.state.setWebSocketAutoResponse(
+        new WebSocketRequestResponsePair('ping', 'pong'),
+      );
       // Hibernatable: the socket survives the object being evicted, and a socket in this state is
       // not billed for the time it spends idle.
       this.state.acceptWebSocket(server);
@@ -101,7 +107,10 @@ export async function notifyAccount(
     const id = env.DEVICE_SOCKET.idFromName(accountId);
     await env.DEVICE_SOCKET.get(id).fetch('https://socket/notify', {
       method: 'POST',
-      body: JSON.stringify({ type: 'event', channel, sequence, ...(event ?? {}) }),
+      // `seq` and `sequence` are both sent on purpose: the field has been called `sequence` on this
+      // wire since the first nudge, and an app build that reads `seq` is in his hands. Sending both
+      // costs eight bytes and means neither side has to be rebuilt to agree.
+      body: JSON.stringify({ type: 'event', channel, sequence, seq: sequence, ...(event ?? {}) }),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
