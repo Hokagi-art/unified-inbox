@@ -310,11 +310,45 @@ fn to_domain(message: &Message, binding: &AccountBinding) -> Result<DomainMessag
     Ok(built)
 }
 
+/// The largest size of a photo Telegram will send under this many bytes.
+///
+/// A photo's sizes are the same picture at rising resolutions, and the smallest useful one is a few
+/// kilobytes: showing it takes a fraction of the time the full size does, which is the difference
+/// between a bubble with a picture in it and a bubble with the word for "photo".
+const PREVIEW_MAX_BYTES: u64 = 64 * 1024;
+
 fn attachment_for(message: &Message) -> Option<Attachment> {
     if let Some(photo) = message.photo.last() {
         let mut attachment =
             Attachment::new(AttachmentKind::Image).with_provider_id(&photo.file_id);
         attachment.size_bytes = photo.file_size.map(|size| size as u64);
+        // The preview is the biggest size that still arrives quickly, ignoring the full size itself:
+        // a photo with only one size has nothing to preview and is fetched once.
+        //
+        // Width is the first filter, not size, because the bubble is about 240 dp wide: a 90 px
+        // entry blown up to fill it looks mushy rather than merely soft, while a 320 px one is only
+        // a little larger than the bubble and reads as acceptable. So a size below 256 px wide is
+        // only used when there is nothing better - and never the smallest of three or more sizes.
+        let candidates: Vec<&PhotoSize> = message
+            .photo
+            .iter()
+            .filter(|size| size.file_id != photo.file_id)
+            // A size Telegram did not measure cannot be called small, so it is not a candidate.
+            .filter(|size| {
+                size.file_size
+                    .is_some_and(|bytes| (bytes as u64) <= PREVIEW_MAX_BYTES)
+            })
+            .collect();
+        attachment.preview_provider_id = candidates
+            .iter()
+            .filter(|size| size.width >= 256)
+            .max_by_key(|size| size.width)
+            .or_else(|| {
+                // Nothing wide enough: the largest of the small ones, which is still the best of
+                // what there is rather than the tiniest.
+                candidates.iter().max_by_key(|size| size.width)
+            })
+            .map(|size| size.file_id.clone());
         return Some(attachment);
     }
     if let Some(document) = &message.document {

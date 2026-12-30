@@ -1302,6 +1302,7 @@ impl Store {
                     file_name: row.get(2)?,
                     size_bytes: row.get::<_, Option<i64>>(3)?.map(|size| size as u64),
                     provider_id: row.get(4)?,
+                    preview_provider_id: row.get(6)?,
                     url: row.get(5)?,
                 })
             })
@@ -1356,8 +1357,9 @@ impl Store {
         for (position, attachment) in message.attachments.iter().enumerate() {
             tx.execute(
                 "INSERT INTO attachments
-                    (message_id, position, kind, mime_type, file_name, size_bytes, provider_id, url)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    (message_id, position, kind, mime_type, file_name, size_bytes, provider_id,
+                     preview_provider_id, url)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     message.id.as_str(),
                     position as i64,
@@ -1366,6 +1368,7 @@ impl Store {
                     attachment.file_name,
                     attachment.size_bytes.map(|size| size as i64),
                     attachment.provider_id,
+                    attachment.preview_provider_id,
                     attachment.url,
                 ],
             )

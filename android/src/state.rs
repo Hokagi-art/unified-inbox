@@ -996,7 +996,12 @@ impl AppState {
                         })
                         .and_then(|attachment| attachment.provider_id.as_deref())
                         .and_then(|provider_id| {
-                            crate::media::cached_file(&self.media_dir, provider_id)
+                            // The full size when it is here, the small one while it is not: a photo
+                            // that has only its preview is still a photo, and drawing nothing for it
+                            // would be worse than drawing it small.
+                            crate::media::cached_file(&self.media_dir, provider_id).or_else(|| {
+                                crate::media::preview_file(&self.media_dir, provider_id)
+                            })
                         });
                     let has_image = on_disk.is_some();
                     // The small copy when it exists, the original when it does not. The copy is an

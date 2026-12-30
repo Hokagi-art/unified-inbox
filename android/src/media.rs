@@ -51,6 +51,15 @@ pub fn sniff_extension(bytes: &[u8]) -> &'static str {
 /// already on the phone is still found and repaired rather than downloaded again.
 const CACHED_EXTENSIONS: [&str; 6] = ["jpg", "png", "webp", "gif", "heic", "bin"];
 
+/// Where the small version of a photo is kept, if one has arrived.
+///
+/// Beside the full one and named apart from it, so `cached_file` keeps meaning "the real file is
+/// here": a preview is something to draw now, never something that stops the full size being fetched.
+pub fn preview_file(dir: &Path, provider_id: &str) -> Option<PathBuf> {
+    let path = dir.join(format!("{}.preview.jpg", cache_stem(provider_id)));
+    path.exists().then_some(path)
+}
+
 /// Where this attachment's bytes already are, if they are here at all.
 pub fn cached_file(dir: &Path, provider_id: &str) -> Option<PathBuf> {
     let stem = cache_stem(provider_id);
@@ -91,6 +100,22 @@ pub async fn fetch_missing_notifying(
     fetch_for_thread(shared, thread, PER_PASS, why, Some(on_landed)).await
 }
 
+/// The bytes behind one provider file id: where it lives, then the bytes themselves.
+async fn fetch_bytes(
+    adapter: &std::sync::Arc<dyn unified_core::channel::Channel>,
+    account: &unified_core::AccountRef,
+    provider_id: &str,
+) -> Result<Vec<u8>, String> {
+    let location = adapter
+        .locate_media(account, provider_id)
+        .await
+        .map_err(|error| format!("the provider would not name a file: {error}"))?;
+    crate::outbound::transport()
+        .get_bytes(&location.url, location.bearer.as_deref())
+        .await
+        .map_err(|error| format!("the download failed: {error}"))
+}
+
 /// Fetch what one conversation needs, up to `limit` files. `why` names the pass in the log, so
 /// "never triggered" and "triggered and found nothing" stay distinguishable.
 async fn fetch_for_thread(
@@ -118,7 +143,7 @@ async fn fetch_for_thread(
         else {
             return 0;
         };
-        let mut pending: Vec<(String, Option<String>)> = Vec::new();
+        let mut pending: Vec<(String, Option<String>, Option<String>)> = Vec::new();
         let mut needs_thumb: Vec<PathBuf> = Vec::new();
         let mut media_seen = 0usize;
         for message in messages {
@@ -141,7 +166,11 @@ async fn fetch_for_thread(
                 }
                 continue;
             }
-            pending.push((provider_id, attachment.mime_type.clone()));
+            pending.push((
+                provider_id,
+                attachment.mime_type.clone(),
+                attachment.preview_provider_id.clone(),
+            ));
             if pending.len() >= limit {
                 break;
             }
@@ -198,7 +227,42 @@ async fn fetch_for_thread(
     };
 
     let mut arrived = 0;
-    for (provider_id, mime) in pending {
+    for (provider_id, mime, preview_id) in pending {
+        // The small size first, when the provider offered one. It is the same photo at a lower
+        // resolution and it arrives in a fraction of the time, so the bubble has a picture in it
+        // while the full size is still coming. Every failure here is a sentence and nothing more:
+        // the full size is fetched either way, so a broken preview never costs him the picture.
+        if let Some(preview_id) = preview_id.as_deref() {
+            if preview_file(&dir, &provider_id).is_none() {
+                let preview_started = std::time::Instant::now();
+                match fetch_bytes(&adapter, &account, preview_id).await {
+                    Ok(bytes) if !bytes.is_empty() => {
+                        let path = dir.join(format!("{}.preview.jpg", cache_stem(&provider_id)));
+                        match std::fs::write(&path, &bytes) {
+                            Ok(()) => {
+                                crate::bootlog::note(&format!(
+                                    "media: preview {provider_id} {} bytes in {}ms, on screen now",
+                                    bytes.len(),
+                                    preview_started.elapsed().as_millis()
+                                ));
+                                if let Some(hook) = &on_landed {
+                                    hook();
+                                }
+                            }
+                            Err(error) => crate::bootlog::note(&format!(
+                                "media: preview {provider_id} could not be written: {error}"
+                            )),
+                        }
+                    }
+                    Ok(_) => crate::bootlog::note(&format!(
+                        "media: preview {provider_id} came back empty, fetching the full size only"
+                    )),
+                    Err(error) => crate::bootlog::note(&format!(
+                        "media: preview {provider_id} failed: {error}, fetching the full size only"
+                    )),
+                }
+            }
+        }
         let started = std::time::Instant::now();
         let location = match adapter.locate_media(&account, &provider_id).await {
             Ok(location) => location,

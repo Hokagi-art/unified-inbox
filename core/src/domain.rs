@@ -183,6 +183,14 @@ pub struct Attachment {
     pub size_bytes: Option<u64>,
     /// Provider-side media id, used to fetch the bytes.
     pub provider_id: Option<String>,
+    /// A smaller version of the same media, when the provider offers one.
+    ///
+    /// Telegram sends every size of a photo as its own file id, and the app used to keep only the
+    /// largest. This is the id of a size worth showing while the full one downloads: the picture is
+    /// on screen in a fraction of the time, at a lower resolution, and is replaced when the full
+    /// size lands. Absent for every other provider and for messages stored before this existed.
+    #[serde(default)]
+    pub preview_provider_id: Option<String>,
     /// Provider-side URL, when there is one and it is fetchable.
     pub url: Option<String>,
 }
@@ -196,6 +204,7 @@ impl Attachment {
             file_name: None,
             size_bytes: None,
             provider_id: None,
+            preview_provider_id: None,
             url: None,
         }
     }

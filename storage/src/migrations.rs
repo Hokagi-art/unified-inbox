@@ -49,6 +49,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "drafts",
         sql: include_str!("../migrations/0006_drafts.sql"),
     },
+    Migration {
+        version: 7,
+        name: "attachment_preview",
+        sql: include_str!("../migrations/0007_attachment_preview.sql"),
+    },
 ];
 
 /// The newest schema version this build knows.
