@@ -265,6 +265,32 @@ fn note(ui: &AppWindow, message: impl Into<String>) {
     ui.set_status_text(message.into().into());
 }
 
+/// Pull because the socket said something arrived, or because it dropped and the timer is taking
+/// over again.
+///
+/// The window may be gone - the socket lives in a process a foreground service keeps alive while the
+/// activity is destroyed - so this never assumes one exists. The pull still runs; the next resume
+/// repaints what it stored.
+pub(crate) fn sync_from_socket(source: &'static str) {
+    #[cfg(not(target_os = "android"))]
+    {
+        // The desktop build is a render harness with no service and no socket behind it.
+        let _ = source;
+        return;
+    }
+    #[cfg(target_os = "android")]
+    let ui = LIVE_UI.lock().ok().and_then(|slot| slot.clone());
+    #[cfg(target_os = "android")]
+    let shared = LIVE_STATE.lock().ok().and_then(|slot| slot.clone());
+    let (Some(weak), Some(shared)) = (ui, shared) else {
+        crate::bootlog::note(&format!(
+            "sync[{source}]: no window yet, the pull waits for the next resume"
+        ));
+        return;
+    };
+    sync_now(weak, shared, source, false);
+}
+
 /// Show a message and clear the busy flag: the end of an operation.
 fn finish(ui: &AppWindow, message: impl Into<String>) {
     note(ui, message);
@@ -277,7 +303,7 @@ fn finish(ui: &AppWindow, message: impl Into<String>) {
 /// used to be three separate paths, and the one that mattered - a pull at launch - did not exist:
 /// the only pull in the app was behind a header button that the inbox screen does not draw, so a
 /// message that arrived while the app was closed never reached the screen.
-fn sync_now(
+pub(crate) fn sync_now(
     weak: slint::Weak<AppWindow>,
     shared: Arc<Mutex<AppState>>,
     source: &'static str,
@@ -303,6 +329,10 @@ fn sync_now(
     let shared_task = shared.clone();
     runtime::spawn(async move {
         let result = relay::sync_all(shared_task).await;
+        // Cleared here, not in the closure below. The closure only runs while a window exists, and
+        // a pull started from the socket can finish after the activity was destroyed - which used to
+        // leave the in-flight flag set for the life of the process and stop every later pull.
+        IN_FLIGHT.store(false, Ordering::SeqCst);
         // The line every pull writes, whatever it found, before anything reaches the screen. It is
         // what tells a person reading the log whether the app asked the relay at all, from which
         // sequence, and what came back.
@@ -323,7 +353,6 @@ fn sync_now(
             }
         }
         let _ = weak.upgrade_in_event_loop(move |ui| {
-            IN_FLIGHT.store(false, Ordering::SeqCst);
             match result {
                 Ok(report) if !report.failures.is_empty() => {
                     refresh(&ui, &shared);
@@ -1227,6 +1256,9 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // button the inbox screen does not draw, so a message that arrived while the app was closed
     // stayed invisible no matter how many times it was opened.
     sync_now(ui.as_weak(), state.clone(), "startup", false);
+    // The persistent connection starts here, after the window exists: a nudge that arrives before
+    // there is anything to repaint would be a pull with nowhere to put its result.
+    crate::socket::start(state.clone());
     {
         let weak = ui.as_weak();
         let shared = state.clone();
@@ -1238,6 +1270,13 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 if !FOREGROUND.load(Ordering::SeqCst) {
+                    waited = 0;
+                    continue;
+                }
+                // The socket decides whether the timer asks at all. While it is up, the relay tells
+                // the app the moment something is stored and this loop does nothing; the moment it
+                // drops, the socket's own path pulls once and this loop takes over again.
+                if !crate::socket::polling_needed() {
                     waited = 0;
                     continue;
                 }

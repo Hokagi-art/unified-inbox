@@ -2187,7 +2187,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower-service",
- "webpki-roots",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -4751,7 +4751,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
- "webpki-roots",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -4897,6 +4897,7 @@ version = "0.23.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
+ "log",
  "once_cell",
  "ring",
  "rustls-pki-types",
@@ -6084,6 +6085,7 @@ name = "unified-inbox-app"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "bootlog-sink",
  "chrono",
  "i-slint-backend-android-activity",
@@ -6091,12 +6093,14 @@ dependencies = [
  "jni 0.21.1",
  "qrcode",
  "rand 0.8.8",
+ "rustls",
  "serde",
  "serde_json",
  "slint",
  "slint-build",
  "thiserror 1.0.69",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "unified-channel-instagram",
  "unified-channel-messenger",
@@ -6108,6 +6112,7 @@ dependencies = [
  "unified-relay-client",
  "unified-service",
  "unified-storage",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -6538,6 +6543,15 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "url",
  "web-sys",
+]
+
+[[package]]
+name = "webpki-roots"
+version = "0.26.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
+dependencies = [
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

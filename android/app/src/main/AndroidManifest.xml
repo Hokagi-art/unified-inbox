@@ -15,6 +15,10 @@
     <!-- A message that arrives while the app is open is worth a line in the shade. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The connection to the relay has to outlive the screen: a foreground service is the only
+         supported way to keep it, and `specialUse` is the type with no time limit. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Asked for at the moment of scanning, never at launch. A refusal leaves the pasted-link
          field as it is; nothing in the app requires the camera. -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -42,6 +46,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          Keeps the process alive while the app is not on screen, so the socket stays open. The
+          subtype property is what Google's policy asks a `specialUse` service to declare: one
+          sentence, in the manifest, saying what it is for.
+        -->
+        <service
+            android:name="dev.unifiedinbox.app.SocketService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a WebSocket to the user's own relay open so a new message wakes the app immediately instead of waiting for the next poll." />
+        </service>
 
         <!--
           The scanner's own capture screen, declared here only to pin its orientation. The library

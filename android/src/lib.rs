@@ -12,6 +12,8 @@
 pub mod app;
 #[allow(unsafe_code)]
 pub mod bootlog;
+#[allow(unsafe_code)]
+pub mod foreground;
 pub mod format;
 #[allow(unsafe_code)]
 pub mod keyboard;
@@ -29,9 +31,11 @@ pub mod relay;
 pub mod scanner;
 pub mod runtime;
 pub mod sample;
+pub mod socket;
 pub mod state;
 pub mod theme;
 pub mod vault;
+pub mod ws;
 
 // Generates `AppWindow`, the `Theme` global accessor and the row structs from ui/app.slint.
 slint::include_modules!();
