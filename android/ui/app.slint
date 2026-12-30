@@ -1697,7 +1697,11 @@ export component AppWindow inherits Window {
                                     // conversation and coming back. A constant cannot go stale.
                                     if row.has-image : Rectangle {
                                         width: 200px;
-                                        height: 200px;
+                                        // The bubble hugs the picture. The height comes from the
+                                        // picture's own shape, which is known before the row is built
+                                        // because the small copy is decoded first - a fixed square
+                                        // left a gap under every picture that was not square.
+                                        height: Math.max(80px, 200px * row.image.height / Math.max(1, row.image.width));
                                         Image {
                                             source: row.image;
                                             width: parent.width;
@@ -1711,10 +1715,11 @@ export component AppWindow inherits Window {
                                     // The label stands in only while there is no picture to show:
                                     // either nothing is on the disk, or the bytes are there but
                                     // Slint has not produced pixels yet.
-                                    // The label is for a message with no picture on the disk. It no
-                                    // longer stands in for a picture that is there but has not been
-                                    // drawn: that hid the fault behind a plausible label.
-                                    if row.kind-label != "" && !row.has-image : Text {
+                                    // The label is for a message with no picture on the disk - and also
+                                    // for one whose picture could not be produced at all. A blank box
+                                    // with nothing in it is the one result that tells a person nothing;
+                                    // a label at least says what arrived.
+                                    if row.kind-label != "" && (!row.has-image || row.image.width == 0) : Text {
                                         text: row.kind-label;
                                         accessible-role: text;
                                         accessible-label: row.kind-label;

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model as _, ModelRc, VecModel};
 
 use unified_core::theme::{ThemeMode, ThemeSelection};
 use unified_core::ThreadId;
@@ -835,6 +835,16 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         messages.iter().filter(|row| row.has_image).count(),
         emoji.len(),
     );
+    // A conversation never legitimately becomes empty while it is on screen: an empty list is a
+    // blank conversation, even for one frame, and his log showed the model emptied to zero and
+    // refilled with thirty rows on every cycle. If there is nothing to draw, the model keeps what it
+    // already has.
+    if messages.is_empty() {
+        if slint::Model::row_count(&messages_model(ui)) > 0 {
+            crate::bootlog::note("media: model kept, there was nothing to draw");
+        }
+        return;
+    }
     let changed = LAST_DRAWN.with(|slot| slot.borrow().as_ref() != Some(&signature));
     if !changed {
         return;
@@ -862,18 +872,42 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
                 .map(|row| row.id == messages[index].id)
                 .unwrap_or(false)
         });
-    let (action, added) = if shown > 0 && same_prefix {
-        let added = messages.len() - shown;
-        if added > 0 {
-            for row in &messages[shown..] {
-                model.push(row.clone());
+    // What was on the glass, so a row can be replaced in place instead of the whole list rebuilt.
+    thread_local! {
+        static DRAWN_ROWS: std::cell::RefCell<Vec<(String, bool, u32)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let shape = |row: &MessageRow| (row.id.to_string(), row.has_image, row.image.size().width);
+    let previous = DRAWN_ROWS.with(|slot| slot.borrow().clone());
+    let same_rows = previous.len() == messages.len()
+        && previous
+            .iter()
+            .zip(messages.iter())
+            .all(|(was, now)| was.0 == now.id.as_str());
+    let (action, added) = if same_rows {
+        // The same messages, with pictures that have arrived since: only those rows are replaced.
+        // Thirty rows rebuilt around one new picture is exactly what made him wait.
+        let mut replaced = 0;
+        for (index, row) in messages.iter().enumerate() {
+            if previous[index].1 != row.has_image || previous[index].2 != row.image.size().width {
+                model.set_row_data(index, row.clone());
+                replaced += 1;
             }
+        }
+        ("updated", replaced)
+    } else if shown > 0 && same_prefix {
+        let added = messages.len() - shown;
+        for row in &messages[shown..] {
+            model.push(row.clone());
         }
         ("pushed", added)
     } else {
         model.set_vec(messages.clone());
         ("set", messages.len())
     };
+    DRAWN_ROWS.with(|slot| {
+        *slot.borrow_mut() = messages.iter().map(shape).collect();
+    });
     crate::bootlog::note(&format!(
         "media: model {action} {added} row(s), {shown} -> {}, on thread {:?} id {:?}",
         messages.len(),
@@ -1393,6 +1427,13 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let saved = match lock(&shared) {
                 Ok(state) => match state.store.ui_settings() {
+                    Ok(settings) if settings.read_receipts == on => {
+                        // Already what he asked for. Writing it again would log again, and his log
+                        // has sixteen "now on/off" lines in two seconds that nobody tapped.
+                        crate::bootlog::note("receipt: unchanged, nothing written");
+                        ui.set_read_receipts(on);
+                        return;
+                    }
                     Ok(mut settings) => {
                         settings.read_receipts = on;
                         state
@@ -1425,6 +1466,10 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         ui.on_open_thread(move |id| {
             let Some(ui) = weak.upgrade() else { return };
             let thread = ThreadId::new(id.to_string());
+            let was_open = match lock(&shared) {
+                Ok(state) => state.selected.as_ref() == Some(&thread),
+                Err(_) => false,
+            };
             match lock(&shared) {
                 Ok(mut state) => {
                     state.selected = Some(thread.clone());
@@ -1447,8 +1492,11 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
             // A conversation with a photo whose bytes are not here yet fetches them when it is
             // opened, not only when something new arrives: the photos already in the inbox are the
-            // ones a person is most likely to look at first.
-            {
+            // ones a person is most likely to look at first. Opening the conversation that is
+            // already open is not an event - his log had 123 "opening" lines, most of them finding
+            // nothing - so the pass is skipped when it is the same conversation.
+            let already_open = was_open;
+            if !already_open {
                 let weak = weak.clone();
                 let shared = shared.clone();
                 let thread = thread.as_str().to_owned();

@@ -147,7 +147,7 @@ async fn fetch_for_thread(
         }
         // The open conversation always says what it found; the prefetch only speaks up when a
         // conversation actually has something waiting, and sums the pass up below.
-        if why == "opening" || !pending.is_empty() {
+        if !pending.is_empty() || !needs_thumb.is_empty() {
             crate::bootlog::note(&format!(
                 "media: {why} {thread}: {} to fetch, {} already here",
                 pending.len(),

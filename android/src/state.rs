@@ -999,13 +999,14 @@ impl AppState {
                             crate::media::cached_file(&self.media_dir, provider_id)
                         });
                     let has_image = on_disk.is_some();
-                    // The small copy, not the original: the original is four thousand pixels of
-                    // phone camera and decoding it for a 200-point bubble is what made every rebuild
-                    // take seconds. If the small copy is not made yet the box draws empty, and the
-                    // pass that makes it redraws once when it lands.
+                    // The small copy when it exists, the original when it does not. The copy is an
+                    // optimisation and must never be a precondition: a photo whose copy has not been
+                    // made yet is still a photo, and drawing nothing for it is worse than drawing it
+                    // the expensive way. The pass that makes the copy redraws once when it lands, so
+                    // the expensive path is a one-time cost per picture, not a permanent one.
                     let image = on_disk
                         .as_deref()
-                        .and_then(crate::media::thumb)
+                        .and_then(|path| crate::media::thumb(path).or_else(|| crate::media::load(path)))
                         .unwrap_or_default();
                     MessageRow {
                     id: message.id.as_str().into(),
