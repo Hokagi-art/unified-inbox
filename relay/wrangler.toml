@@ -21,6 +21,15 @@ type = "CompiledWasm"
 globs = ["**/*.wasm"]
 fallthrough = true
 
+# One Durable Object per account holds that account's open sockets, hibernating while idle.
+[[durable_objects.bindings]]
+name = "DEVICE_SOCKET"
+class_name = "DeviceSocket"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DeviceSocket"]
+
 [observability]
 enabled = true
 

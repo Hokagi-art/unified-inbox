@@ -222,6 +222,9 @@ public class MainActivity extends NativeActivity {
      */
     private static native void nativeResumed();
 
+    /** The activity is going away. Rust stops its pull timer until {@link #nativeResumed()}. */
+    private static native void nativePaused();
+
     /** The name the Downloads copy appears under, so a person can find it by name. */
     private static final String BOOT_LOG_NAME = "zajel-boot-log.txt";
 
@@ -518,6 +521,7 @@ public class MainActivity extends NativeActivity {
     @Override
     protected void onPause() {
         nativeLogLine("life: onPause");
+        nativePaused();
         super.onPause();
     }
 

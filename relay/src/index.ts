@@ -38,6 +38,7 @@ import { createDraftRoute, listDraftsRoute } from './routes/drafts.js';
 import { acknowledgeRoute, pullMessagesRoute, pushOutboundRoute } from './routes/messages.js';
 import { claimPairingRoute, createPairingRoute } from './routes/pairing.js';
 import { pollTelegramRoute } from './routes/poll.js';
+import { socketRoute } from './routes/socket.js';
 import { webhookRoute } from './routes/webhooks.js';
 import { registerWebhookRoute } from './routes/webhook_register.js';
 import { cleanup } from './ttl.js';
@@ -134,6 +135,11 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     if (request.method === 'GET') return pullMessagesRoute(request, env, accountId);
     if (request.method === 'POST') return pushOutboundRoute(request, env, accountId);
     return errorResponse(405, 'method_not_allowed');
+  }
+
+  if (resource === 'socket') {
+    // The device's persistent connection. A WebSocket upgrade, so nothing but GET makes sense here.
+    return socketRoute(request, env, accountId);
   }
 
   if (resource === 'drafts') {

@@ -10,6 +10,7 @@
 import { messageTtlHours, type Env } from './env.js';
 import { buildEvent, dedupeKey, type ChannelName, type ParsedEvent } from './events.js';
 import { activeAccountKey } from './keys.js';
+import { notifyAccount } from './socket_object.js';
 import { sealMessageForStore } from './message_envelope.js';
 import { accountPublicKey, sealFormatFor } from './sealing.js';
 import { appendMessage, findAccountByExternalId, listAccountsByChannel, type AccountRow } from './store.js';
@@ -93,8 +94,15 @@ export async function ingestParsed(
         received_at: receivedAt.toISOString(),
         expires_at: expiresAt,
       });
-      if (seq > 0) result.accepted += 1;
-      else result.duplicates += 1;
+      if (seq > 0) {
+        result.accepted += 1;
+        // A stored event is worth a nudge to that account's open socket. It carries the channel and
+        // the sequence, never the message: the app still pulls and decrypts through the same route
+        // it always has, so a socket that misbehaves can only make it ask sooner or later.
+        await notifyAccount(env, account.id, account.channel, seq);
+      } else {
+        result.duplicates += 1;
+      }
     }
   }
 

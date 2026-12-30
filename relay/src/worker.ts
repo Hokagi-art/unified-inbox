@@ -16,6 +16,7 @@ import sealingModule from './sealing_module.wasm';
 import qrModule from './qr_module.wasm';
 
 import handler from './index.js';
+export { DeviceSocket } from './socket_object.js';
 import { sealerFromWasm } from './seal_wasm.js';
 import { setPublicKeySealer } from './seal_payload.js';
 import { instantiateCryptoWasm } from './wasm_loader.js';

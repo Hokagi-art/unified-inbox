@@ -24,6 +24,11 @@ export interface Env {
   MESSAGE_TTL_HOURS?: string;
   /** How long a pairing ticket lives, in seconds. */
   PAIRING_TTL_SECONDS?: string;
+  /**
+   * The per-account socket. One Durable Object per account holds that account's open WebSockets,
+   * hibernating while they are idle.
+   */
+  DEVICE_SOCKET: DurableObjectNamespace;
 }
 
 /** Default message TTL when the variable is missing. */

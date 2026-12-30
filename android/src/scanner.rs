@@ -298,6 +298,16 @@ pub extern "system" fn Java_dev_unifiedinbox_app_MainActivity_nativeResumed(
     crate::app::repaint_after_resume();
 }
 
+/// The activity went to the background. The pull timer stops asking until it comes back.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_dev_unifiedinbox_app_MainActivity_nativePaused(
+    _env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+) {
+    crate::app::note_backgrounded();
+}
+
 /// A picture that produced no code, in words Java chose.
 #[cfg(target_os = "android")]
 #[no_mangle]

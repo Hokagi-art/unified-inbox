@@ -138,12 +138,32 @@ pub(crate) fn repaint_after_resume() {
         refresh(&ui, &shared);
         refresh_messages(&ui, &shared);
         ui.window().request_redraw();
+        // In front of him again: pull now rather than at the next tick, because whatever arrived
+        // while the app was away is what he opened it to see.
+        let was_away = !FOREGROUND.swap(true, Ordering::SeqCst);
+        if was_away {
+            sync_now(ui.as_weak(), shared.clone(), "resume", false);
+        }
         let rows = slint::Model::row_count(&ui.get_messages());
         crate::bootlog::note(&format!(
             "resume: repainted, {rows} row(s) on the conversation, screen {}",
             ui.get_screen()
         ));
     });
+}
+
+/// Whether the app is in front of him, and which screen it is showing.
+///
+/// The pull timer needs both: a conversation on screen is worth asking about often, the inbox less
+/// often, and an app in the background not at all. Both are written on the interface thread and read
+/// by the timer thread, so they are atomics rather than state behind the app lock.
+pub(crate) static FOREGROUND: AtomicBool = AtomicBool::new(true);
+static SCREEN: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// The activity went to the background: stop asking the relay until it comes back.
+pub(crate) fn note_backgrounded() {
+    FOREGROUND.store(false, Ordering::SeqCst);
+    crate::bootlog::note("sync[timer]: paused while the app is in the background");
 }
 
 fn lock(shared: &Arc<Mutex<AppState>>) -> Result<MutexGuard<'_, AppState>, AppError> {
@@ -1158,6 +1178,7 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         let announced = std::rc::Rc::new(std::cell::Cell::new(false));
         ui.on_poll_media(move || {
             let Some(ui) = weak.upgrade() else { return };
+            SCREEN.store(ui.get_screen(), Ordering::SeqCst);
             if !announced.get() {
                 announced.set(true);
                 // A timer callback is dispatched by the event loop itself, so this is the interface
@@ -1209,9 +1230,24 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     {
         let weak = ui.as_weak();
         let shared = state.clone();
-        std::thread::spawn(move || loop {
-            std::thread::sleep(std::time::Duration::from_secs(45));
-            sync_now(weak.clone(), shared.clone(), "timer", false);
+        std::thread::spawn(move || {
+            // A conversation open in front of him is worth asking about every eight seconds; the
+            // inbox, every twenty; the app in the background, not at all - and the first pull after
+            // it comes back happens immediately rather than waiting for a tick.
+            let mut waited = 0u64;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                if !FOREGROUND.load(Ordering::SeqCst) {
+                    waited = 0;
+                    continue;
+                }
+                let interval = if SCREEN.load(Ordering::SeqCst) == 1 { 8 } else { 20 };
+                waited += 1;
+                if waited >= interval {
+                    waited = 0;
+                    sync_now(weak.clone(), shared.clone(), "timer", false);
+                }
+            }
         });
     }
     if crate::probe::open_photo_requested() {
