@@ -1703,8 +1703,15 @@ export component AppWindow inherits Window {
                             for row in root.messages : HorizontalLayout {
                                 padding-left: Theme.space-xs;
                                 padding-right: Theme.space-xs;
+                                // The list inside a ScrollView is as wide as the widest thing in it,
+                                // so a row that insists on more width than the screen takes the whole
+                                // conversation with it: every bubble drifts off the right edge with
+                                // empty space on the left. A row may be squeezed; nothing in it is
+                                // allowed to set a floor on the list's width.
+                                min-width: 0;
                                 if row.outbound != root.rtl : Rectangle { horizontal-stretch: 1; }
                                 Rectangle {
+                                min-width: 0;
                                 max-width: parent.width * 0.82;
                                 background: row.failed
                                     ? Theme.error
@@ -1714,6 +1721,7 @@ export component AppWindow inherits Window {
                                 border-color: Theme.outline;
 
                                 VerticalLayout {
+                                    min-width: 0;
                                     padding-left: Theme.space-md;
                                     padding-right: Theme.space-md;
                                     padding-top: Theme.space-sm;

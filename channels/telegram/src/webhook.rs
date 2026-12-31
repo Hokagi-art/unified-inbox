@@ -150,6 +150,10 @@ pub struct Audio {
 pub struct Video {
     /// File id.
     pub file_id: String,
+    /// The still frame Telegram sends with the video, and the only thing a bubble can draw
+    /// without downloading the video itself.
+    #[serde(default)]
+    pub thumbnail: Option<PhotoSize>,
     /// Duration in seconds.
     pub duration: i64,
     /// MIME type.
@@ -378,6 +382,12 @@ fn attachment_for(message: &Message) -> Option<Attachment> {
             Attachment::new(AttachmentKind::Video).with_provider_id(&video.file_id);
         attachment.mime_type = video.mime_type.clone();
         attachment.size_bytes = video.file_size.map(|size| size as u64);
+        // The thumbnail is fetched eagerly and drawn in the bubble; the video itself is fetched
+        // when he taps it, because a video is megabytes and a bubble is not.
+        attachment.preview_provider_id = video
+            .thumbnail
+            .as_ref()
+            .map(|thumbnail| thumbnail.file_id.clone());
         return Some(attachment);
     }
     if let Some(sticker) = &message.sticker {

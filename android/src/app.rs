@@ -1899,6 +1899,8 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             }
             let weak = weak_react.clone();
             let shared = shared_react.clone();
+            let emoji_for_log = emoji.clone();
+            let provider_for_log = provider_id.clone();
             runtime::spawn(async move {
                 let result =
                     outbound::send_reaction(shared.clone(), thread, provider_id, Some(emoji)).await;
@@ -1907,8 +1909,19 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
                     match result {
                         Ok(()) => refresh_messages(&ui, &shared),
                         Err(error) => {
-                            crate::bootlog::note(&format!("account form: the create failed: {error}"));
-                            finish(&ui, short_error(&error));
+                            // Named for what it is: this line used to say "the create failed",
+                            // copied from the account form, so a refused reaction read like a
+                            // broken account. The provider's own words are in the error.
+                            crate::bootlog::note(&format!(
+                                "react: the provider refused {emoji_for_log} on {provider_for_log}: {error}"
+                            ));
+                            finish(
+                                &ui,
+                                phrase(
+                                    "مش قادر أبعت التفاعل. التفاصيل في السجل.",
+                                    "Could not send the reaction. Details in the log.",
+                                ),
+                            );
                         }
                     }
                 });

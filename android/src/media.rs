@@ -153,13 +153,27 @@ async fn fetch_for_thread(
             let Some(attachment) = message.attachments.first() else {
                 continue;
             };
-            if attachment.kind != unified_core::domain::AttachmentKind::Image {
+            // A video's bubble is drawn from its thumbnail, so the thumbnail is fetched like a
+            // picture. The video file itself is not fetched here: it is megabytes, and it is only
+            // wanted when he taps it.
+            let is_video = attachment.kind == unified_core::domain::AttachmentKind::Video;
+            if attachment.kind != unified_core::domain::AttachmentKind::Image && !is_video {
                 continue;
             }
             let Some(provider_id) = attachment.provider_id.clone() else {
                 continue;
             };
             media_seen += 1;
+            if is_video {
+                // Only the thumbnail is wanted here; the full file is fetched on a tap.
+                if preview_file(&dir, &provider_id).is_none() {
+                    if let Some(preview) = attachment.preview_provider_id.clone() {
+                        pending.push((provider_id, attachment.mime_type.clone(), Some(preview)));
+                    }
+                }
+                media_seen += 1;
+                continue;
+            }
             if let Some(existing) = cached_file(&dir, &provider_id) {
                 if !thumb_path(&existing).exists() {
                     needs_thumb.push(existing);
