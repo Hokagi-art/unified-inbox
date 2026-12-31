@@ -374,14 +374,18 @@ pub async fn apply_socket_event(
     shared: Arc<Mutex<AppState>>,
     account_id: &str,
     event: SocketEvent,
-) -> Result<bool, AppError> {
-    let (keyring, pair) = {
+) -> Result<Option<String>, AppError> {
+    let (keyring, pair, account) = {
         let state = lock(&shared)?;
         let session = state
             .sessions
             .get(account_id)
             .ok_or_else(|| AppError::Other(format!("no session for {account_id}")))?;
-        (session.keyring.clone(), session.pair.clone())
+        (
+            session.keyring.clone(),
+            session.pair.clone(),
+            session.account.clone(),
+        )
     };
     let seq = event.seq;
     let stored = unified_relay_client::StoredMessage {
@@ -397,7 +401,7 @@ pub async fn apply_socket_event(
             crate::bootlog::note(&format!(
                 "socket: could not open {account_id}#{seq}, leaving it to the pull: {error}"
             ));
-            return Ok(false);
+            return Ok(None);
         }
     };
     let is_reaction = matches!(&opened, unified_core::WebhookEvent::Reaction(_));
@@ -408,9 +412,21 @@ pub async fn apply_socket_event(
             .record_relay_seq(account_id, seq, message.id.as_str());
     }
     let changed = state.apply_event(&opened)?;
-    if changed {
+    let applied_thread = if changed {
         state.reload()?;
-    }
+        match &opened {
+            // The conversation this landed in, so the caller can say it was read if it is the one
+            // on screen. A message that arrives in front of him is read; a badge for it is a lie.
+            unified_core::WebhookEvent::Message(message) => Some(
+                unified_core::ThreadId::for_account_peer(&account, &message.peer_id)
+                    .as_str()
+                    .to_owned(),
+            ),
+            _ => None,
+        }
+    } else {
+        None
+    };
     drop(state);
     if is_reaction && !changed {
         // A reaction can arrive before the message it reacts to. Nothing to do here: the pull
@@ -419,7 +435,7 @@ pub async fn apply_socket_event(
             "socket: a reaction on {account_id}#{seq} arrived before its message; the next pull files it"
         ));
     }
-    Ok(changed)
+    Ok(applied_thread)
 }
 
 /// The callback a pass uses to show an account's rows before the rest of the pass has finished.

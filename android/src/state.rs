@@ -1004,6 +1004,12 @@ impl AppState {
                             })
                         });
                     let has_image = on_disk.is_some();
+                    // A picture that is coming, as opposed to one that is here or one that never
+                    // will be: the row holds its space open for it instead of showing a word.
+                    let image_pending = !has_image
+                        && message.attachments.iter().any(|attachment| {
+                            attachment.kind == unified_core::domain::AttachmentKind::Image
+                        });
                     // The small copy when it exists, the original when it does not. The copy is an
                     // optimisation and must never be a precondition: a photo whose copy has not been
                     // made yet is still a photo, and drawing nothing for it is worse than drawing it
@@ -1018,6 +1024,7 @@ impl AppState {
                     text: message.text.clone().unwrap_or_default().into(),
                     image,
                     has_image,
+                    image_pending,
                     kind_label: Self::media_label(&message).into(),
                     reactions: Self::reaction_line(&message.raw).into(),
                     provider_id: message.provider_id.clone().into(),

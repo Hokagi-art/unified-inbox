@@ -62,6 +62,11 @@ export struct MessageRow {
     /// because the condition is only re-evaluated when the row itself changes. This is the fact the
     /// screen actually needs, and it is known before any decoding happens.
     has-image: bool,
+    /// A picture is on its way for this message: it carries an image attachment and the bytes are
+    /// not on the disk yet. The row reserves the space and draws nothing in it, because a word that
+    /// turns into a picture is worse than a moment of empty space - his words were "the word
+    /// 'photo' appears first and then the picture itself".
+    image-pending: bool,
     /// What the message carries when it carries no words of its own: "صورة", "Photo", "ملف" and so
     /// on. Empty for a plain text message, which needs no label to say what it is.
     kind-label: string,
@@ -1765,7 +1770,15 @@ export component AppWindow inherits Window {
                                     // for one whose picture could not be produced at all. A blank box
                                     // with nothing in it is the one result that tells a person nothing;
                                     // a label at least says what arrived.
-                                    if row.kind-label != "" && (!row.has-image || row.image.width == 0) : Text {
+                                    // The space a picture will take, held open while it downloads.
+                                    // Nothing is drawn in it: no label, no spinner, no text that
+                                    // could be mistaken for the message.
+                                    if row.image-pending : Rectangle {
+                                        width: 200px;
+                                        height: 80px;
+                                        background: transparent;
+                                    }
+                                    if row.kind-label != "" && !row.image-pending && (!row.has-image || row.image.width == 0) : Text {
                                         text: row.kind-label;
                                         accessible-role: text;
                                         accessible-label: row.kind-label;

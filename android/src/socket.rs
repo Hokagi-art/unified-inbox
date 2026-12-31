@@ -312,7 +312,7 @@ async fn handle(text: &str, shared: &Arc<Mutex<AppState>>, account_id: &str) {
             // older one - falls through to the pull below, which is what this app did before.
             match serde_json::from_value::<crate::relay::SocketEvent>(value.clone()) {
                 Ok(event) => match crate::relay::apply_socket_event(shared.clone(), account_id, event).await {
-                    Ok(true) => {
+                    Ok(Some(thread)) => {
                         note(&format!(
                             "socket: {label} {channel}#{sequence} stored from the socket in {}ms, without a pull",
                             started.elapsed().as_millis()
@@ -321,8 +321,11 @@ async fn handle(text: &str, shared: &Arc<Mutex<AppState>>, account_id: &str) {
                         // The row is on the glass; its picture starts now rather than at the next
                         // time he opens the conversation.
                         crate::app::fetch_media_for_open_thread("socket");
+                        // On screen in front of him is read. A badge for a message he watched arrive
+                        // would be the app telling him about something he has already seen.
+                        crate::app::read_if_visible(thread);
                     }
-                    Ok(false) => note(&format!(
+                    Ok(None) => note(&format!(
                         "socket: {label} {channel}#{sequence} changed nothing here; the pull below reconciles it"
                     )),
                     Err(error) => note(&format!(

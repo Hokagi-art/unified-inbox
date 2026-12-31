@@ -379,6 +379,53 @@ pub(crate) fn fetch_media_for_open_thread(why: &'static str) {
     });
 }
 
+/// Mark a conversation read when a message that just arrived is on screen in front of him.
+///
+/// Only when the conversation is the one being shown and the list is at its newest message: a
+/// message that arrives while he is reading further up is not read, and marking it would take the
+/// badge away from something he has not looked at. The check waits a quarter of a second because
+/// the list follows the new row on the next layout, and `at-end` is only true once it has.
+pub(crate) fn read_if_visible(thread: String) {
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = thread;
+        return;
+    }
+    #[cfg(target_os = "android")]
+    let shared = LIVE_STATE.lock().ok().and_then(|slot| slot.clone());
+    #[cfg(target_os = "android")]
+    let weak = LIVE_UI.lock().ok().and_then(|slot| slot.clone());
+    #[cfg(target_os = "android")]
+    let (Some(shared), Some(weak)) = (shared, weak) else {
+        return;
+    };
+    #[cfg(target_os = "android")]
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            if ui.get_screen() != SCREEN_THREAD || !ui.get_at_end() {
+                return;
+            }
+            let selected = lock(&shared)
+                .ok()
+                .and_then(|state| state.selected.as_ref().map(|id| id.as_str().to_owned()));
+            if selected.as_deref() != Some(thread.as_str()) {
+                return;
+            }
+            if let Ok(mut state) = lock(&shared) {
+                if let Err(error) = state.mark_selected_read() {
+                    crate::bootlog::note(&format!("read: {thread} not marked read: {error}"));
+                    return;
+                }
+            }
+            refresh(&ui, &shared);
+            crate::bootlog::note(&format!(
+                "read: {thread} marked read, the message landed on screen in front of him"
+            ));
+        });
+    });
+}
+
 /// Show a message and clear the busy flag: the end of an operation.
 fn finish(ui: &AppWindow, message: impl Into<String>) {
     note(ui, message);
