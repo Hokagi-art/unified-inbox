@@ -832,6 +832,10 @@ export component AppWindow inherits Window {
     // back to the old end and it lands exactly where the list already was. This flag carries the
     // decision across that gap, and the handler below clears it once it has followed.
     in-out property <bool> follow-end: false;
+    // The two widths that decide whether the conversation fits: the scroll view's viewport and the
+    // content it is laying out. Read from a timer, never from a binding, so measuring cannot create
+    // the loop it is measuring.
+    callback report-widths(length, length);
     // Proof for the log that the follow ran, and with which numbers. The interface cannot write a
     // log line itself, so it reports the two lengths and the app writes them down.
     callback note-follow(length, length);
@@ -1683,6 +1687,13 @@ export component AppWindow inherits Window {
                         changed content-y => {
                             root.at-end = self.content-y
                                 >= (self.visible-height - self.content-height) - 8px;
+                        }
+                        Timer {
+                            interval: 1500ms;
+                            running: root.screen == 1;
+                            triggered => {
+                                root.report-widths(scroll.viewport-width, scroll.content-width);
+                            }
                         }
                         VerticalLayout {
                             width: parent.width;

@@ -1343,6 +1343,24 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     crate::bootlog::note("boot: the window exists, filling it");
     // Registered before anything else: the window reports its insets from its own init, and a
     // callback with no handler is silently dropped.
+    // The width question, answered by the running app instead of by argument. Two numbers per line:
+    // the viewport the scroll view was given, and the content it laid out. Equal means the list fits;
+    // content wider than the viewport is the clipping, and the difference is how much of it is off
+    // the right edge.
+    ui.on_report_widths(|viewport, content| {
+        thread_local! {
+            static LAST: std::cell::Cell<Option<(i32, i32)>> = const { std::cell::Cell::new(None) };
+        }
+        let pair = (viewport as i32, content as i32);
+        if LAST.with(|slot| slot.get()) == Some(pair) {
+            return;
+        }
+        LAST.with(|slot| slot.set(Some(pair)));
+        crate::bootlog::note(&format!(
+            "layout: viewport {viewport}px, content {content}px, difference {}px",
+            content - viewport
+        ));
+    });
     ui.on_note_follow(|end, content_height| {
         crate::bootlog::note(&format!(
             "ui: followed the end to {end}, content height {content_height}"
