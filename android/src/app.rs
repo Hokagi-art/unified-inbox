@@ -1108,10 +1108,21 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         });
     // What was on the glass, so a row can be replaced in place instead of the whole list rebuilt.
     thread_local! {
-        static DRAWN_ROWS: std::cell::RefCell<Vec<(String, bool, u32)>> =
+        static DRAWN_ROWS: std::cell::RefCell<Vec<(String, bool, u32, String)>> =
             const { std::cell::RefCell::new(Vec::new()) };
     }
-    let shape = |row: &MessageRow| (row.id.to_string(), row.has_image, row.image.size().width);
+    // What makes a row different from the one on the glass: its id, whether it has a picture, how
+    // many pixels that picture has, and the reaction line under it. The reactions were missing here,
+    // so a reaction written to the store never replaced its row - the list was told the row was
+    // unchanged and kept drawing the old one.
+    let shape = |row: &MessageRow| {
+        (
+            row.id.to_string(),
+            row.has_image,
+            row.image.size().width,
+            row.reactions.to_string(),
+        )
+    };
     let previous = DRAWN_ROWS.with(|slot| slot.borrow().clone());
     let same_rows = previous.len() == messages.len()
         && previous
@@ -1123,7 +1134,10 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
         // Thirty rows rebuilt around one new picture is exactly what made him wait.
         let mut replaced = 0;
         for (index, row) in messages.iter().enumerate() {
-            if previous[index].1 != row.has_image || previous[index].2 != row.image.size().width {
+            if previous[index].1 != row.has_image
+                || previous[index].2 != row.image.size().width
+                || previous[index].3 != row.reactions.as_str()
+            {
                 model.set_row_data(index, row.clone());
                 replaced += 1;
             }
