@@ -1709,7 +1709,14 @@ export component AppWindow inherits Window {
                                 // empty space on the left. A row may be squeezed; nothing in it is
                                 // allowed to set a floor on the list's width.
                                 min-width: 0;
-                                if row.outbound != root.rtl : Rectangle { horizontal-stretch: 1; }
+                                // Alignment, not a spacer. The spacer was a stretchable empty
+                                // rectangle placed before the bubble, and it only put the bubble on
+                                // the far side if the layout mirrored itself for Arabic. When it did
+                                // not, the spacer sat on the left and the bubble was pushed off the
+                                // right edge - which is the cut-off bubbles he sent twice. An
+                                // alignment cannot push anything out of the row: the bubble is
+                                // placed at the leading or trailing edge and stays inside.
+                                alignment: (row.outbound != root.rtl) ? end : start;
                                 Rectangle {
                                 min-width: 0;
                                 max-width: parent.width * 0.82;

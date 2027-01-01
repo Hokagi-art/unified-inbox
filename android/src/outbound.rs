@@ -358,6 +358,13 @@ pub async fn send_reaction(
         provider_message_id: provider_message_id.clone(),
         emoji: emoji.clone(),
     };
+    // The ids this is about to send, in the log before the provider is asked. A refusal that says
+    // "message to react not found" is unanswerable without knowing which chat and which message id
+    // were sent, and both are decided here.
+    crate::bootlog::note(&format!(
+        "react: sending {emoji:?} to chat {peer_id} for message {provider_message_id} on account {}",
+        session.account.account_id.as_str()
+    ));
     adapter
         .send_reaction(request)
         .await
