@@ -378,9 +378,23 @@ pub async fn send_reaction(
         removed,
         at: chrono::Utc::now(),
     };
+    let emoji_for_log = reaction.emoji.clone();
+    let id_for_log = reaction.provider_message_id.clone();
     let mut state = lock(&shared)?;
-    state.store.apply_reaction_from(&reaction, true)?;
+    // Written locally as soon as the provider has taken it. Telegram does not send a bot its own
+    // reactions back as updates, so waiting for an echo would mean waiting forever: the reaction
+    // is in the store and on the row the moment this returns, and the provider's echo, if one ever
+    // arrives, confirms the entry rather than creating it.
+    let applied = state.store.apply_reaction_from(&reaction, true)?;
     state.reload()?;
+    crate::bootlog::note(&format!(
+        "react: {emoji_for_log:?} on {id_for_log} applied locally, {}",
+        if applied {
+            "the row will draw it now".to_owned()
+        } else {
+            "but that message is not in the store, so nothing changed".to_owned()
+        }
+    ));
     Ok(())
 }
 

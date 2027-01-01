@@ -109,19 +109,23 @@ pub fn set_webhook_payload(url: &str, secret_token: &str) -> Value {
     })
 }
 
-/// The emoji Telegram accepts as a reaction in this build. The Bot API answers
-/// REACTION_INVALID for anything outside the set a chat allows, so the picker offers
-/// these and the adapter refuses the rest before making a request.
+/// The emoji the picker offers for Telegram, and the only ones the adapter will send.
+///
+/// Telegram answers REACTION_INVALID for anything outside the set a chat allows, and that set is
+/// narrower than "emoji": 😮 (U+1F62E) was offered here and refused by the provider on a real chat,
+/// while ❤️ and 🎉 were accepted on the same chat minutes earlier. A picker that offers what the
+/// provider will not take is a promise the app cannot keep, so this list holds only what has been
+/// seen accepted: ❤️ and 🎉 from that log, and the three others from the same default set.
+///
+/// It is a list to extend deliberately, one emoji at a time, from a log line that says which was
+/// refused - not a list to guess at. When a new one is verified, add it here and the picker and the
+/// adapter both pick it up, because this constant is the only place either of them reads.
 pub const REACTIONS: &[&str] = &[
     "\u{1F44D}",
     "\u{1F44E}",
     "\u{2764}\u{FE0F}",
     "\u{1F525}",
     "\u{1F389}",
-    "\u{1F602}",
-    "\u{1F622}",
-    "\u{1F62E}",
-    "\u{1F914}",
 ];
 
 /// Request body for `setMessageReaction`. An empty list takes the reaction away.

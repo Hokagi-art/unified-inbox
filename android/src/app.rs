@@ -974,7 +974,7 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     // it, the pulsing he saw.
     thread_local! {
         static LAST_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-        static LAST_DRAWN: std::cell::RefCell<Option<(usize, String, usize, usize)>> =
+        static LAST_DRAWN: std::cell::RefCell<Option<(usize, String, usize, usize, u64)>> =
             const { std::cell::RefCell::new(None) };
     }
     let last_row_count = &LAST_ROWS;
@@ -1019,6 +1019,19 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
     // The identity of what is on screen: how many rows, which one is last, how many carry a
     // picture, and how many reactions the picker offers. If all four are the same as last time,
     // there is nothing to draw and this returns without touching the window.
+    // A reaction changing is a reason to draw, and it changes none of the other three parts of this
+    // signature: the row count is the same, the last message is the same, the pictures are the same.
+    // Without the reactions in here, a reaction he sent was written to the store and never drawn -
+    // which is exactly what he saw, and what looked like the app waiting for Telegram to echo it.
+    let reactions_hash = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for row in &messages {
+            row.id.hash(&mut hasher);
+            row.reactions.hash(&mut hasher);
+        }
+        hasher.finish()
+    };
     let signature = (
         messages.len(),
         messages
@@ -1027,6 +1040,7 @@ fn refresh_messages(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) {
             .unwrap_or_default(),
         messages.iter().filter(|row| row.has_image).count(),
         emoji.len(),
+        reactions_hash,
     );
     // A conversation never legitimately becomes empty while it is on screen: an empty list is a
     // blank conversation, even for one frame, and his log showed the model emptied to zero and
