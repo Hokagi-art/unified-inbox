@@ -1636,6 +1636,10 @@ export component AppWindow inherits Window {
                 Rectangle {
                     vertical-stretch: 1;
                     background: Theme.background;
+                    // Nothing inside the list may paint outside it. A row that draws wider than the
+                    // list is a mistake, and a mistake must not reach the edge of the screen: this
+                    // clip is the backstop behind every width rule inside.
+                    clip: true;
 
                     scroll := ScrollView {
                         // The list takes every pixel the composer does not, which is what keeps the
@@ -1850,6 +1854,42 @@ export component AppWindow inherits Window {
                                     // A channel that cannot send a reaction offers nothing here:
                                     // an empty list is the whole rule, and it is the channel's,
                                     // not the row's.
+                                    // The picker, where the message is. It used to be a bar pinned above
+                                    // the composer, which meant scrolling to the end of the
+                                    // conversation before reacting to anything higher up, and it was
+                                    // in the list's flow, so opening it changed the layout.
+                                    if root.react-open && root.react-target == row.provider-id : Rectangle {
+                                        border-radius: Theme.radius-md;
+                                        background: Theme.surface_variant;
+                                        border-width: 1px;
+                                        border-color: Theme.outline;
+
+                                        HorizontalLayout {
+                                            padding: Theme.space-xs;
+                                            spacing: Theme.space-xs;
+                                            alignment: row.outbound ? end : start;
+
+                                            for emoji in root.react-emoji : Rectangle {
+                                                width: 40px;
+                                                height: 40px;
+                                                border-radius: Theme.radius-sm;
+                                                background: Theme.surface;
+
+                                                Text {
+                                                    text: emoji;
+                                                    font-size: 20px;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                TouchArea {
+                                                    clicked => {
+                                                        root.react(row.provider-id, emoji);
+                                                        root.react-open = false;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     if root.react-emoji.length > 0 : Text {
                                         text: root.rtl ? "تفاعل +" : "+ react";
                                         accessible-role: button;
@@ -1874,39 +1914,6 @@ export component AppWindow inherits Window {
                     // Above the composer, under the messages: a proposed reply that a person has to approve.
                     // It carries its provenance, because the question a person is really asking is "did this
                     // come from my price list or from the model's own head".
-                    if root.screen == 1 && root.react-open : Rectangle {
-                        horizontal-stretch: 1;
-                        border-radius: Theme.radius-md;
-                        background: Theme.surface_variant;
-                        border-width: 1px;
-                        border-color: Theme.outline;
-
-                        HorizontalLayout {
-                            padding: Theme.space-sm;
-                            spacing: Theme.space-sm;
-                            alignment: center;
-
-                            for emoji in root.react-emoji : Rectangle {
-                                width: 44px;
-                                height: 44px;
-                                border-radius: Theme.radius-sm;
-                                background: Theme.surface;
-
-                                Text {
-                                    text: emoji;
-                                    font-size: 22px;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                                TouchArea {
-                                    clicked => {
-                                        root.react(root.react-target, emoji);
-                                        root.react-open = false;
-                                    }
-                                }
-                            }
-                        }
-                    }
 
                     if root.screen == 1 && root.draft-visible : Rectangle {
                         // In flow under the last message, so the card answers something that is on the screen.

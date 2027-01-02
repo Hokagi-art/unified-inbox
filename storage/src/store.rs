@@ -659,6 +659,32 @@ impl Store {
             _ => serde_json::json!({}),
         };
         let emoji = reaction.emoji.clone().unwrap_or_default();
+        // One reaction per person per message. A person who taps a second emoji means to replace
+        // the first, not to leave both: the provider does exactly that with the same call, and the
+        // local copy has to agree or the row shows a pair that the other side never sees.
+        if local && !reaction.removed {
+            if let Some(array) = raw
+                .get_mut("reactions")
+                .and_then(|value| value.as_array_mut())
+            {
+                for entry in array.iter_mut() {
+                    let is_local = entry
+                        .get("local")
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false);
+                    let is_removed = entry
+                        .get("removed")
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false);
+                    let other = entry.get("emoji").and_then(|value| value.as_str()) != Some(emoji.as_str());
+                    if is_local && !is_removed && other {
+                        if let Some(object) = entry.as_object_mut() {
+                            object.insert("removed".to_owned(), serde_json::Value::Bool(true));
+                        }
+                    }
+                }
+            }
+        }
         let confirmed_local = if local {
             None
         } else {
