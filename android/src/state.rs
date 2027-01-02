@@ -1028,6 +1028,7 @@ impl AppState {
                     kind_label: Self::media_label(&message).into(),
                     reactions: Self::reaction_line(&message.raw).into(),
                     provider_id: message.provider_id.clone().into(),
+                    my_reaction: Self::my_reaction(&message.raw).into(),
                     time: format::message_time(message.sent_at).into(),
                     outbound: message.direction == Direction::Outbound,
                     failed: matches!(message.status, Some(unified_core::DeliveryStatus::Failed)),
@@ -1077,17 +1078,34 @@ impl AppState {
     /// The envelope carries the emoji, whether it was taken away, and when; it does not carry who
     /// reacted, so two people with the same emoji read as one count. That is a limit of what is
     /// stored, not of this function, and changing it would change the envelope.
+    /// The reaction this person has on the message, from his own slot.
+    ///
+    /// The picker compares against this so a second tap on the same emoji takes it away.
+    fn my_reaction(raw: &Option<serde_json::Value>) -> String {
+        raw.as_ref()
+            .and_then(|raw| raw.get("mine"))
+            .and_then(|mine| mine.get("emoji"))
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    }
+
     fn reaction_line(raw: &Option<serde_json::Value>) -> String {
-        let Some(list) = raw
+        // His own slot alone is a reaction line, so an empty list is not an early exit.
+        let empty: Vec<serde_json::Value> = Vec::new();
+        let list = raw
             .as_ref()
             .and_then(|raw| raw.get("reactions"))
             .and_then(|value| value.as_array())
-        else {
-            return String::new();
-        };
+            .unwrap_or(&empty);
         let mut order: Vec<String> = Vec::new();
         let mut counts: Vec<i64> = Vec::new();
-        for entry in list {
+        let mine = Self::my_reaction(raw);
+        if !mine.is_empty() {
+            order.push(mine);
+            counts.push(1);
+        }
+        for entry in list.iter() {
             let Some(emoji) = entry.get("emoji").and_then(|value| value.as_str()) else {
                 continue;
             };

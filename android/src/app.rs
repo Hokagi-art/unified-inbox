@@ -51,6 +51,13 @@ fn screen_name(screen: i32) -> &'static str {
 /// A live pairing ticket is left to expire rather than cancelled: a back press must never wait on
 /// a relay call, and cancelling is a separate control, not something back should do.
 fn back_one_level(ui: &AppWindow, shared: &Arc<Mutex<AppState>>) -> bool {
+    // An open picker is the first thing back should close: it is a control he opened, and it sits
+    // on top of everything else he might mean by pressing back.
+    if ui.get_react_open() {
+        ui.set_react_open(false);
+        crate::bootlog::note("back: the reaction picker was open, closed it");
+        return true;
+    }
     let screen = ui.get_screen();
     let going = if screen == SCREEN_INBOX {
         "nothing"
@@ -1940,16 +1947,15 @@ pub fn run(data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             };
             let provider_id = provider_id.to_string();
             let emoji = emoji.to_string();
-            if emoji.is_empty() {
-                return;
-            }
             let weak = weak_react.clone();
             let shared = shared_react.clone();
             let emoji_for_log = emoji.clone();
             let provider_for_log = provider_id.clone();
             runtime::spawn(async move {
+                // An empty name is the picker saying "take mine away", not an emoji to send.
+                let chosen = if emoji.is_empty() { None } else { Some(emoji) };
                 let result =
-                    outbound::send_reaction(shared.clone(), thread, provider_id, Some(emoji)).await;
+                    outbound::send_reaction(shared.clone(), thread, provider_id, chosen).await;
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(ui) = weak.upgrade() else { return };
                     match result {

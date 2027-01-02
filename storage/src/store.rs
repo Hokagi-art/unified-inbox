@@ -659,86 +659,111 @@ impl Store {
             _ => serde_json::json!({}),
         };
         let emoji = reaction.emoji.clone().unwrap_or_default();
-        // One reaction per person per message. A person who taps a second emoji means to replace
-        // the first, not to leave both: the provider does exactly that with the same call, and the
-        // local copy has to agree or the row shows a pair that the other side never sees.
-        if local && !reaction.removed {
-            if let Some(array) = raw
-                .get_mut("reactions")
-                .and_then(|value| value.as_array_mut())
-            {
-                for entry in array.iter_mut() {
-                    let is_local = entry
-                        .get("local")
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(false);
-                    let is_removed = entry
-                        .get("removed")
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(false);
-                    let other = entry.get("emoji").and_then(|value| value.as_str()) != Some(emoji.as_str());
-                    if is_local && !is_removed && other {
-                        if let Some(object) = entry.as_object_mut() {
-                            object.insert("removed".to_owned(), serde_json::Value::Bool(true));
-                        }
+        // The reaction model, in one place.
+        //
+        // The provider's envelope carries an emoji and whether it was taken away. It does not
+        // carry who reacted, so the stored list cannot say "this entry is his". What it can hold
+        // is his own reaction in one named slot and everybody else's in the list:
+        //
+        //   "mine":      { "emoji": "\u{1f44d}", "echo_seen": false }   or absent
+        //   "reactions": [ { "emoji", "removed", "at" }, ... ]            everybody else
+        //
+        // He reacted once, so he is counted once, however many times he taps: a tap replaces the
+        // slot, it never appends to the list. Tapping the emoji he already has clears the slot.
+        //
+        // The one place the missing identity costs something: the provider echoes his own tap
+        // back as an ordinary reaction, indistinguishable from somebody else's. The first entry
+        // that matches his slot is taken to be that echo and skipped (`echo_seen`), so a single
+        // tap cannot count as two. A second person using the same emoji still counts.
+        if local {
+            // His reaction is one slot, and it is not a list entry. Anything this device wrote
+            // into the list under the old model is retired here: those entries are what made
+            // three taps read as six.
+            let taking_it_back = reaction.removed || emoji.is_empty();
+            if let Some(object) = raw.as_object_mut() {
+                if taking_it_back {
+                    // Taking it back clears his slot and the echoes of his own taps in this emoji.
+                    // Other emojis, and other people, are not his to remove.
+                    if let Some(array) = object.get_mut("reactions").and_then(|v| v.as_array_mut()) {
+                        array.retain(|entry| {
+                            entry.get("emoji").and_then(|value| value.as_str())
+                                != Some(emoji.as_str())
+                        });
+                    }
+                } else if let Some(array) = object.get_mut("reactions").and_then(|v| v.as_array_mut())
+                {
+                    // Anything the old model wrote carries "local": true. A list holding one was
+                    // built by counting his taps, so it is rebuilt rather than trusted; a list
+                    // without one is other people's and is left alone.
+                    let legacy = array.iter().any(|entry| {
+                        entry.get("local").and_then(|value| value.as_bool()).unwrap_or(false)
+                    });
+                    if legacy {
+                        array.clear();
+                    } else {
+                        // His own echoes of the emoji he is now choosing are still his one tap.
+                        array.retain(|entry| {
+                            entry.get("emoji").and_then(|value| value.as_str())
+                                != Some(emoji.as_str())
+                        });
                     }
                 }
             }
-        }
-        let confirmed_local = if local {
-            None
-        } else {
-            Self::confirm_local_entry(&mut raw, &emoji)
-        };
-        if confirmed_local != Some(true) {
-            let entry = serde_json::json!({
-                "emoji": reaction.emoji,
-                "removed": reaction.removed,
-                "at": enc_time(reaction.at),
-                "local": local,
-                "confirmed": !local,
-            });
+            let mine = if taking_it_back {
+                serde_json::Value::Null
+            } else {
+                serde_json::json!({
+                    "emoji": emoji.clone(),
+                    "at": enc_time(reaction.at),
+                    "echo_seen": false,
+                })
+            };
             if let Some(object) = raw.as_object_mut() {
-                let list = object
-                    .entry("reactions".to_owned())
-                    .or_insert_with(|| serde_json::Value::Array(Vec::new()));
-                if let Some(array) = list.as_array_mut() {
-                    array.push(entry);
+                if mine.is_null() {
+                    object.remove("mine");
+                } else {
+                    object.insert("mine".to_owned(), mine);
+                }
+            }
+        } else {
+            let mine_emoji = raw
+                .get("mine")
+                .and_then(|value| value.get("emoji"))
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .to_owned();
+            let echo_seen = raw
+                .get("mine")
+                .and_then(|value| value.get("echo_seen"))
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            if !reaction.removed && !mine_emoji.is_empty() && mine_emoji == emoji && !echo_seen {
+                // This is the provider handing back the tap he just made.
+                if let Some(object) = raw.as_object_mut() {
+                    if let Some(mine) = object.get_mut("mine").and_then(|value| value.as_object_mut())
+                    {
+                        mine.insert("echo_seen".to_owned(), serde_json::Value::Bool(true));
+                    }
+                }
+            } else {
+                let entry = serde_json::json!({
+                    "emoji": reaction.emoji,
+                    "removed": reaction.removed,
+                    "at": enc_time(reaction.at),
+                });
+                if let Some(object) = raw.as_object_mut() {
+                    let list = object
+                        .entry("reactions".to_owned())
+                        .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+                    if let Some(array) = list.as_array_mut() {
+                        array.push(entry);
+                    }
                 }
             }
         }
         message.raw = Some(raw);
         self.rewrite_payload(&message)?;
         Ok(true)
-    }
-
-    /// Mark the oldest unconfirmed local reaction with this emoji as confirmed.
-    ///
-    /// Returns `Some(false)` when there is nothing to confirm, `Some(true)` when one was.
-    fn confirm_local_entry(raw: &mut serde_json::Value, emoji: &str) -> Option<bool> {
-        let list = raw.get_mut("reactions")?.as_array_mut()?;
-        for entry in list.iter_mut() {
-            let is_local = entry
-                .get("local")
-                .and_then(|value| value.as_bool())
-                .unwrap_or(false);
-            let is_confirmed = entry
-                .get("confirmed")
-                .and_then(|value| value.as_bool())
-                .unwrap_or(false);
-            let same = entry
-                .get("emoji")
-                .and_then(|value| value.as_str())
-                .unwrap_or_default()
-                == emoji;
-            if is_local && !is_confirmed && same {
-                if let Some(object) = entry.as_object_mut() {
-                    object.insert("confirmed".to_owned(), serde_json::Value::Bool(true));
-                }
-                return Some(true);
-            }
-        }
-        Some(false)
     }
 
     /// Find a message by the provider's id.

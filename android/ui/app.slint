@@ -78,6 +78,9 @@ export struct MessageRow {
     reactions: string,
     /// The provider's id for this message, which is what a reaction has to name.
     provider-id: string,
+    /// The reaction this person has on this message, or empty. Tapping the same emoji again takes
+    /// it away, which needs the row to know which one is his.
+    my-reaction: string,
 }
 
 export struct AccountRow {
@@ -1710,6 +1713,15 @@ export component AppWindow inherits Window {
                             padding-top: Theme.space-md;
                             padding-bottom: Theme.space-md;
 
+                            // Empty space under the last message: a tap there closes the picker.
+                            // It is the only place in the list that is reliably not a bubble, so it
+                            // is where "tap outside to dismiss" lives.
+                            if root.react-open && root.messages.length > 0 : TouchArea {
+                                min-height: 120px;
+                                clicked => {
+                                    root.react-open = false;
+                                }
+                            }
                             if root.messages.length == 0 :
                                 HorizontalLayout {
                                     Note {
@@ -1883,7 +1895,13 @@ export component AppWindow inherits Window {
                                                 }
                                                 TouchArea {
                                                     clicked => {
-                                                        root.react(row.provider-id, emoji);
+                                                        // The same emoji again takes his reaction
+                                                        // away, the way the provider does it: an
+                                                        // empty name means "remove".
+                                                        root.react(
+                                                            row.provider-id,
+                                                            row.my-reaction == emoji ? "" : emoji,
+                                                        );
                                                         root.react-open = false;
                                                     }
                                                 }
@@ -1899,8 +1917,12 @@ export component AppWindow inherits Window {
                                         horizontal-alignment: row.outbound ? right : left;
                                         TouchArea {
                                             clicked => {
+                                                // Pressing it again on the same message closes the
+                                                // picker: a control that only ever opens is a trap.
+                                                let same = root.react-open
+                                                    && root.react-target == row.provider-id;
                                                 root.react-target = row.provider-id;
-                                                root.react-open = true;
+                                                root.react-open = !same;
                                             }
                                         }
                                     }
